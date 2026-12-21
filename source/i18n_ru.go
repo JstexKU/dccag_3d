@@ -1,6 +1,8 @@
 package main
 
 var dictRU = map[string]string{
+	"vigil.oath": "Клятва исполнена. Получено 12 пепла и 2 сердца Палача.",
+	"vigil.candle": "Чёрная свеча погасла и отвела удар.",
 	// --- Главный интерфейс и кнопки ---
 	"library.filter_all": "[F] Все",
 	"library.filter_found": "[F] Найденные",

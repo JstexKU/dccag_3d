@@ -115,6 +115,7 @@ func (m *Model) departFromTown(plan departurePlan) {
 	m.PathHistory = []Point{}
 	m.LoopDetectCount = 0
 
+	m.Vigil.Seen = false
 	m.TripStartMaxFloor = m.MaxFloor
 	m.Floor = clampInt(plan.Floor, 1, max(1, m.MaxFloor))
 	m.Training = plan.Training || (m.Floor < m.MaxFloor)

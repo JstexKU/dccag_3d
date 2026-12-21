@@ -1,9 +1,14 @@
 extends Node2D
-const GOLD=Color("ffce79")
-const IVORY=Color("fff2d6")
-const JADE=Color("6eead8")
-const INK=Color("0c0c1bf5")
-const RED=Color("f05a61")
+const GOLD=Color("eac180")
+const IVORY=Color("f4e8d0")
+const JADE=Color("9acabc")
+const INK=Color("111414f5")
+const RED=Color("e6544a")
+var vigil=preload("res://vigil.gd").new()
+var impacts=true
+
+func at_bell():
+ return not (menu or start or book>=0 or preview>=0 or s.is_empty() or s.dead) and s.get("vigil",{}).get("stage","") in ["bell","spoils"]
 const NAMES=["Гнилые Катакомбы","Затопленные Гроты","Пепельные Недра","Кристальный Лабиринт","Затонувший Лес","Грибные Топи","Забытые Архивы","Обсидиановые Шахты","Осквернённый Санктуарий","Астральный Разлом","Трон Бездны"]
 var core
 var s={}
@@ -173,6 +178,7 @@ func load_bank():
    var clip=AudioStreamWAV.load_from_file(ProjectSettings.globalize_path("res://sfx/%s%d.wav"%[k,n]))
    assert(clip!=null,k)
    bank[k].append(clip)
+ bank["knell"]=[AudioStreamWAV.load_from_file(ProjectSettings.globalize_path("res://sfx/knell.wav"))]
  for i in 10:
   var player=AudioStreamPlayer.new()
   add_child(player)
@@ -193,6 +199,7 @@ func step(cmd):
  if failure!="":return
  var next=bridge(cmd)
  if next.is_empty():return
+ var previous_stage=s.get("vigil",{}).get("stage","")
  if cmd.begins_with("new"):
   hide_hat=false
   looks=Appearance.DEFAULTS.duplicate(true)
@@ -211,11 +218,11 @@ func step(cmd):
     town_stride=town_offset.length()/maxf(.016,(.245 if s.manual else .17)/speed)
     if delta_pos.x!=0:facing=signf(delta_pos.x)
    if next.visit and not s.visit:cue("door")
-   if next.visit and s.visit and next.gold!=s.gold:
+   if next.visit and s.visit and (next.gold!=s.gold or next.vigil.ash!=s.vigil.ash):
     district.rooms.last_order=t
     if cmd.begins_with("order:"):cue("ward",-15)
   if not next.combat:action={}
-  if next.combat and s.combat and cmd in ["tick","a","enter","d"]:
+  if next.combat and s.combat and cmd in ["tick","a","enter","d","cover"]:
    choreograph(next,cmd)
   slide=Vector2(next.x-s.x,next.y-s.y).limit_length(1)*Vector2(82,65)
   if slide!=Vector2.ZERO:
@@ -253,9 +260,17 @@ func step(cmd):
    note="Отряд вернулся    ·    O   Итоги похода"
    note_until=Time.get_ticks_msec()+3000
  s=next
+ if at_bell() and previous_stage!=s.vigil.stage:vigil.open(self)
+ if previous_stage=="oath" and s.vigil.stage=="":
+  note="Клятва исполнена    ·    +12 пепла    +2 сердца" if not s.town and not s.dead else "Клятва нарушена    ·    Ставка сгорела"
+  note_until=Time.get_ticks_msec()+3600
+  cue("knell")
+ if cmd.begins_with("bell ") and not s.combat:
+  note=s.result
+  note_until=Time.get_ticks_msec()+3200
  if persistent and active_run and not cmd.begins_with("new"):
   pending_ticks+=1
-  if boundary or cmd!="tick" or s.dead or s.visit or s.combat or pending_ticks>=12:save_progress()
+  if boundary or previous_stage!=s.vigil.stage or cmd!="tick" or s.dead or s.visit or s.combat or pending_ticks>=12:save_progress()
  change_score()
  if camping():
   cooldown=.72
@@ -264,7 +279,7 @@ func step(cmd):
 
 
 const IMPACT=.47
-const KINDS={"windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
+const KINDS={"candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
 const SIGNS={"fire":"▲","poison":"◆","frost":"✦","stone":"■","vampiric":"▼"}
 var journal=false
 var journal_paused=false
@@ -393,6 +408,9 @@ func _process(delta):
  if prefs_ui.opened or paths_ui.opened:
   queue_redraw()
   return
+ if at_bell():
+  vigil.frame(self,delta)
+  return
  if cycle_panel():
   queue_redraw()
   return
@@ -464,7 +482,7 @@ func command(cmd):
    cue("door")
    step(cmd)
   return
- if not test and s.combat and not action.is_empty() and progress()<1 and cmd in ["a","enter","d","left","right"]:return
+ if not test and s.combat and not action.is_empty() and progress()<1 and (cmd in ["a","enter","d","left","right","cover"] or cmd.begins_with("focus ")):return
  if cmd=="pause":paused=not paused
  elif paused:return
  elif camping():
@@ -480,10 +498,21 @@ func command(cmd):
  elif not paused and not s.town and (cmd=="m" or s.manual):
   step(cmd)
 
+const TRADE_OFFER=Rect2(829,78,430,45)
+const FORGE_OFFER=Rect2(755,508,507,37)
+func can_brand():
+ return s.manual and s.vigil.hearts>0 and s.vigil.ash>=3
+
+func ask_for_service():
+ district.meet(5)
+ orders_open=true
+ order_cursor=0
+ s.result=""
+
 var trading=false
 var orders_open=false
 var order_cursor=0
-const SPECIAL=["Дорожная корзина","Городская ведомость","Целебная купель","Медовый чай","Наставничество","Усиление комплекта","Усиление комплекта","Зелья на заказ","Проверка снаряжения"]
+const SPECIAL=["Дорожная корзина","Городская ведомость","Целебная купель","Свеча и чай","Наставничество","Клеймо и усиление","Усиление комплекта","Зелья на заказ","Проверка снаряжения"]
 const UNAVAILABLE=["Для корзины нужны три свободных места","","У бойцов достаточно здоровья и маны","Отряд спокоен","Обучение доступно бойцам ниже уровня лидера","Нет подходящих предметов","Нет подходящих предметов","Нет свободных ячеек для зелий",""]
 func order_key(e):
  if not e is InputEventKey or not e.pressed:return false
@@ -510,7 +539,7 @@ var chat=""
 var street_until=0.0
 var greeter=-1
 func talk(n,j):
- var rumors=["У Лейлы можно продать старое оружие. Нажми Tab.","Загляни в гильдию перед походом. Там платят за контракты.","Для привала купи в таверне провизию.","За дальним столом спорят, кто первым дойдёт до Трона Бездны.","Мы из Серебряной роты. Без припасов в гроты не идём.","Бранн укрепляет сталь. За кожей иди к Руне.","Сюда приносят лёгкую броню и сумки.","Перед боем проверь запас зелий.","Гектор откроет обратный путь на уже пройденные этажи."]
+ var rumors=["У Лейлы можно продать старое оружие. Нажми Tab.","Загляни в гильдию перед походом. Там платят за контракты.","Для привала купи в таверне провизию.","У Марты есть чёрная свеча. Она отводит удар Палача. Спроси про услуги (Q).","Мы из Серебряной роты. Без припасов в гроты не идём.","Бранн укрепляет сталь. За кожей иди к Руне.","Сюда приносят лёгкую броню и сумки.","Перед боем проверь запас зелий.","Гектор откроет обратный путь на уже пройденные этажи."]
  if n==3 and j==5:chat="Менестрель   ·   Следующая песня о тех, кто вернулся из Бездны."
  elif n==4 and district.indoor_count==4:chat="Ночной караул   ·   Тренировки начнутся в шесть утра."
  elif n==4 and j%2:chat="Отряд «Медные совы»   ·   Мы за сундуками. А вы за какой наградой?"
@@ -523,6 +552,15 @@ func _input(e):
   queue_redraw()
   return
  if not seed_entry:e=prefs_ui.translate(e)
+ if at_bell():
+  vigil.handle(self,e)
+  return
+ if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F10:
+  impacts=not impacts
+  note="Движение камеры при крите   ·   "+("Вкл" if impacts else "Выкл")
+  note_until=Time.get_ticks_msec()+2200
+  store_preferences()
+  return
  if district and paths_ui.handle(self,e):
   queue_redraw()
   return
@@ -593,12 +631,22 @@ func _input(e):
    trading=false
    return
   if not trading:
+   if int(s.phase) in [3,5]:
+    if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_Q:
+     ask_for_service()
+     return
+    if e is InputEventMouseButton and e.pressed and e.button_index==1 and TRADE_OFFER.has_point(e.position):
+     ask_for_service()
+     return
    if e is InputEventKey and e.pressed:
     if e.keycode in [KEY_E,KEY_ENTER,KEY_SPACE]:
-     if not e.echo:district.meet(5)
+     if not e.echo:
+      orders_open=false
+      district.meet(5)
      return
     if e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_R]:return
    if e is InputEventMouseButton and e.pressed and e.button_index==1 and e.position.y>68 and e.position.y<550:
+    orders_open=false
     district.room_click(e.position)
     return
  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_V:
@@ -679,10 +727,15 @@ func _input(e):
    command("walk"+str(e.keycode-KEY_1))
    return
   if e.echo and (s.get("combat",false) or not e.keycode in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN]):return
+  if e.keycode==KEY_Q and s.get("waiting",false) and s.journey.warning!="":
+   command("cover")
+   return
   var key={KEY_ENTER:"go" if start else "enter",KEY_SPACE:"go" if start else "enter",KEY_M:"m",KEY_P:"pause",KEY_TAB:"speed",KEY_LEFT:"left",KEY_RIGHT:"right",KEY_UP:"up",KEY_DOWN:"down",KEY_A:"a",KEY_D:"d",KEY_C:"c",KEY_X:"x",KEY_R:"reset" if paused or s.get("dead",false) or start else ""}.get(e.keycode,"")
   if key!="":command(key)
  if e is InputEventMouseButton and e.pressed and e.button_index==1:
   var p=e.position
+  if s.get("waiting",false) and not paused and p.y>175:
+   if battle_click(p):return
   if start and p.y>=610:
    active_run=true
    slot=clampi(int((p.x-18)/250),0,4)
@@ -709,6 +762,9 @@ func _input(e):
   elif start and Rect2(650,540,320,55).has_point(p):command("go")
   elif Rect2(610,14,240,48).has_point(p):command("music")
   elif not start and s.town and s.manual and not s.visit and p.y>=70 and p.y<550:
+   if can_brand() and FORGE_OFFER.has_point(p):
+    command("walk5")
+    return
    if district:
     for n in 9:
      if sign_rect(n).has_point(p):
@@ -733,11 +789,15 @@ func box(rect,edge=Color("69523f"),bg=INK):
  panel.bg_color=bg
  panel.border_color=edge
  panel.set_border_width_all(1)
- panel.set_corner_radius_all(8)
+ panel.set_corner_radius_all(2)
  panel.shadow_size=5
  panel.shadow_color=Color("05051288")
  panel.shadow_offset=Vector2(0,3)
  draw_style_box(panel,rect)
+ if rect.size.x>80 and rect.size.y>=32:
+  draw_line(rect.position+Vector2(4,3),Vector2(rect.end.x-4,rect.position.y+3),Color(edge,.19))
+  draw_line(Vector2(rect.position.x+4,rect.end.y-3),rect.end-Vector2(4,3),Color(edge,.13))
+  if rect.size.y>=65:vigil.corners(self,rect.grow(-3),Color(edge,.78))
 
 func fitted_size(st,x,size,width):
  if size>24:return size
@@ -753,7 +813,7 @@ func txt(st,x,y,size,color=IVORY,width=-1,align=HORIZONTAL_ALIGNMENT_LEFT):
   st=prefs_ui.describe(st)
   if st.contains("← →"):st=st.replace("← →",prefs_ui.keyname(prefs_ui.mapping[KEY_LEFT])+" "+prefs_ui.keyname(prefs_ui.mapping[KEY_RIGHT]))
   if st.contains("↑ ↓"):st=st.replace("↑ ↓",prefs_ui.keyname(prefs_ui.mapping[KEY_UP])+" "+prefs_ui.keyname(prefs_ui.mapping[KEY_DOWN]))
- if prefs_ui.values[0]!=100 or prefs_ui.opened or not prefs_ui.labels.is_empty():
+ if width>0 or prefs_ui.values[0]!=100 or prefs_ui.opened or not prefs_ui.labels.is_empty():
   size=fitted_size(st,x,size,width)
  draw_string(font,Vector2(x+1,y+2),str(st),align,width,size,Color("080914"))
  draw_string(font,Vector2(x,y),str(st),align,width,size,color)
@@ -777,21 +837,69 @@ func foe_pos(i,total=0):
  if count<=6:return Vector2(756+197*(i%3)+17*int(i/3),366+156*int(i/3))
  return Vector2(752+194*(i%3)+12*int(i/3),302+111*int(i/3))
 
+func enemy_label(h,p,count):
+ var w=53 if count>6 else (92 if count>3 else 112)
+ if count<3 and (h.type=="dragon" or h.type.begins_with("mini_")):w=160
+ var width=170 if count>3 else 216
+ return Rect2(p.x-width/2,p.y-w-24,width,25)
+
+func battle_buttons():
+ var buttons=[["a","A   Удар"],["enter","Пробел   Навык"],["d","D   Защита"]]
+ if s.journey.warning!="":buttons.append(["cover","Q   Принять удар"])
+ return buttons
+
+func command_area(i,count):
+ var w=914./count
+ return Rect2(343+i*w,555,w-6,43)
+
+func battle_click(p):
+ var buttons=battle_buttons()
+ for i in buttons.size():
+  if command_area(i,buttons.size()).has_point(p):
+   command(buttons[i][0])
+   return true
+ var n=s.enemies.size()
+ for i in n:
+  var h=s.enemies[i]
+  var at=foe_pos(i,n)
+  var plate=enemy_label(h,at,n)
+  if plate.has_point(p) or Rect2(at.x-57,plate.end.y,114,at.y-plate.end.y+12).has_point(p):
+   command("focus "+str(int(h.id)))
+   return true
+ return false
+
+func draw_commands():
+ var target="Выберите цель"
+ for enemy in s.enemies:
+  if enemy.target:target="Цель   ·   "+enemy.name
+ center(target,178,573,15,GOLD,305)
+ center("Щелчок по врагу или ← →",178,592,13,JADE,305)
+ var buttons=battle_buttons()
+ for i in buttons.size():
+  var r=command_area(i,buttons.size())
+  var active=r.has_point(get_local_mouse_position())
+  var col=Color("ff956f") if i==3 else (GOLD if active else JADE)
+  box(r,col,Color("3c2820") if active else Color("1a2221"))
+  if active:vigil.corners(self,r,col)
+  center(buttons[i][1],r.get_center().x,583,17,col,r.size.x-8)
+
 func draw_pack(lineup):
  var count=lineup.size()
  for i in count:
   var h=lineup[i]
   var p=foe_pos(i,count)
   var at=attack_pos(p) if is_attacker(false,h.id) else p
-  var w=53 if count>6 else (92 if count>3 else 112)
-  if h.type=="dragon" or h.type.begins_with("mini_"):w=160 if count<3 else w
+  var plate=enemy_label(h,p,count)
   if h.aspect in TINT:glow(at-Vector2(0,40),63,Color(TINT[h.aspect],.41))
   var color=TINT.get(h.aspect,IVORY)
   var title=h.name.replace(" (ЭЛИТА)"," ✦")
   var label=str(int(h.id))+"  "+title+(" "+SIGNS[h.aspect] if h.aspect in ASPECT else "")
-  var width=170 if count>3 else 216
-  var y=p.y-w-24
-  box(Rect2(p.x-width/2,y,width,25),color if h.target else Color("ffffff26"),Color("0a0c17de"))
+  var width=plate.size.x
+  var y=plate.position.y
+  if h.target and s.waiting:
+   draw_arc(at,41+sin(t*5)*3,0,TAU,48,GOLD,2,true)
+   vigil.lozenge(self,at+Vector2(0,20),7,GOLD)
+  box(plate,GOLD if h.target else Color("ffffff26"),Color("0a0c17de"))
   center(label,p.x,y+17,clampi(int((width-8)*1.6/label.length()),11,15),color,width-6)
   var health=h.hp
   var tag=h.get("state","")
@@ -804,8 +912,11 @@ func draw_pack(lineup):
   if tag!="":center(tag,p.x,y-4,13,JADE,width)
 
 func bar(x,y,w,h,frac,c):
- draw_rect(Rect2(x,y,w,h),Color("32283a"))
- draw_rect(Rect2(x,y,w*clampf(frac,0,1),h),c)
+ draw_rect(Rect2(x-1,y-1,w+2,h+2),Color("060606"))
+ draw_rect(Rect2(x,y,w,h),Color("393231"))
+ var used=w*clampf(frac,0,1)
+ draw_rect(Rect2(x,y,used,h),c.darkened(.2))
+ if h>=5:draw_rect(Rect2(x,y,used,2),c.lightened(.14))
 
 var faces={}
 func update_portraits():
@@ -855,8 +966,8 @@ func party():
   var h=s.party[i]
   var x=18+250*i
   box(Rect2(x,610,242,94),GOLD if h.active else Color("685345"))
-  draw_face(i,Rect2(x+5,613,68,68),h.hp<=0)
-  txt(h.name,x+77,636,18,GOLD if h.active else IVORY,156)
+  draw_face(i,Rect2(x+7,616,64,64),h.hp<=0)
+  vigil.label(self,h.name,x+77,636,17,GOLD if h.active else IVORY,156)
   var state=h.get("state","") if s.combat else ""
   if not state and h.get("path",0):state=h.paths[int(h.path)-1].Name+" · "+str(int(h.level))
   elif not start and not s.combat and paths_ui.pending(h):state="F4   Выбор пути"
@@ -956,6 +1067,10 @@ func _draw():
  if paths_ui.opened:
   paths_ui.draw(self)
   return
+ if at_bell():
+  vigil.draw(self)
+  if writing_error!="":center(writing_error,640,35,16,RED,1200)
+  return
  draw_scene()
  if paths_ui.available(self) and inspected<0 and not s.combat and not s.visit:
   var pending=s.party.any(paths_ui.pending)
@@ -983,7 +1098,7 @@ func _draw():
  if not pilot_open and pack_available() and not pack_open and not s.visit and not s.dead:
   box(Rect2(752,74,148,38),JADE)
   center("T   Тактика",826,99,16,JADE,145)
- if writing_error!="" or (not pilot_open and not pack_open and Time.get_ticks_msec()<note_until):
+ if writing_error!="" or (not pilot_open and not pack_open and not trading and not journal and not menu and Time.get_ticks_msec()<note_until):
   box(Rect2(525,71,730,44),RED if writing_error!="" else JADE)
   center(writing_error if writing_error!="" else note,890,100,17,IVORY,710)
 
@@ -1047,15 +1162,21 @@ func draw_scene():
   var j=s.journey
   if not s.visit and not s.dead:
    if j.warning!="":
-    draw_arc(hero_pos(int(j.marked)),46+2*sin(t*8),0,TAU,36,RED,3.)
-    box(Rect2(366,503,720,42),RED)
-    center(j.warning+"     ·     D   Защита",726,531,17,IVORY,700)
+    vigil.mark(self,hero_pos(int(j.marked)),t)
+    var reaction="Q   Принять удар" if s.manual else "M   Взять управление"
+    if s.vigil.candle:reaction="Защитит чёрная свеча"
+    box(Rect2(366,503,842,42),RED)
+    center(j.warning+"     ·     "+reaction,787,531,17,IVORY,824)
    elif not s.combat and j.task!="":
     box(Rect2(18,508,503,37),GOLD if j.ready else JADE)
     center(j.task,269,533,16,GOLD if j.ready else IVORY,484)
    if s.town:
-    box(Rect2(755,508,507,37),GOLD)
-    center("Вложено %d зол.    ·    %s    ·    ур. %d"%[j.investment,j.rank,j.level],1008,533,16,GOLD,484)
+    if can_brand():
+     box(FORGE_OFFER,GOLD,Color("422a20f5"))
+     center("6   К кузнецу   ·   Сердце Палача даст оружию +1",1008,533,16,GOLD,484)
+    else:
+     box(FORGE_OFFER,GOLD)
+     center("Вложено %d зол.    ·    %s    ·    ур. %d"%[j.investment,j.rank,j.level],1008,533,16,GOLD,484)
   var msg=s.log.replace("(<)","(↑)")
   if s.combat and s.get("events") and (action.is_empty() or progress()>=IMPACT):
    var ev=s.events[0]
@@ -1074,7 +1195,8 @@ func draw_scene():
   while msg.length()>0 and msg.unicode_at(0)>8191:msg=msg.substr(1).strip_edges()
   if s.town and not s.visit and s.ty>=42:msg="Южный парк     ·     Набережная семи мостов     ·     F   Обзор"
   if s.town and not s.visit and t<street_until:msg=chat
-  center(msg,640,574,17,IVORY,1220)
+  if not s.town:vigil.objective(self)
+  if not s.waiting:center(msg,640,574,17,IVORY,1220)
   var hint="M   Взять управление" if not s.manual else ("← →   Цель     A   Удар     Пробел   Навык     D   Защита" if s.combat else "Стрелки   Движение      C   Привал      X   Выход на клетке ↑")
   if s.town and s.manual:
    hint="Стрелки   Идти     1–9   К зданию     M   Автопилот"
@@ -1087,7 +1209,8 @@ func draw_scene():
   elif s.town:hint="M   Перейти на ручное управление"
   if s.combat:hint+="      L   Журнал    T   Тактика"
   elif s.visit:hint+="    U   Рюкзак   T   Тактика"
-  center(hint,640,594,14,JADE,1210)
+  if s.waiting:draw_commands()
+  else:center(hint,640,594,14,JADE,1210)
  party()
  if start and edit_mode:creator_panel()
  else:tooltip()
@@ -1200,6 +1323,12 @@ func town_view():
   var pt=district.camera.unproject_position(district.actors[5].root.position+Vector3.UP*2.36)
   box(Rect2(pt.x-129,pt.y-27,258,32),GOLD)
   center(HOSTS[n][0]+"  ·  "+HOSTS[n][1],pt.x,pt.y-5,16,GOLD,250)
+  if n in [3,5] and s.manual:
+   box(TRADE_OFFER,GOLD,Color("422a20f5"))
+   var offer="Клеймо Палача   ·   Сердце и 3 пепла"
+   if n==3:offer="Чёрная свеча   ·   "+("2 пепла" if s.vigil.ash>=2 else "15 золотых")
+   if n==3 and s.vigil.candle:offer="Чёрная свеча уже в сумке"
+   center("Q    "+offer,1044,107,16,GOLD,411)
   if n in [3,4] and chat=="":
    var label=("Вечер музыки" if district.indoor_count==8 else "Обеденный зал") if n==3 else ("Тренировка отрядов" if district.indoor_count==10 else "Ночной караул")
    box(Rect2(18,76,290,38),GOLD)
@@ -1231,11 +1360,13 @@ func town_view():
   txt(r.name,284,y+28,17,IVORY,592)
   var value=int(r.cost)
   var price=("%+d"%(-value) if value<0 else str(value))+" зол."
-  if s.phase!=8 and not r.get("info",false):txt(price,880,y+28,17,RED if value>s.gold else GOLD,112,HORIZONTAL_ALIGNMENT_RIGHT)
+  if s.phase!=8 and not r.get("info",false) and (value!=0 or not orders_open):txt(price,880,y+28,17,RED if value>s.gold else GOLD,112,HORIZONTAL_ALIGNMENT_RIGHT)
  if rows.size()>7:center("%d / %d"%[sel+1,rows.size()],640,509,15,JADE,680)
  elif orders_open:
   if n==0:center("Провизия %d/8"%s.food,640,505,17,GOLD,690)
-  elif n in [5,6]:center("Каждый подходящий предмет улучшится на один уровень",640,505,16,JADE,710)
+  elif n==5:center("Клеймо стоит 1 сердце и 3 пепла. В запасе  %d  /  %d"%[s.vigil.hearts,s.vigil.ash],640,505,16,JADE,710)
+  elif n==6:center("Каждый подходящий предмет улучшится на один уровень",640,505,16,JADE,710)
+  elif n==3:center("Свеча уже в сумке" if s.vigil.candle else "Свеча спасает от казни в Катакомбах",640,505,16,JADE,710)
  elif s.phase==7:center("Выберите предложение стрелками перед каждой покупкой",640,509,15,JADE,710)
  elif s.phase==3 and s.manual:center("R   Купить провизию за 10 золота   ·   В запасе %d/8"%s.food,640,505,17,GOLD,696)
  elif s.phase==4 and s.manual:center("Поручение Корвина выполняется вместе с обычным контрактом",640,505,15,JADE,720)
@@ -1794,6 +1925,7 @@ func open_profile():
   prefs_ui.read_config(cfg)
   muted=cfg.get_value("audio","muted",false)
   sfx_on=cfg.get_value("audio","effects",true)
+  impacts=cfg.get_value("video","impacts",true)
 
 func bridge(cmd):
  core.stdio.store_line(cmd)
@@ -1826,12 +1958,23 @@ func store_preferences():
   cfg.set_value("audio","muted",muted)
   cfg.set_value("audio","effects",sfx_on)
   cfg.set_value("video","fine",district.fine_pixels)
+  cfg.set_value("video","impacts",impacts)
   return cfg.save(campaign_path+".ini")==OK
  return true
 
+var quitting=false
 func exit_game():
+ if quitting:return
  if not store_preferences():printerr("Не удалось записать настройки")
  if save_progress():
+  quitting=true
+  set_process_input(false)
+  set_process(false)
+  for player in voices:player.stop()
+  for player in tracks.values():player.stop()
+  if DisplayServer.get_name()!="headless":
+   # Give the audio mixer time to release the music and ambient streams.
+   await get_tree().create_timer(.12).timeout
   get_tree().quit()
  else:
   menu=true
@@ -1881,6 +2024,7 @@ func resume_game():
  camp_auto=v.auto
  cooldown=1.2
  writing_error=""
+ if at_bell():vigil.open(self)
  note="Загружена резервная копия" if saved.backup else "Поход восстановлен"
  note_until=Time.get_ticks_msec()+3000
  change_score()
@@ -1949,8 +2093,16 @@ func menu_action(n):
    2:exit_game()
  confirm_new=false
 
+const QUICK_START=Rect2(580,510,559,88)
 func menu_event(e):
  var options=menu_options()
+ if start and not landing:
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F2:
+   command("go")
+   return
+  if e is InputEventMouseButton and e.pressed and e.button_index==1 and QUICK_START.has_point(e.position):
+   command("go")
+   return
  if e is InputEventMouseMotion or e is InputEventMouseButton:
   for i in options.size():
    if Rect2(66,222+i*54,384,50).has_point(e.position):
@@ -1983,20 +2135,20 @@ func title_screen():
  if start:
   var fire=district.camera.unproject_position(Vector3(0,1.02,0))
   glow(fire,169+12*sin(t*8),Color("ff74284d"))
-  for i in 31:
-   var u=fposmod(t*(.31+.023*(i%9))+i*.618,1)
-   var pt=fire+Vector2(41*sin(i*9.1+u*2)+u*19,-u*166)
-   draw_circle(pt,2.1-u,Color(1,.53+.3*u,.19,1-u))
+  vigil.embers(self,fire+Vector2(0,38),t,1.35)
  else:draw_rect(Rect2(0,0,1280,720),Color("05071599"))
  for i in 96:
-  draw_rect(Rect2(i*7,0,7,720),Color(.025,.027,.063,.95*(1-smoothstep(46,96,i))))
+  draw_rect(Rect2(i*7,0,7,720),Color(.029,.044,.05,.97*(1-smoothstep(47,96,i))))
+  draw_rect(Rect2(0,720-3*(i+1),1280,3),Color(.018,.021,.027,.88*(1-smoothstep(0,96,i))))
  draw_line(Vector2(43,81),Vector2(43,621),Color("836645"),1.4)
  for y in [81,621]:
   var pos=Vector2(43,y)
   draw_colored_polygon(PackedVector2Array([pos+Vector2(0,-7),pos+Vector2(5,0),pos+Vector2(0,7),pos-Vector2(5,0)]),GOLD)
- txt("D C C A G",69,103,23,GOLD)
- txt("Врата Бездны",65,166,49,IVORY)
- txt("Лагерь у столицы" if start else "Поход приостановлен",70,200,17,JADE)
+ vigil.crest(self,Vector2(97,77),23,GOLD)
+ txt("D  C  C  A  G",143,86,20,GOLD)
+ vigil.rule(self,291,78,157,vigil.COPPER)
+ vigil.label(self,"Врата Бездны",67,159,50,vigil.PALE,450)
+ txt("Лагерь у столицы" if start else "Поход приостановлен",70,198,17,JADE)
  if seed_entry:
   box(Rect2(67,238,440,217),GOLD)
   txt("Новая экспедиция",87,276,24,GOLD)
@@ -2010,7 +2162,15 @@ func title_screen():
   var place="Подготовка" if saved.draft else ("Столица" if saved.town else ("Бой" if saved.combat else "Этаж")+" "+str(int(saved.floor)))
   txt("%s    ·    %s    ·    %d зол."%[saved.leader,place,saved.gold],82,537,19,GOLD,400)
   txt(("Резервная копия   " if saved.backup else "Зерно %d   "%saved.seed)+saved.stamp,82,574,16,JADE,400)
- elif start:txt("Зерно %d"%s.seed,488,573,17,GOLD)
+ elif start:
+  var hover=QUICK_START.has_point(get_local_mouse_position())
+  var edge=vigil.PALE if hover else GOLD
+  box(QUICK_START,edge,Color("392520f2" if hover else "151818f2"))
+  vigil.corners(self,QUICK_START.grow(-5),edge)
+  vigil.crest(self,Vector2(643,554),23,edge)
+  vigil.label(self,"Пепельный звон",697,550,27,edge,407)
+  txt("F2    Начать вылазку в Гнилые Катакомбы",698,577,16,IVORY,410)
+  center("Зерно  %d"%s.seed,859,623,14,JADE,380)
  else:txt("F5   Быстрое сохранение     ·     Зерно %d"%s.seed,68,445,16,JADE)
  var options=menu_options()
  for i in options.size():
@@ -2018,16 +2178,18 @@ func title_screen():
   var active=menu_index==i
   if active:
    box(Rect2(66,y,384,50),GOLD,Color("422a27eb"))
-   txt("›",80,y+33,28,GOLD)
+   vigil.corners(self,Rect2(69,y+3,378,44),GOLD)
+   vigil.lozenge(self,Vector2(88,y+25),6,GOLD)
   var label=options[i]
   txt(label,106,y+33,21,GOLD if active else IVORY,317)
   if start and not landing and i in [1,3,4]:txt({1:"G",3:"F7",4:"F6"}[i],401,y+32,15,JADE)
  txt("↑ ↓    Выбор       Enter    Подтвердить",70,636,15,IVORY)
  txt("B    Музыка "+("−" if muted else "+")+"       V    Эффекты "+("+" if sfx_on else "−"),70,670,15,JADE)
- txt("F8   "+("Мелкий пиксель" if district.fine_pixels else "Крупный пиксель"),494,670,15,JADE)
+ txt("F8   "+("Мелкий пиксель" if district.fine_pixels else "Крупный пиксель"),425,670,15,JADE)
+ txt("F10   Камера при крите "+("+" if impacts else "−"),675,670,15,JADE)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.43.5",1190,709,16,GOLD)
+ txt("0.44.0",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service
@@ -2339,8 +2501,15 @@ func pack_action(op):
   var i=int(op.right(1))
   pack_filters[i]=(pack_filters[i]+1)%pack_choices[i].size()
   pack_pos=0
- elif op in ["lock","equip","sell","move"] and pack_trial:
+ elif op in ["lock","equip","sell","move","salvage"] and pack_trial:
   var row=pack_rows[pack_pos]
+  if op=="salvage":
+   if row.lock or row.owner!=-1 or s.visit:return
+   if pack_confirm!=-row.id:
+    pack_confirm=-row.id
+    pack_msg="Разобрать #%d навсегда за 1 пепел? Повторите Q."%row.id
+    queue_redraw()
+    return
   if op=="sell" and not row.lock and row.owner<0 and s.town and not s.visit and pack_confirm!=row.id:
    pack_confirm=row.id
    pack_msg="Продать #%d за %d зол.? Повторите S или нажмите ещё раз."%[row.id,row.value]
@@ -2384,7 +2553,7 @@ func pack_input(e):
  if key>=KEY_1 and key<=KEY_5:pack_action("hero"+str(key-KEY_1))
  elif key==KEY_TAB:pack_action("page"+str((pack_page+1)%4))
  else:
-  var op={KEY_ESCAPE:"close",KEY_U:"close",KEY_O:"page3",KEY_LEFT:"left",KEY_RIGHT:"right",KEY_UP:"up",KEY_DOWN:"down",KEY_ENTER:"equip",KEY_S:"sell",KEY_Z:"lock",KEY_X:"move",KEY_F:"filter0",KEY_M:"filter1",KEY_T:"filter2"}.get(key,"")
+  var op={KEY_ESCAPE:"close",KEY_U:"close",KEY_O:"page3",KEY_LEFT:"left",KEY_RIGHT:"right",KEY_UP:"up",KEY_DOWN:"down",KEY_ENTER:"equip",KEY_S:"sell",KEY_Q:"salvage",KEY_Z:"lock",KEY_X:"move",KEY_F:"filter0",KEY_M:"filter1",KEY_T:"filter2"}.get(key,"")
   if op!="":pack_action(op)
  return true
 
@@ -2399,7 +2568,8 @@ func draw_inventory():
  box(Rect2(22,18,1236,684),GOLD)
  var tabs=["Рюкзак  %d / %d"%[pack_data.used,pack_data.cap],"Экипировка","Склад  ·  %d"%s.warehouse,"Итоги похода"]
  for i in 4:pack_button(Rect2(43+i*194,37,184,42),tabs[i],"page"+str(i),pack_page==i)
- txt("%d зол."%s.gold,848,66,19,GOLD,155)
+ txt("%d зол."%s.gold,842,52,16,GOLD,161)
+ txt("Пепел %d  ·  Сердца %d"%[s.vigil.ash,s.vigil.hearts],842,73,14,JADE,167)
  pack_button(Rect2(1014,37,219,42),"Оставить   ·   Esc","close")
  if pack_page==3:
   draw_outing()
@@ -2440,6 +2610,8 @@ func draw_inventory():
   if not s.dead:
    if not pack_trial.why and not s.visit:pack_button(Rect2(582,604,185,42),"Enter  "+("Передать" if row.owner>=0 else "Надеть"),"equip")
    if row.owner!=-2 or s.town:pack_button(Rect2(775,604,155,42),"Z  Снять защиту" if row.lock else "Z  Защитить","lock",row.lock)
+   if row.owner==-1 and not row.lock and not s.visit:
+    pack_button(Rect2(326,604,231,42),"Q   Подтвердить" if pack_confirm==-row.id else "Q   Разобрать за 1 пепел","salvage",pack_confirm==-row.id)
    if row.owner<0 and s.town and not s.visit:
     pack_button(Rect2(938,604,136,42),"X  На склад" if row.owner==-1 else "X  В рюкзак","move")
     if not row.lock:pack_button(Rect2(1082,604,153,42),"S  Точно?" if pack_confirm==row.id else "S  Продать %d"%row.value,"sell",pack_confirm==row.id)
@@ -2457,7 +2629,8 @@ func draw_outing():
   box(Rect2(x,210,280,86))
   txt(["Доход","Расходы","Чистая прибыль","Опыт отряда"][i],x+16,240,16,IVORY)
   txt(["+%d"%o.Income,"−%d"%o.Cost,"%+d"%o.Net,"+%d"%o.XP][i],x+16,278,25,JADE if i!=1 else GOLD)
- txt("Состояние при возвращении",52,352,20,GOLD)
+ txt("Пепел  +%d      Сердца  +%d      Разобрано  %d      Потеряно пепла  %d"%[o.Ash,o.Hearts,o.Salvaged,o.LostAsh],52,322,16,JADE,1100)
+ txt("Состояние при возвращении",52,357,20,GOLD)
  for i in o.Health.size():txt(o.Health[i],52,396+i*39,17,IVORY,470)
  txt("Потрачено провизии   ·   %d"%o.Used,52,624,17,JADE)
  txt("Находки   ·   %d     ↑ ↓"%pack_rows.size(),555,352,20,GOLD)

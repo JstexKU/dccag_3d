@@ -2,26 +2,49 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_nearest;
 uniform float twilight=0.;
-uniform float pitch = 1.0;
-uniform float strength = 0.62;
-uniform vec3 undertone : source_color = vec3(0.13,0.11,0.21);
-float lum(vec3 c){return dot(c,vec3(.27,.58,.15));}
+uniform float pitch=1.;
+uniform float strength=.62;
+uniform float crypt=0.;
+uniform float vigil=0.;
+uniform float crisis=0.;
+uniform float clock=0.;
+
+float lum(vec3 c){return dot(c,vec3(.255,.65,.095));}
+float paper(vec2 p){
+ vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
 void fragment(){
- vec2 d = SCREEN_PIXEL_SIZE*pitch;
- vec2 p = (floor(SCREEN_UV/d)+0.5)*d;
- vec3 src = textureLod(scene,p,0.0).rgb;
- float l = lum(src);
- float a = lum(textureLod(scene,p+vec2(d.x,0.0),0.0).rgb);
- float b = lum(textureLod(scene,p-vec2(d.x,0.0),0.0).rgb);
- float c = lum(textureLod(scene,p+vec2(0.0,d.y),0.0).rgb);
- float e = lum(textureLod(scene,p-vec2(0.0,d.y),0.0).rgb);
- float ink = smoothstep(.10,.34,max(max(a,b),max(c,e))-l);
- float rim = smoothstep(.13,.41,l-min(b,e));
- vec3 rich=mix(vec3(l),src,1.14);
- rich=mix(rich,undertone,.17*(1.0-smoothstep(.04,.44,l)));
- rich+=vec3(.046,.032,.014)*rim;
- rich=mix(rich,vec3(.073,.048,.125),ink*strength);
- float warm=smoothstep(.045,.44,src.r-src.b);
- rich*=mix(vec3(1.),vec3(.71,.81,1.04),twilight*(1.-warm));
- COLOR=vec4(clamp(mix(rich,floor(rich*25.0+.5)/25.0,.76),0.0,1.0),1.0);
+ vec2 d=SCREEN_PIXEL_SIZE*pitch;
+ vec2 p=(floor(SCREEN_UV/d)+.5)*d;
+ vec3 src=textureLod(scene,p,0.).rgb;
+ vec3 top=textureLod(scene,p-vec2(0.,d.y),0.).rgb;
+ vec3 left=textureLod(scene,p-vec2(d.x,0.),0.).rgb;
+ vec3 right=textureLod(scene,p+vec2(d.x,0.),0.).rgb;
+ vec3 bottom=textureLod(scene,p+vec2(0.,d.y),0.).rgb;
+ float l=lum(src);
+ float ink=smoothstep(.15,.43,lum(max(max(left,right),max(top,bottom)))-l);
+ float rim=smoothstep(.16,.55,l-lum(min(top,left)));
+ float fire=smoothstep(.08,.57,src.r-src.b)*smoothstep(.2,.82,l);
+ vec3 base=mix(vec3(l),src,.67+fire*.17);
+ float cool=1.-smoothstep(.04,.51,l);
+ base*=mix(vec3(1.,.98,.93),vec3(.72,.86,1.04),cool);
+ base*=mix(vec3(1.),vec3(.81,.87,.97),twilight*(1.-fire));
+ base*=mix(1.,.79,crypt*(1.-fire));
+ base+=vec3(.017,.039,.045)*cool;
+ base+=vec3(.053,.039,.021)*rim;
+ base=mix(base,vec3(.016,.017,.024),ink*strength*.69);
+ vec2 focus=vec2(.5-.26*vigil,.49);
+ vec2 delta=p-focus;
+ float dark=smoothstep(.215,.695,length(delta*vec2(1.02,1.)));
+ base*=1.-dark*(.5+.2*crypt);
+ base+=vec3(.25,.008,.0)*crisis*dark;
+ // Thin layers of dust move with simulation time, including pause.
+ vec2 q=vec2(p.x*3.1+clock*.041,p.y*7.9);
+ float mist=sin(q.x*1.49+sin(q.y*1.41))+sin(q.y*1.7+q.x*.8-clock*.07);
+ base+=vec3(.031,.050,.054)*cool*(.3+.7*crypt)*(.55+.25*mist);
+ float grain=paper(floor(p/d))-.5;
+ base+=grain*.018;
+ COLOR=vec4(clamp(base,0.,1.),1.);
 }

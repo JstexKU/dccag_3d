@@ -108,6 +108,8 @@ func main() {
 				m.Journey.Summary = false
 			case m.Journey.Summary:
 				result = "Enter · продолжить"
+			case m.Vigil.pending():
+				result = m.chooseBell(k)
 			case !drafting && strings.HasPrefix(k, "path "):
 				result = m.pickPath(k)
 			case !drafting && strings.HasPrefix(k, "bag "):
@@ -124,6 +126,12 @@ func main() {
 				result = m.chooseApproach(k)
 			case k == "m":
 				m.handover()
+			case k == "cover":
+				m.coverMarked()
+			case strings.HasPrefix(k, "focus "):
+				if id, err := strconv.Atoi(k[6:]); err == nil {
+					m.focusEnemy(id)
+				}
 			case m.InTown && m.ManualMode:
 				if m.TownVisit {
 					if strings.HasPrefix(k, "order:") {
@@ -176,6 +184,9 @@ func main() {
 		m.ensureIDs()
 		if !drafting && loaded == nil {
 			m.applyPlans()
+		}
+		if m.State == StateDefeat && m.Vigil.Stage != "" {
+			m.endVigil()
 		}
 		m.trackOuting(loaded != nil, rations)
 		p := m.PartyPos
@@ -259,6 +270,7 @@ func main() {
 			service = J{"before": m.entryGold, "rows": m.receipts, "leaving": m.TownLeaving, "summary": m.autoSummary()}
 		}
 		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
+		reply["vigil"] = m.vigilInfo()
 		reply["crossing"] = m.approachInfo()
 		reply["journey"] = m.progressView()
 		if m.InTown && !m.TownVisit {

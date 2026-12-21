@@ -45,6 +45,7 @@ func fits(it *EquipItem, h *Hero) bool {
 }
 
 type Outing struct {
+	Ash, Hearts, LostAsh, Salvaged                          int
 	Start, Earned, Food, Floor, XP, Income, Cost, Net, Used int
 	Partial, Lost                                           bool
 	Loot, Health                                            []string
@@ -210,6 +211,8 @@ func (m *Model) changeGear(k string) string {
 		return "Сначала выйдите из здания"
 	}
 	switch op {
+	case "salvage":
+		return m.salvage(x)
 	case "sell":
 		if !m.InTown || x.owner >= 0 || x.it.Protected {
 			return "Продажа недоступна"

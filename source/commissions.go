@@ -46,6 +46,21 @@ func (m *Model) commissions(food *int) []commission {
 				add(fmt.Sprintf("Медовый чай · %s · −%d стресса", h.DisplayName(m.Lang), min(18, h.Stress)), 9, func() bool { hero.Stress = max(0, hero.Stress-18); return true })
 			}
 		}
+		if !m.Vigil.Candle {
+			cost := 15
+			label := "Чёрная свеча · отменяет следующий удар по метке"
+			if m.Vigil.Ash >= 2 {
+				cost = 0
+				label += " · 2 пепла"
+			}
+			add(label, cost, func() bool {
+				if cost == 0 {
+					m.Vigil.Ash -= 2
+				}
+				m.Vigil.Candle = true
+				return true
+			})
+		}
 	case TownPhaseGuild:
 		high := 0
 		for _, h := range party {
@@ -60,6 +75,21 @@ func (m *Model) commissions(food *int) []commission {
 		}
 	case TownPhaseSmithy, TownPhaseTannery:
 		smith := m.TownPhase == TownPhaseSmithy
+		if smith && m.Vigil.Hearts > 0 && m.Vigil.Ash >= 3 {
+			for _, h := range party {
+				weapon := h.Weapon
+				if weapon == nil || weapon.UpgradeLevel >= maxUpgradeLevel {
+					continue
+				}
+				add("Клеймо · "+h.DisplayName(m.Lang)+" · оружие +1 за сердце и 3 пепла", 0, func() bool {
+					m.Vigil.Ash -= 3
+					m.Vigil.Hearts--
+					weapon.UpgradeLevel++
+					m.initSmithyScreen()
+					return true
+				})
+			}
+		}
 		var choices []UpgradeOffer
 		if smith {
 			choices = m.GenerateSmithyOffers()
@@ -141,6 +171,9 @@ func (m *Model) confirmOrder(food *int, index int) string {
 	if key, ok := map[TownPhase]string{TownPhaseSellLoot: spendMerchant, TownPhaseChurch: spendChurch, TownPhaseTavern: spendTavernInn, TownPhaseGuild: spendRecruit}[m.TownPhase]; ok {
 		m.Gold -= o.cost
 		m.recordSpend(key, o.cost)
+	}
+	if o.cost == 0 {
+		return o.name + " · готово"
 	}
 	return fmt.Sprintf("%s · потрачено %d зол.", o.name, o.cost)
 }

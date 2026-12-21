@@ -24,6 +24,9 @@ func (m *Model) executeCombatTurn() {
 		m.clearCombatStatuses()
 		m.Combat = nil
 		m.revealFog()
+		if !m.isPartyWiped() {
+			m.vigilWin()
+		}
 		return
 	}
 

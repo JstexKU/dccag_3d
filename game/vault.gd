@@ -37,6 +37,7 @@ func coping(b):
    img.set_pixel(x,y,Color(base.r*v,base.g*v,base.b*v))
  img.generate_mipmaps()
  mat.albedo_texture=ImageTexture.create_from_image(img)
+ mat.albedo_color=Color("777f83")
  mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
  mat.roughness=.83
  caps[b]=mat
@@ -176,4 +177,4 @@ func pulse(scene,t):
  var offset=first
  for i in scene.light_count:
   var u=t*6+(pending[i-offset][1] if i>=offset else i)
-  scene.lamps[i].light_energy=2.1+.14*sin(u)+.08*cos(u*2.35)
+  scene.lamps[i].light_energy=(1.68 if i<offset else 1.15)+.15*sin(u)+.09*cos(u*2.35)

@@ -1,12 +1,6 @@
 package main
 
 func (m *Model) evaluateRetreat() RetreatReason {
-	if len(m.Bag) >= m.currentBagCapacity() {
-		return RetreatBagFull
-	}
-	if m.CurrentQuest.Completed {
-		return RetreatQuestDone
-	}
 
 	living := 0
 	curHP, maxHP := 0, 0
@@ -36,6 +30,15 @@ func (m *Model) evaluateRetreat() RetreatReason {
 		}
 	}
 
+	// A wager can postpone routine errands, never an emergency.
+	if m.Vigil.Stage != bellOath && m.Vigil.Stage != bellFight {
+		if m.bagFull() {
+			return RetreatBagFull
+		}
+		if m.CurrentQuest.Completed {
+			return RetreatQuestDone
+		}
+	}
 	if m.Training && m.trainingFinished() {
 		return RetreatTrainingDone
 	}
@@ -307,7 +310,7 @@ func (m *Model) findNextStep() Point {
 	exploredPct := m.explorationRatio()
 	hasPurgeTargets := (m.CurrentQuest.Type == QuestPurgeBiome && !m.CurrentQuest.Completed && len(m.Packs) > 0)
 	hasTrainingTargets := (m.Training && len(m.Packs) > 0)
-	needMoreExploration := (exploredPct < 0.85 || hasPurgeTargets || hasTrainingTargets) && !forceDeeper && !bagFull
+	needMoreExploration := (exploredPct < 0.65 || hasPurgeTargets || hasTrainingTargets) && !forceDeeper && !bagFull
 
 	isFrontier := func(p Point, t Tile) bool {
 		if !m.Explored[p.Y][p.X] || t == TileWall {

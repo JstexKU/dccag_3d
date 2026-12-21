@@ -156,6 +156,12 @@ func (m *Model) prepare(mob *Monster, victim *Hero) (*Hero, bool) {
 		if target.IsDead || target.IsDowned {
 			return nil, false
 		}
+		if m.Vigil.Candle {
+			m.Vigil.Candle = false
+			m.emitBattle(mob.ID, -1-c.Marked, "candle", 0)
+			m.addEvent(logHeal, "vigil.candle")
+			return nil, false
+		}
 		return target, true
 	}
 	for i, h := range m.Party {

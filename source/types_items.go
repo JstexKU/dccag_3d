@@ -235,8 +235,8 @@ type BagUpgrade struct {
 }
 
 var bagUpgrades = []BagUpgrade{
-	{Level: 1, NameKey: "bag.tier_1", Capacity: 5, Cost: 0},
-	{Level: 2, NameKey: "bag.tier_2", Capacity: 8, Cost: 150},
+	{Level: 1, NameKey: "bag.tier_1", Capacity: 8, Cost: 0},
+	{Level: 2, NameKey: "bag.tier_2", Capacity: 10, Cost: 150},
 	{Level: 3, NameKey: "bag.tier_3", Capacity: 12, Cost: 380},
 	{Level: 4, NameKey: "bag.tier_4", Capacity: 16, Cost: 750},
 	{Level: 5, NameKey: "bag.tier_5", Capacity: 20, Cost: 1400},

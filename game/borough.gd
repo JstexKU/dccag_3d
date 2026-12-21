@@ -423,7 +423,7 @@ func surface(b,col):
   tile.resize(256,256,Image.INTERPOLATE_LANCZOS)
   tile.generate_mipmaps()
   var mat=StandardMaterial3D.new()
-  if col<2:mat.albedo_color=Color("beb5be")
+  mat.albedo_color=Color("7c7f7d") if col<2 else Color("8c8881")
   mat.albedo_texture=ImageTexture.create_from_image(tile)
   mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
   mat.roughness=.56 if b in [1,3,8,9] else .93
@@ -606,6 +606,12 @@ func update_world(dt):
  if not game.menu and game.preview<0 and game.book<0:
   hour=fposmod(hour+dt*24./DAY_SECONDS,24.)
  refresh_stage(dt)
+ combat_light()
+ var screen=game.press.material
+ screen.set_shader_parameter("crypt",1. if scene_id in ["arena","map","sample"] else 0.)
+ screen.set_shader_parameter("vigil",1. if scene_id=="chapel" else 0.)
+ screen.set_shader_parameter("clock",game.t)
+ screen.set_shader_parameter("crisis",.48 if scene_id=="arena" and game.s.journey.warning!="" else 0.)
  cutaway()
  update_standards()
  if standards.visible:
@@ -638,12 +644,45 @@ func carry(a,beat,sway):
  if a.main.visible:a.SleeveL.rotation.z=-.60 if a.weapon=="bow" else -.39
  if a.off.visible:a.SleeveR.rotation.z=.35
 
+var reliquary
+var spark=StandardMaterial3D.new()
+var lit_actors=[]
+
+func combat_light():
+ for a in lit_actors:
+  for mesh in a.solids:mesh.material_overlay=null
+ lit_actors.clear()
+ if scene_id!="arena" or game.action.is_empty() or game.preview>=0:return
+ var u=game.progress()
+ var hit=clampf((u-game.IMPACT)/.28,0.,1.)
+ var amount=sin(hit*PI)
+ if amount<=0.:return
+ var critical=game.action.a.get("critical",false)
+ spark.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ spark.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ spark.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+ spark.albedo_color=Color(1.,.72,.42,amount*(.68 if critical else .41))
+ for i in 5:
+  if game.action.before[i].hp>game.s.party[i].hp:
+   lit_actors.append(actors[i])
+   for mesh in actors[i].solids:mesh.material_overlay=spark
+ for j in game.action.lineup.size():
+  if j<beasts.size() and game.action.wounds.has(int(game.action.lineup[j].id)):
+   beasts[j].coat(spark)
+ if critical and game.impacts:
+  camera.size*=1.-.031*amount
+  camera.h_offset=sin(hit*TAU*1.6)*.064*amount
+  camera.v_offset=cos(hit*TAU*1.8)*.047*amount
+
 func refresh_stage(dt):
+ camera.h_offset=0.
+ camera.v_offset=0.
  var s=game.s
  var gallery=game.preview>=0
  var mode=("arena" if game.show_arena else "sample") if gallery else ("gate" if game.start else ("town" if s.town else ("arena" if s.combat else "map")))
  if game.menu and game.start and not gallery:mode="camp"
  if game.book>=0:mode="book"
+ if game.at_bell():mode="chapel"
  if game.camping() or (gallery and game.camp_preview):mode="rest"
  var b=game.preview if gallery else (0 if s.town else game.biome())
  var outdoors=mode in ["town","gate"]
@@ -664,7 +703,12 @@ func refresh_stage(dt):
    for part in capital.find_children("*","MeshInstance3D",true,false):
     part.visible=mode=="town" or part.name in ["Ward8","Promenades"]
   hall.visible=inside or mode in ["camp","rest"]
-  field.visible=not outdoors and not hall.visible
+  field.visible=not outdoors and not hall.visible and mode!="chapel"
+  if mode=="chapel" and not reliquary:
+   reliquary=preload("res://reliquary.gd").new()
+   add_child(reliquary)
+   reliquary.setup(self)
+  if reliquary:reliquary.visible=mode=="chapel"
   warm=false
   for i in actors.size():
    var a=actors[i]
@@ -710,6 +754,16 @@ func refresh_stage(dt):
  sun.light_energy=1.6 if outdoors else .84
  sun.light_color=Color("ffdfac") if outdoors else Color(game.AMBIENT[b]).lerp(Color.WHITE,.43)
  camera.environment.ambient_light_energy=.63 if outdoors else .46
+ if mode=="chapel":
+  if changed:
+   for l in lamps:l.visible=false
+   light_count=0
+   for x in [-2.3,2.3]:shine(Vector3(x,1.21,.68),Color("ff9b50"),4.3)
+   shine(Vector3(0,2.26,1.42),Color("ff751b"),5.21)
+   shine(Vector3(0,5.1,-.38),Color("81beed"),6.)
+   lamps[3].light_energy=3.1
+  reliquary.frame(self,game.t,s.vigil.stage=="spoils")
+  return
  if mode in ["camp","rest"]:
   var resting=mode=="rest"
   var room_key="rest_"+str(b) if resting else "camp"
@@ -720,9 +774,10 @@ func refresh_stage(dt):
    shine(Vector3(0,1.43,0),Color("ff993f"),6)
    shine(Vector3(0,3,-3),Color(game.LAMPS[b]) if resting else Color("608aff"),8)
    for x in [-3.56,3.56]:shine(Vector3(x,1.8,-1.17),Color("ffae51"),3.2)
-  lamps[0].light_energy=5.1+.38*sin(game.t*8)+.22*cos(game.t*13)
+  lamps[0].light_energy=4.2+.38*sin(game.t*8)+.22*cos(game.t*13)
   sun.light_color=Color(game.AMBIENT[b]).lerp(Color.WHITE,.28) if resting else Color("929cff")
-  sun.light_energy=.78
+  sun.light_energy=.46
+  camera.environment.ambient_light_energy=.26
   camera.size=8.35 if mode=="rest" else 7.15
   var focus_camp=Vector3(-2.01,.71,0)
   if mode=="rest":focus_camp=Vector3(0,1.16 if b in [8,9,10] else .83,.03)
@@ -784,6 +839,8 @@ func refresh_stage(dt):
     var sample=game.bridge("sample "+str(b+1))
     build(b,"map",sample.grid,Vector2(sample.x,sample.y))
    else:build(b,mode,s.grid,origin if mode=="map" else Vector2.ZERO)
+  sun.light_energy=.53
+  camera.environment.ambient_light_energy=.34
   vault.pulse(self,game.t)
  var aim=Vector3.ZERO
  var angle=Vector3(3.2,15,12)

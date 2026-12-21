@@ -32,6 +32,7 @@ const (
 )
 
 type Model struct {
+	Vigil              Vigil
 	Crossing           Crossing
 	Decisions          []Decision
 	AutoPurchases      int
