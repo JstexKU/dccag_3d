@@ -108,7 +108,7 @@ func main() {
 				m.Journey.Summary = false
 			case m.Journey.Summary:
 				result = "Enter · продолжить"
-			case m.Vigil.pending():
+			case m.Vigil.pending() && k != "m":
 				result = m.chooseBell(k)
 			case !drafting && strings.HasPrefix(k, "path "):
 				result = m.pickPath(k)

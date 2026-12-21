@@ -83,6 +83,7 @@ func choose(g,i):
 func frame(g,dt):
  g.t+=dt
  g.district.update_world(dt)
+ g.update_portraits()
  if not held:
   remaining-=dt
   if remaining<=0:choose(g,int(g.s.vigil.auto)-1)
@@ -96,6 +97,10 @@ func handle(g,e):
     selection=posmod(selection+(1 if e.keycode==KEY_DOWN else -1),3)
     held=true
    KEY_ENTER,KEY_SPACE:choose(g,selection)
+   KEY_M:
+    g.step("m")
+    held=g.s.manual
+    remaining=TIME_TO_CHOOSE
    KEY_P:
     if not g.s.manual:held=not held
    KEY_ESCAPE:
@@ -151,7 +156,7 @@ func draw(g):
   g.center(str(i+1),708,y+47,17,row[2],28)
   label(g,row[0],745,y+33,21,row[2],421)
   g.txt(row[1],745,y+61,15,PALE if active else FOG,433)
- var status="Выберите действие     ·     1   2   3     /     Enter"
+ var status="Вручную    ·    1   2   3     /     Enter    ·    M   Автопилот"
  if not g.s.manual:
   status="Решение за вами    ·    P   Продолжить отсчёт" if held else ("Авто  %d   через  %d с     ·     P   Без таймера"%[v.auto,ceili(remaining)])
   g.draw_rect(Rect2(675,541,515*remaining/TIME_TO_CHOOSE,2),HONEY)
@@ -162,7 +167,8 @@ func draw(g):
   g.center("В столице   ·   6   Кузница    /    Q   Клеймо",310,590,15,HONEY,497)
  else:
   g.center("Чёрная свеча поглотит первый удар по метке." if v.candle else "Метка Палача предупреждает об ударе за ход.",310,564,16,PALE,500)
-  g.center("M   Вручную    ·    Q   Принять удар    ·    D   Защита",310,590,15,HONEY,497)
+  var mode="Ручной бой" if g.s.manual else "M   Вручную"
+  g.center(mode+"    ·    Q   Принять удар    ·    D   Защита",310,590,15,HONEY,497)
  g.party()
  var fade=1.-smoothstep(0.,.39,g.t-entered)
  if fade>0.:g.draw_rect(Rect2(0,0,1280,720),Color(.02,.016,.012,fade*.75))

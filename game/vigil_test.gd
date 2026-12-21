@@ -30,6 +30,12 @@ func click(p):
 func run():
  assert(not game.persistent)
  begin()
+ game.demo_key(KEY_M)
+ game._process(18.)
+ assert(game.at_bell() and game.s.manual and game.vigil.held)
+ for i in 5:assert(game.faces[i].key==game.district.actors[i].signature)
+ game.demo_key(KEY_M)
+ assert(not game.s.manual and not game.vigil.held)
  game.demo_key(KEY_P)
  game._process(18.)
  assert(game.at_bell() and game.vigil.held and game.district.scene_id=="chapel")
