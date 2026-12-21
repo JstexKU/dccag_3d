@@ -1,0 +1,297 @@
+package main
+
+import "fmt"
+
+// ============================================================
+// РУЧНОЕ УПРАВЛЕНИЕ (клавиша M)
+// ============================================================
+//
+// В ручном режиме игрок сам ведёт отряд по подземелью (стрелки) и отдаёт
+// команду каждому герою в его ход. Автопилот при этом не принимает решений
+// об отступлении и побеге, а зелья в бою пьёт только по команде игрока.
+// Город по-прежнему проходится автоматически.
+//
+// Команды в бою:
+//   A       — простой удар по выбранной цели (без навыков и расхода маны)
+//   Space   — навык класса (шансовые условия навыков отключены; если ничего не
+//             подходит — обычный удар с пометкой в журнале)
+//   D       — защитная стойка: герой принимает удар на себя и переводит дух
+//   P       — зелье (1-9 — номер, ←/→ — кому)
+//   F       — попытка побега (уже была в игре)
+//   ←/→     — выбор цели среди живых врагов
+
+type ManualCmdKind int
+
+const (
+	CmdNone ManualCmdKind = iota
+	CmdSkill
+	CmdStrike
+	CmdGuard
+	CmdPotion
+)
+
+// ManualCmd — команда игрока для героя, чей ход наступил.
+type ManualCmd struct {
+	Kind      ManualCmdKind
+	PotionIdx int
+	Target    *Hero // кому достанется зелье (nil — самому себе)
+}
+
+const (
+	manualCampTurns    = 8  // сколько «ходов» отдыха даёт один привал
+	manualCampCooldown = 25 // шагов между привалами (иначе привал — бесплатное лечение)
+)
+
+// manualDungeon — ручной режим активен и отряд сейчас в подземелье.
+func (m *Model) manualDungeon() bool {
+	return m.ManualMode && m.State == StatePlaying && !m.InTown
+}
+
+// pendingHero возвращает живого героя, чей ход следующий в бою (или nil).
+// Победа, поражение и ходы монстров/павших обрабатываются обычным step().
+func (m *Model) pendingHero() *Hero {
+	c := m.Combat
+	if c == nil || len(c.TurnQueue) == 0 || c.Pack.LivingCount() == 0 || m.isPartyWiped() {
+		return nil
+	}
+	idx := c.TurnIdx
+	if idx >= len(c.TurnQueue) {
+		idx = 0
+	}
+	e := c.TurnQueue[idx]
+	if e.Type == CombatantHero && e.HeroRef != nil && !e.HeroRef.IsDead {
+		return e.HeroRef
+	}
+	return nil
+}
+
+// awaitingCommand — игра ждёт команду игрока для очередного героя.
+func (m *Model) awaitingCommand() bool {
+	return m.manualDungeon() && m.Combat != nil && m.Combat.Cmd.Kind == CmdNone && m.pendingHero() != nil
+}
+
+// pickTarget выбирает цель одиночных умений: фокус игрока в ручном режиме,
+// иначе — самый раненый враг, как у автопилота.
+func (m *Model) pickTarget() *Monster {
+	c := m.Combat
+	if m.ManualMode && c.Focus != nil && !c.Focus.IsDead {
+		return c.Focus
+	}
+	return c.Pack.GetLowestHPFocus()
+}
+
+func (m *Model) livingMobs() []*Monster {
+	var out []*Monster
+	if m.Combat == nil {
+		return out
+	}
+	for _, mob := range m.Combat.Pack.Members {
+		if !mob.IsDead {
+			out = append(out, mob)
+		}
+	}
+	return out
+}
+
+// cycleFocus переключает цель среди живых врагов (dir = +1 / -1).
+func (m *Model) cycleFocus(dir int) {
+	mobs := m.livingMobs()
+	if len(mobs) == 0 {
+		return
+	}
+	cur := m.pickTarget()
+	idx := 0
+	for i, mob := range mobs {
+		if mob == cur {
+			idx = i
+			break
+		}
+	}
+	idx = (idx + dir + len(mobs)) % len(mobs)
+	m.Combat.Focus = mobs[idx]
+}
+
+// cyclePotionTarget переключает получателя зелья среди живых героев.
+func (m *Model) cyclePotionTarget(dir int) {
+	c := m.Combat
+	var living []*Hero
+	for _, h := range m.Party {
+		if !h.IsDead {
+			living = append(living, h)
+		}
+	}
+	if len(living) == 0 {
+		return
+	}
+	idx := 0
+	for i, h := range living {
+		if h == c.PotionTo {
+			idx = i
+			break
+		}
+	}
+	c.PotionTo = living[(idx+dir+len(living))%len(living)]
+}
+
+// manualGuard — защитная стойка: герой переводит дух и принимает удары на себя.
+func (m *Model) manualGuard(h *Hero) {
+	h.IsGuarding = true
+	h.AddBlock()
+	h.MP = min(h.MaxMP, h.MP+3)
+	h.Stress = max(0, h.Stress-2)
+	m.addEvent(logHeal, "ctl.guard", h.DisplayName(m.Lang))
+}
+
+// manualPotion — герой тратит ход на зелье из собственного пояса.
+func (m *Model) manualPotion(h *Hero, cmd ManualCmd) {
+	if cmd.PotionIdx < 0 || cmd.PotionIdx >= len(h.Potions) || h.Potions[cmd.PotionIdx] == nil {
+		m.addEvent(logSubtle, "ctl.potion_none", h.DisplayName(m.Lang))
+		return
+	}
+	target := cmd.Target
+	if target == nil || target.IsDead {
+		target = h
+	}
+	m.drinkPotion(h, target, cmd.PotionIdx)
+}
+
+// drinkPotion применяет зелье номер idx из пояса user к герою target.
+func (m *Model) drinkPotion(user, target *Hero, idx int) {
+	p := user.Potions[idx]
+	rest := make([]*Potion, 0, len(user.Potions))
+	for i, q := range user.Potions {
+		if i != idx {
+			rest = append(rest, q)
+		}
+	}
+	user.Potions = rest
+
+	pName := getPotionName(*p, m.Lang)
+	tName := target.DisplayName(m.Lang)
+	if target != user {
+		m.addEvent(logPotion, "ctl.potion_give", user.DisplayName(m.Lang), pName, tName)
+	}
+
+	power := p.Power
+	// Реликвия «Рог Изобилия»: усиление действия зелий
+	if m.Relic != nil && m.Relic.PotionPotency > 1.0 {
+		power = int(float64(power) * m.Relic.PotionPotency)
+	}
+
+	switch p.Type {
+	case PotionHP:
+		target.HP = min(target.MaxHP, target.HP+power)
+		m.hpEvent(target, "potion")
+		verb := TVerb(m.Lang, target.Gender, "drink")
+		m.addEvent(logPotion, "dungeon.log.potion_hp", tName, verb, pName, power)
+	case PotionMP:
+		target.MP = min(target.MaxMP, target.MP+power)
+		verb := TVerb(m.Lang, target.Gender, "drink")
+		m.addEvent(logPotion, "dungeon.log.potion_mp", tName, verb, pName, power)
+	case PotionStress:
+		target.Stress = max(0, target.Stress-power)
+		target.Affliction = AfflictionNone
+		verb := TVerb(m.Lang, target.Gender, "take")
+		m.addEvent(logPotion, "dungeon.log.potion_stress", tName, verb, pName, power)
+	}
+}
+
+// manualMove — один шаг отряда в соседнюю клетку.
+func (m *Model) manualMove(dx, dy int) {
+	if m.State != StatePlaying || m.InTown || m.Combat != nil {
+		return
+	}
+	next := Point{X: m.PartyPos.X + dx, Y: m.PartyPos.Y + dy}
+	if next.Y < 0 || next.Y >= len(m.Grid) || next.X < 0 || next.X >= len(m.Grid[next.Y]) {
+		return
+	}
+	if m.Grid[next.Y][next.X] == TileWall {
+		return
+	}
+
+	m.RestTurnsLeft = 0
+	m.Stats.TotalSteps++
+	for _, h := range m.Party {
+		m.checkAndDrinkPotions(h)
+	}
+	m.moveTo(next)
+	m.stepPacks()
+
+	if m.isPartyWiped() {
+		m.State = StateDefeat
+		m.RestartCountdown = 10
+	}
+}
+
+// manualCamp — привал: короткий отдых с ограничением по частоте.
+func (m *Model) manualCamp() {
+	if m.Combat != nil || m.InTown {
+		return
+	}
+	if m.isMonsterNearby() {
+		m.addEvent(logDanger, "ctl.camp_danger")
+		return
+	}
+	if passed := m.Stats.TotalSteps - m.ManualLastCamp; passed < manualCampCooldown {
+		m.addEvent(logSubtle, "ctl.camp_wait", manualCampCooldown-passed)
+		return
+	}
+
+	turns := manualCampTurns
+	// Реликвия «Рог Изобилия»: усиление эффекта привала
+	if m.Relic != nil && m.Relic.PotionPotency > 1.0 {
+		turns = int(float64(turns) * m.Relic.PotionPotency)
+	}
+
+	m.Stats.TotalSteps += manualCampTurns
+	m.ManualLastCamp = m.Stats.TotalSteps
+	for _, h := range m.Party {
+		if h.IsDead || h.IsDowned {
+			continue
+		}
+		h.HP = min(h.MaxHP, h.HP+turns)
+		h.MP = min(h.MaxMP, h.MP+turns)
+		h.Stress = max(0, h.Stress-turns)
+	}
+	biome := getBiome(m.Floor)
+	// Косметика: вариант текста привала. Этот вызов rng есть только в ручном режиме, поэтому
+	// ручная игра с тем же сидом расходится с автопилотом после первого привала. Для воспроизведения
+	// багов пользуйтесь автопилотом.
+	key := fmt.Sprintf("dungeon.log.rest.%s.%d", biome.Name, m.randomSource().Intn(4)+1)
+	m.addEvent(logHeal, key)
+	m.addEvent(logSubtle, "ctl.camp_done", turns)
+}
+
+// manualLeave — возвращение в город; возможно только на клетке выхода.
+func (m *Model) manualLeave() {
+	if m.Combat != nil || m.InTown {
+		return
+	}
+	if m.Grid[m.PartyPos.Y][m.PartyPos.X] != TileExit {
+		m.addEvent(logSubtle, "ctl.not_on_exit")
+		return
+	}
+	m.enterTown(RetreatNone)
+}
+
+// changeManualMode changes gameplay state and returns the next timer delay.
+func (m *Model) changeManualMode() int {
+	m.ManualMode = !m.ManualMode
+	m.PathHistory = []Point{}
+	m.LoopDetectCount = 0
+	if m.Combat != nil {
+		m.Combat.Cmd = ManualCmd{}
+		m.Combat.PotionMenu = false
+		if !m.ManualMode {
+			m.Combat.Focus = nil
+		}
+	}
+	if m.ManualMode {
+		m.RestTurnsLeft = 0
+		m.addEvent(logAccent, "ctl.mode_manual")
+	} else {
+		m.addEvent(logAccent, "ctl.mode_auto")
+	}
+	m.AutoMode = true
+	return m.tickDelay()
+}

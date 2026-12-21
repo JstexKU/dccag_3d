@@ -1,0 +1,13 @@
+config_version=5
+[application]
+config/name="DCCAG • Врата Бездны 0.43.5"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="DCCAG-Gates"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false

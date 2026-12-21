@@ -1,0 +1,85 @@
+"""Fresh-process recovery against an uninterrupted reference. No player saves."""
+from pathlib import Path
+import tempfile,subprocess,json
+tmp=tempfile.TemporaryDirectory()
+path=Path(tmp.name)/'test.slot'
+def launch(slot=path):
+ return subprocess.Popen(['game/dccag-core','--campaign',slot],stdin=-1,stdout=-1,text=True)
+def send(p,k):
+ print(k,file=p.stdin,flush=True)
+ a=p.stdout.readline()
+ assert a,k
+ return json.loads(a)
+def close(p):
+ p.stdin.close();assert p.wait(timeout=5)==0
+p=launch()
+def step(k):return send(p,k)
+def visit(n):
+ a=step('walk'+str(n))
+ for _ in range(120):
+  if a['visit']:break
+  a=step('tick')
+ assert a['visit'] and a['phase']==n
+ return a
+def equal(a,b,phase):
+ for key in a:
+  if a[key]!=b.get(key):raise AssertionError((phase,key,str(a[key])[:200],str(b.get(key))[:200]))
+def compare(a,phase,cmds=None):
+ r=step('save {"looks":[[2,1,1]],"hour":14}')
+ assert r['ok'],r
+ q=launch()
+ b=send(q,'resume')
+ assert b['view']['hour']==14
+ for key in ['actor','result','manualRest','events']:a.pop(key,None)
+ equal(a,b,phase)
+ for i,k in enumerate(cmds or ['tick']*20):
+  a=step(k);equal(a,send(q,k),(phase,i))
+ close(q)
+ print('PASS',phase,flush=True)
+ return a
+compare(step('new42'),'draft',['edit 0 race','edit 2 class','go']+['tick']*17)
+step('new42');step('city')
+compare(step('walk3'),'walking')
+visit(3);compare(step('stock'),'supplies')
+step('new42');step('city');visit(4);a=step('enter')
+if a['visit'] and a['phase']==4:a=step('enter')
+for _ in range(120):
+ a=step('tick')
+ if a['visit']:break
+assert a['phase']==8 and a['visit']
+a=step('enter')
+if a['manual']:a=step('m')
+for _ in range(1200):
+ a=step('tick')
+ if a['combat']:break
+assert a['combat']
+compare(a,'battle')
+for _ in range(1800):
+ a=step('tick')
+ if a['town'] and a['done']:break
+assert a['town'] and a['done']
+if not a['manual']:step('m')
+a=visit(4);b=step('enter')
+assert b['gold']==a['gold']+70 and not b['done']
+compare(b,'reward')
+step('new42');a=step('go');last=False;tested=set()
+for _ in range(4000):
+ a=step('tick')
+ if a['dead']:break
+ tag='victory' if last and not a['combat'] else 'camp' if a['rest']>0 else 'automatic visit' if a['visit'] else 'lower floor' if a['floor']>1 else ''
+ if tag and tag not in tested:
+  a=compare(a,tag);tested.add(tag)
+ last=a['combat']
+ if len(tested)==4:break
+assert 'victory' in tested
+step('new71');step('go');assert step('save {}')['ok'];step('tick');assert step('save {}')['ok']
+close(p)
+path.write_bytes(b'broken');p=launch()
+assert step('status')['backup'] and step('resume')['seed']==71
+assert step('save {}')['ok']
+assert not step('status')['backup']
+close(p)
+path.write_bytes(b'broken');Path(str(path)+'.bak').write_bytes(b'broken')
+p=launch();assert not step('status')['ok'];close(p)
+p=launch(path/'impossible');step('new1');assert not step('save {}')['ok'];close(p)
+print('Recovery and write failure PASS')

@@ -1,0 +1,144 @@
+extends SceneTree
+var game
+var scene
+var dump
+var keys={}
+var poses=0
+var angles=0
+var review
+func _initialize():
+ game=load("res://main.tscn").instantiate()
+ root.add_child(game)
+ game.test=true
+ game.set_process(false)
+ call_deferred("run")
+
+func sample(a,tag):
+ poses+=1
+ var before=a.root.rotation
+ for k in 8:
+  a.root.rotation.y=k*TAU/8.
+  assert(a.main.global_transform.is_equal_approx(a.wristL.global_transform))
+  assert(a.off.global_transform.is_equal_approx(a.wristR.global_transform))
+  assert(a.Head.global_transform.is_finite() and a.Hat.get_parent()==a.Head)
+  assert(a.tail.get_parent()==a.Spine and a.cape.get_parent()==a.Spine)
+  assert(a.bib.get_parent()==a.Spine)
+  for side in ["L","R"]:
+   assert(a["plate"+side].get_parent()==a["Sleeve"+side])
+   assert(a["shin"+side].get_parent()==a["Knee"+side])
+  angles+=1
+ a.root.rotation=before
+ if dump:
+  for w in [a.main,a.off]:
+   if not w.visible:continue
+   for head in [a.Head,a.Hat,a.Ears,a.Horns,a.Beard,a.diadem]:
+    if not head.visible or not head.mesh:continue
+    var m=head.global_transform.affine_inverse()*w.global_transform
+    var values=[]
+    for col in [m.basis.x,m.basis.y,m.basis.z,m.origin]:
+     values.append_array([col.x,col.y,col.z])
+    dump.store_line(JSON.stringify([tag,keys[w.mesh],keys[head.mesh],values]))
+ if review and tag in ["walk0","attack2","block","rest"]:
+  var tr=a.root.transform
+  a.root.rotation=Vector3.ZERO
+  a.root.position=Vector3.ZERO
+  a.root.scale=Vector3(a.width,1.,1.)
+  review.emit_meshes(a.root,3.54)
+  a.root.transform=tr
+
+func run():
+ scene=game.district
+ game.menu=false
+ game.command("go")
+ for i in 300:
+  if game.s.combat:break
+  game.step("tick")
+ assert(game.s.combat)
+ game.action={}
+ for key in scene.kit:keys[scene.kit[key]]=key
+ if OS.has_environment("DCCAG_CONTACTS"):
+  dump=FileAccess.open(OS.get_environment("DCCAG_CONTACTS"),FileAccess.WRITE)
+ var show=OS.has_environment("DCCAG_RENDER")
+ if show:
+  review=load("res://turntable.gd").new()
+  review.f=FileAccess.open(OS.get_environment("DCCAG_RENDER"),FileAccess.WRITE)
+ var a=scene.actors[0]
+ var h=game.s.party[0]
+ for race in scene.RACES:
+  for sex in 2:
+   for j in scene.COMPANY.size():
+    if show and j!=[2,1,5,4,7,3,0][scene.RACES.find(race)]:continue
+    var job=scene.COMPANY[j]
+    var form=1+(j+2*sex+scene.RACES.find(race))%4
+    var d=scene.Wardrobe.sample(job,form,form-1,0)
+    h.race=race
+    h.sex=sex
+    h["class"]=job
+    h.skin=d.skin
+    h.gear=d.kit.slice(0,4)
+    h.forms=d.kit.slice(4)
+    h.wardrobe=d.parts
+    game.action={}
+    scene.update_world(0.)
+    assert(a.stone.visible==(race=="olongr") and a.tail.visible==(race in ["beastman","dragonkin"]))
+    assert(a.main.visible and a.main.mesh==scene.kit["item_"+job+str(form)])
+    for k in 4:
+     a.phase=k*PI*.5
+     a.amount=1.
+     scene.pose(a,a.root.position,.0)
+     scene.carry(a,sin(a.phase),sin(game.t*2.3))
+     sample(a,"walk"+str(k))
+    a.amount=0.
+    var style={"mace":"hammer","book":"spell","dagger":"knives"}.get(d.skin,d.skin)
+    game.action={"a":{"hero":true,"id":0,"style":style},"lineup":game.s.enemies,"at":0.,"duration":1.,"targets":[Vector2(897,390)],"before":game.s.party}
+    var times=[.18,.33,.48,.64,.78]
+    for k in times.size():
+     game.t=times[k]
+     scene.update_world(.01)
+     sample(a,"attack"+str(k))
+    game.action.a={"hero":false,"id":-5,"victim":0,"outcome":"block","style":"blade"}
+    game.t=.60
+    scene.update_world(.01)
+    sample(a,"block")
+    game.action={}
+    game.preview=0
+    game.camp_preview=true
+    scene.update_world(.01)
+    assert(not a.main.visible and not a.off.visible)
+    sample(a,"rest")
+    game.preview=-1
+    game.camp_preview=false
+ if dump:dump.close()
+ if show:
+  review.f.close()
+  review.free()
+ if not show and not dump:bestiary()
+ print("Motion PASS · ",poses," poses · ",angles," angles")
+ quit()
+
+func bestiary():
+ var enemies=game.s.enemies
+ game.demo=1
+ for i in game.SPECIES.size():
+  var kind=game.SPECIES[i]
+  var style=game.STYLES[i]
+  game.s.enemies=[{"id":1,"type":kind,"aspect":"","style":style,"target":false}]
+  game.action={"a":{"hero":false,"id":1,"style":style},"lineup":game.s.enemies,"at":0.,"duration":1.,"targets":[Vector2(161,330)],"before":game.s.party}
+  for u in [.18,.47,.75]:
+   game.t=u
+   game.demo_start=u-.37-u*1.14
+   game.book=i
+   scene.update_world(0.)
+   var mob=scene.beasts[0]
+   assert(mob.kind==kind and mob.visible)
+   var pose={}
+   for key in mob.joints:pose[key]=mob.joints[key].transform
+   var lift=mob.position.y-.073
+   game.book=-1
+   scene.update_world(0.)
+   assert(scene.scene_id=="arena" and mob.visible)
+   assert(absf(mob.position.y-.07-lift)<.0001,str(kind))
+   for key in pose:assert(mob.joints[key].transform.is_equal_approx(pose[key]),str(kind,key))
+ game.action={}
+ game.s.enemies=enemies
+ print("Bestiary PASS · 38 attacks × 3 phases")

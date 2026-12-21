@@ -1,0 +1,41 @@
+extends RefCounted
+
+# Height, width, chest depth, shoulder socket, hip socket, arm, leg, head.
+# Each profile is absolute so changing outfits never compounds a previous fit.
+const PROFILES={
+ "human":[[1.02,1.02,1.02,.276,.108,1.03,1.,1.16],[.98,.97,1.,.258,.11,.96,.98,1.19]],
+ "elf":[[1.09,.92,.95,.262,.101,.95,.95,1.14],[1.055,.90,.93,.251,.104,.92,.94,1.16]],
+ "dwarf":[[.835,1.32,1.14,.284,.117,1.12,1.10,1.15],[.815,1.26,1.10,.275,.119,1.07,1.09,1.17]],
+ "beastman":[[1.045,1.09,1.06,.286,.115,1.06,1.04,1.15],[1.,1.02,1.02,.269,.111,1.,1.,1.17]],
+ "demonkin":[[1.065,1.02,1.,.282,.105,1.04,.98,1.13],[1.025,.955,.96,.255,.108,.96,.97,1.16]],
+ "dragonkin":[[1.125,1.07,1.10,.293,.119,1.08,1.07,1.11],[1.085,1.,1.06,.277,.115,1.02,1.03,1.14]],
+ "olongr":[[1.22,1.29,1.17,.327,.134,1.12,1.12,1.08],[1.16,1.22,1.13,.318,.132,1.09,1.09,1.11]]
+}
+# Half stride, clearance, forward inclination, lateral sway.
+const WALK={
+ "human":[.29,.15,.059,.044],"elf":[.30,.13,.032,.029],
+ "dwarf":[.245,.126,.075,.069],"beastman":[.302,.18,.137,.049],
+ "demonkin":[.294,.158,.047,.034],"dragonkin":[.276,.166,.11,.053],
+ "olongr":[.25,.108,.065,.079]}
+static func fit(a,race,sex,job,index):
+ var p=PROFILES[race][int(sex)]
+ a.physique=race+str(int(sex))
+ a.gait=WALK[race]
+ a.size=p[0]*(.86+index%4*.04 if job=="civil" else 1.)
+ a.width=p[1]
+ a.root.scale=Vector3(a.width,1,1)*a.size
+ a.Head.scale=Vector3.ONE*p[7]
+ # Coat and its bib follow the rib cage. Counter-scale head and shoulders to
+ # avoid stretching the muzzle, fingers or weapons when the chest is deep.
+ a.Spine.scale=Vector3(1.,1.,p[2])
+ a.Head.scale.z=p[7]/p[2]
+ a.body.scale.z=1./p[2]
+ a.tail.scale.z=1./p[2]
+ for side in ["L","R"]:
+  var sign_x=-1 if side=="L" else 1
+  var arm=a["Sleeve"+side]
+  arm.position.x=sign_x*p[3]
+  arm.scale=Vector3(p[5],1.,p[5]/p[2])
+  var leg=a["Thigh"+side]
+  leg.position.x=sign_x*p[4]
+  leg.scale=Vector3(p[6],1.,p[6])

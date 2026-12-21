@@ -1,0 +1,311 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"math/rand"
+	"os"
+	"strconv"
+	"strings"
+)
+
+type J = map[string]any
+
+func main() {
+	saveEnabled = false
+	var m Model
+	var seed int64 = 42
+	goal := -1
+	rations := 0
+	drafting := true
+	scan := bufio.NewScanner(os.Stdin)
+	enc := json.NewEncoder(os.Stdout)
+	nextPackID := 0
+	var drawsSource *draws
+	path := ""
+	if len(os.Args) == 3 && os.Args[1] == "--campaign" {
+		path = os.Args[2]
+	}
+	rotate := false
+	for scan.Scan() {
+		k := scan.Text()
+		var loaded *expedition
+		if path != "" {
+			if k == "status" || k == "resume" {
+				e, status := recoverExp(path)
+				if k == "status" || e == nil || e.World.State != StatePlaying {
+					enc.Encode(status)
+					continue
+				}
+				loaded = e
+				m = e.World
+				goal = e.Goal
+				rations = e.Food
+				nextPackID = e.Next
+				seed = e.Seed
+				drafting = e.Draft
+				drawsSource = stream(seed, e.Draws)
+				m.random = rand.New(drawsSource)
+				rotate = true
+			}
+			if strings.HasPrefix(k, "save ") && drawsSource != nil {
+				reply := checkpoint(path, k[5:], m, drawsSource, seed, goal, rations, nextPackID, drafting, rotate)
+				if reply["ok"] == true {
+					rotate = true
+				}
+				enc.Encode(reply)
+				continue
+			}
+		}
+		if strings.HasPrefix(k, "sample ") {
+			floor, _ := strconv.Atoi(k[7:])
+			enc.Encode(sampleCrossing(clampInt(floor, 1, 11)))
+			continue
+		}
+		if strings.HasPrefix(k, "pilot ") {
+			m.confirmQuest = 0
+			enc.Encode(m.pilot(k))
+			continue
+		}
+		if k != "enter" && k != "tick" {
+			m.confirmQuest = 0
+		}
+		if k == "bag list" || strings.HasPrefix(k, "bag try ") {
+			enc.Encode(m.inventory(k))
+			continue
+		}
+		actor := m.actor()
+		m.visualAttack = nil
+		m.trace = nil
+		before := m.Gold
+		result := ""
+		manualRest := false
+		if k != "tick" && loaded == nil && !strings.HasPrefix(k, "path ") && !strings.HasPrefix(k, "bag ") {
+			goal = -1
+		}
+		if strings.HasPrefix(k, "new") {
+			rations = 0
+			seed, _ = strconv.ParseInt(strings.TrimPrefix(k, "new"), 10, 64)
+			if seed == 0 {
+				seed = 42
+			}
+			drawsSource = stream(seed, 0)
+			rotate = false
+			legacy, tactics := inheritProfile(path)
+			m = initialModelWithRNG(rand.New(drawsSource), legacy, nil)
+			m.Tactics = tactics
+			nextPackID = 0
+			m.State = StatePlaying
+			m.InTown = true
+			drafting = true
+			goal = -1
+			m.TownWalking = true
+			m.TownPhase = TownPhaseDepart
+			m.TownPos = m.Town.Buildings[m.Town.Gate].Front
+		} else if loaded == nil && m.State == StatePlaying {
+			switch {
+			case k == "continue" && m.Journey.Summary:
+				m.Journey.Summary = false
+			case m.Journey.Summary:
+				result = "Enter · продолжить"
+			case !drafting && strings.HasPrefix(k, "path "):
+				result = m.pickPath(k)
+			case !drafting && strings.HasPrefix(k, "bag "):
+				result = m.changeGear(k)
+			case drafting && strings.HasPrefix(k, "edit "):
+				m.editMember(k)
+			case k == "city" && m.InTown:
+				drafting = false
+				m.ManualMode = true
+			case k == "go" && m.InTown:
+				drafting = false
+				m.departFromTown(m.planDeparture())
+			case k == "route1" || k == "route2":
+				result = m.chooseApproach(k)
+			case k == "m":
+				m.handover()
+			case m.InTown && m.ManualMode:
+				if m.TownVisit {
+					if strings.HasPrefix(k, "order:") {
+						if idx, err := strconv.Atoi(k[6:]); err == nil {
+							result = m.confirmOrder(&rations, idx)
+						}
+					} else if m.TownPhase == TownPhaseGuild && k != "back" {
+						result = m.boardKey(k, &goal)
+					} else if k == "stock" && m.TownPhase == TownPhaseTavern {
+						if m.Gold >= 10 && rations < 8 {
+							m.Gold -= 10
+							rations++
+							result = "Провизия добавлена в рюкзак"
+						} else {
+							result = "Нужно 10 золота и место в рюкзаке"
+						}
+					} else {
+						m.visitKey(k)
+						if k == "enter" && m.InTown {
+							if before == m.Gold {
+								result = "Нет изменений · проверьте золото и условия"
+							} else {
+								result = "Готово · золото " + strconv.Itoa(before) + " → " + strconv.Itoa(m.Gold)
+							}
+						}
+					}
+				} else if strings.HasPrefix(k, "walk") || k == "tick" {
+					m.walkToService(k, &goal)
+				} else {
+					m.performTownWalkAction(manualActionForKey(k))
+				}
+			case k == "tick":
+				m.advanceAutomaticTick(m.TickGen)
+			case !m.InTown:
+				last := m.ManualLastCamp
+				m.performManualAction(manualActionForKey(k))
+				manualRest = k == "c" && m.ManualLastCamp != last
+				if manualRest && rations > 0 {
+					for _, h := range m.Party {
+						if !h.IsDead && !h.IsDowned {
+							h.HP = min(h.MaxHP, h.HP+max(1, h.MaxHP/4))
+							h.MP = min(h.MaxMP, h.MP+max(1, h.MaxMP/4))
+						}
+					}
+					rations--
+					result = "Сытный привал · +25% HP и MP"
+				}
+			}
+		}
+		m.ensureIDs()
+		if !drafting && loaded == nil {
+			m.applyPlans()
+		}
+		m.trackOuting(loaded != nil, rations)
+		p := m.PartyPos
+		var grid []string
+		var survey []string
+		for y := p.Y - 15; y <= p.Y+15; y++ {
+			var row strings.Builder
+			for x := p.X - 24; x <= p.X+24; x++ {
+				if y >= 0 && y < m.MapHeight && x >= 0 && x < m.MapWidth && m.Explored[y][x] && m.Grid[y][x] != TileWall {
+					row.WriteRune(rune(m.Grid[y][x]))
+				} else {
+					row.WriteByte(' ')
+				}
+			}
+			survey = append(survey, row.String())
+		}
+		var party, mobs []J
+		sightings := map[string]J{}
+		for y := p.Y - 7; y <= p.Y+7; y++ {
+			row := ""
+			for x := p.X - 12; x <= p.X+12; x++ {
+				ch := " "
+				if y >= 0 && y < m.MapHeight && x >= 0 && x < m.MapWidth && m.Explored[y][x] {
+					ch = string(m.Grid[y][x])
+					if m.columns[Point{x, y}] {
+						ch = "|"
+					}
+					if a := m.Packs[Point{x, y}]; a != nil && a.LivingCount() > 0 {
+						ch = "!"
+						for _, enemy := range a.Members {
+							if !enemy.IsDead && enemy.HP > 0 {
+								if a.visualID == 0 {
+									nextPackID++
+									a.visualID = nextPackID
+								}
+								sightings[strconv.Itoa((y-p.Y+7)*25+x-p.X+12)] = J{"pack": a.visualID, "chasing": a.Chasing, "type": enemy.Type, "aspect": enemy.Affix, "count": a.LivingCount()}
+								break
+							}
+						}
+					}
+				}
+				row += ch
+			}
+			grid = append(grid, row)
+		}
+		for _, h := range m.Party {
+			party = append(party, m.heroCard(h))
+		}
+		round := 0
+		if c := m.Combat; c != nil {
+			round = c.Round
+			for _, a := range c.Pack.Members {
+				if !a.IsDead && a.HP > 0 {
+					mobs = append(mobs, J{"state": status(a.PoisonTurns, a.ChilledTurns), "aspect": a.Affix, "level": a.Level, "type": a.Type, "style": mobStyle(a), "id": a.ID, "name": T(m.Lang, a.NameKey), "hp": a.HP, "max": a.MaxHP, "target": a == m.pickTarget()})
+				}
+			}
+		}
+		msg := ""
+		if len(m.Logs) > 0 {
+			msg = m.Logs[len(m.Logs)-1].text()
+		}
+		if m.InTown {
+			msg = []string{"Рынок", "Магистрат", "Храм", "Таверна", "Гильдия", "Кузница", "Дубильня", "Алхимик", "Врата подземелья"}[m.TownPhase]
+		}
+		venue := ""
+		if m.InTown {
+			e := m.TownEst
+			k := []string{"", "", e.ChurchKey, e.TavernKey, e.GuildKey, e.SmithyKey, e.TanneryKey, e.AlchemistKey, ""}[m.TownPhase]
+			if k != "" {
+				venue = T(m.Lang, k)
+			}
+		}
+		q := m.CurrentQuest
+		if m.visualAttack != nil {
+			actor = m.visualAttack
+		} else if actor != nil && actor["hero"] == false {
+			actor = nil
+		}
+		var service J
+		if m.InTown && m.TownVisit && !m.ManualMode {
+			service = J{"before": m.entryGold, "rows": m.receipts, "leaving": m.TownLeaving, "summary": m.autoSummary()}
+		}
+		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
+		reply["crossing"] = m.approachInfo()
+		reply["journey"] = m.progressView()
+		if m.InTown && !m.TownVisit {
+			reply["formation"] = m.Town.formation(m.TownPos)
+		}
+		reply["warehouse"] = len(m.Storage)
+		reply["reports"] = m.LastOuting != nil
+		if loaded != nil {
+			reply["view"] = json.RawMessage(loaded.View)
+			reply["draft"] = drafting
+			reply["actor"] = nil
+		}
+		reply["queue"] = m.initiative()
+		reply["sequence"] = m.ActionNo
+		reply["history"] = m.History
+		if m.trace != nil && len(m.trace.events) > 0 {
+			reply["events"] = m.trace.events
+		}
+		enc.Encode(reply)
+	}
+}
+
+func (m *Model) heroCard(h *Hero) J {
+	w, label := weapon(h)
+	skin := w
+	if h.Weapon != nil {
+		switch h.Weapon.BaseNameKey {
+		case "item.warlock.weapon.2", "item.warlock.weapon.4":
+			skin = "book"
+		case "item.warlock.weapon.3":
+			skin = "dagger"
+		case "item.tank.weapon.3", "item.paladin.weapon.3":
+			skin = "mace"
+		}
+	}
+	items := []string{label, "—", "—", "—"}
+	forms := make([]int, 4)
+	for i, piece := range []*EquipItem{h.Weapon, h.Head, h.Chest, h.Legs} {
+		if piece != nil {
+			key := piece.BaseNameKey
+			forms[i], _ = strconv.Atoi(key[strings.LastIndexByte(key, '.')+1:])
+		}
+	}
+	for i, piece := range []*EquipItem{h.Head, h.Chest, h.Legs} {
+		if piece != nil {
+			items[i+1] = piece.DisplayName(m.Lang)
+		}
+	}
+	return J{"paths": h.pathCards(), "path": h.Specialty, "planned": h.Planned, "tuition": h.tuition(), "guild": m.canRetrain(), "state": heroStatus(h), "cost": m.skillPrice(h), "wardrobe": wardrobe(h), "forms": forms, "items": items, "gear": equipment(h), "xp": h.Exp, "need": h.NextLevelExp(), "potions": len(h.Potions), "skin": skin, "style": w, "weapon": label, "sex": h.Gender, "class": h.Class, "lineage": h.RaceName(m.Lang), "name": h.DisplayName(m.Lang), "role": T(m.Lang, "class."+string(h.Class)+".name"), "race": h.Race, "hp": h.HP, "max": h.MaxHP, "mp": h.MP, "mana": h.MaxMP, "level": h.Level, "stress": h.Stress, "active": m.pendingHero() == h}
+}
