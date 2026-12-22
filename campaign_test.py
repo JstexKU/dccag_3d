@@ -176,6 +176,41 @@ a=compare(a,'boss warning',['rescue'])
 assert a['danger']['safe'] and a['danger']['main']==target
 a=compare(a,'rescued ally',['m']+['tick']*12)
 assert any(e['Kind']=='evade' for e in a['history'])
+# The flawless challenge remembers a fall even after a revive and reload.
+for protect in [False, True]:
+ step('new42')
+ step('go')
+ for _ in range(250):
+  a=step('tick')
+  if a['vigil']['stage']=='bell':break
+ a=step('bell black')
+ assert a['enemies'][0]['black']
+ if protect:
+  for _ in range(30):
+   a=step('tick')
+   if a['danger'].get('name'):break
+  a=step('m')
+  for _ in range(12):
+   if a['waiting']:break
+   a=step('tick')
+  assert a['danger']['canMove']
+  step('rescue')
+  a=step('m')
+ for _ in range(140):
+  a=step('tick')
+  if a['danger'].get('rage'):break
+ assert a['danger']['need']==3 and a['enemies'][0]['second']
+ assert a['enemies'][0]['fallen']!=protect
+ a=compare(a,'black bell phase II '+str(protect),['tick']*4)
+ for _ in range(140):
+  if a['vigil']['stage']=='spoils':break
+  a=step('tick')
+ assert a['vigil']['wins']==1 and a['vigil']['etched']==protect
+ assert a['vigil']['hearts']==int(protect)
+ a=compare(a,'seal award '+str(protect),['bell 3'])
+ assert a['town'] and a['vigil']['hearts']==1+int(protect)
+ book=compare(step('seal 1'),'seal in capital '+str(protect),['chronicle'])
+ assert book['seal']==1 and book['lords'][0]['black']==protect
 step('new71');step('go');assert step('save {}')['ok'];step('tick');assert step('save {}')['ok']
 close(p)
 path.write_bytes(b'broken');p=launch()

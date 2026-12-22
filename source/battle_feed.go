@@ -28,7 +28,7 @@ func (m *Model) beginTrace(c *ActiveCombat, entry TurnOrderEntry) {
 	}
 	for _, a := range c.Pack.Members {
 		tr.hp[a.ID] = max(0, a.HP)
-		tr.names[a.ID] = fmt.Sprintf("%s №%d", T(m.Lang, a.NameKey), a.ID)
+		tr.names[a.ID] = fmt.Sprintf("%s №%d", a.title(m.Lang), a.ID)
 	}
 	if entry.HeroRef != nil {
 		tr.actor = -1 - slices.Index(m.Party, entry.HeroRef)
@@ -103,6 +103,9 @@ func (m *Model) hpEvent(target any, kind string) {
 	}
 	m.emitBattle(src, id, kind, delta)
 	if hp == 0 && delta < 0 {
+		if id < 0 && m.Combat.Rite.Black {
+			m.Combat.Rite.Fallen = true
+		}
 		m.emitBattle(src, id, "fall", 0)
 	}
 }
@@ -205,7 +208,7 @@ func (m *Model) initiative() []J {
 				continue
 			}
 			row["key"] = a.ID
-			row["name"] = T(m.Lang, a.NameKey)
+			row["name"] = a.title(m.Lang)
 			row["state"] = monsterState(a)
 			row["intent"] = "Ближний удар"
 			if ranged(a) {
@@ -215,6 +218,9 @@ func (m *Model) initiative() []J {
 				row["intent"] = "Подготовка"
 				if c.Charged {
 					row["intent"] = strings.Split(threats[a.Type], " · ")[0]
+					if a.Lord != 0 && c.Rite.Second {
+						row["intent"] = lords[a.Lord-1].Spell
+					}
 				}
 			}
 			row["aspect"] = a.Affix

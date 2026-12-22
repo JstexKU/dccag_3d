@@ -72,6 +72,7 @@ const (
 )
 
 type Monster struct {
+	Lord            int
 	Dulled, Carpace bool
 	Exposed         int
 	Sealed, Snared  bool
@@ -168,6 +169,7 @@ type TurnOrderEntry struct {
 }
 
 type ActiveCombat struct {
+	Rite               coronation
 	SavedPair          fellowship
 	CrownSpent         bool
 	Aided              int

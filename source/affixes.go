@@ -58,7 +58,7 @@ func affixTitleKey(a MonsterAffix) string {
 
 // monsterName — название монстра; у мутантов перед ним стоит значок аспекта.
 func (m Model) monsterName(mob *Monster) string {
-	name := T(m.Lang, mob.NameKey)
+	name := mob.title(m.Lang)
 	if icon := affixIcon(mob.Affix); icon != "" {
 		name = icon + name
 	}

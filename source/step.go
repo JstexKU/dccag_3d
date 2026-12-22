@@ -228,6 +228,7 @@ func (m *Model) breakLoop() {
 func (m *Model) descend(normalKey string) {
 	m.saveCurrentFloorState()
 	m.Floor++
+	m.Vigil.Seen = false
 	if m.Floor == 12 && !m.Journey.Cycle {
 		m.Journey.Cycle = true
 		m.Journey.Summary = true

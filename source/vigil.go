@@ -52,7 +52,7 @@ func (m *Model) vigilWin() {
 			m.addEvent(logGold, "vigil.oath")
 		}
 	case "":
-		if !v.Seen && getBiome(m.Floor).Name == BiomeCatacombs && !m.Training {
+		if !v.Seen && !m.Training {
 			v.Seen = true
 			v.Stage = bellFound
 		}
@@ -87,7 +87,8 @@ func (m *Model) bellDefault() int {
 
 func (m *Model) vigilInfo() J {
 	v := m.Vigil
-	return J{"ash": v.Ash, "hearts": v.Hearts, "stage": v.Stage, "stake": v.stake(), "remaining": v.Remaining, "candle": v.Candle, "auto": m.bellDefault(), "used": len(m.Bag), "cap": m.currentBagCapacity()}
+	i := biomeIndex(max(1, m.Floor))
+	return J{"wins": m.Regalia.Crowns[i], "etched": m.Regalia.Black[i], "ash": v.Ash, "hearts": v.Hearts, "stage": v.Stage, "stake": v.stake(), "remaining": v.Remaining, "candle": v.Candle, "auto": m.bellDefault(), "used": len(m.Bag), "cap": m.currentBagCapacity()}
 }
 
 func (m *Model) chooseBell(cmd string) string {
@@ -116,7 +117,10 @@ func (m *Model) chooseBell(cmd string) string {
 			m.enterTown(RetreatNone)
 		}
 		return fmt.Sprintf("Добыча сохранена   ·   Пепел +%d   ·   Сердца +%d", ash, hearts)
-	case "bell 2":
+	case "bell 2", "bell black":
+		if cmd == "bell black" && v.Stage != bellFound {
+			return ""
+		}
 		if v.Stage == bellWon {
 			v.Stage = bellOath
 			v.Remaining = 2
@@ -125,19 +129,20 @@ func (m *Model) chooseBell(cmd string) string {
 		if m.Packs[m.PartyPos] != nil {
 			return "Путь к колоколу преграждён"
 		}
-		// First-floor variant of the executioner. The existing charged
-		// attack, protection, interrupt and loot rules all apply.
-		p := spawnMonsterPackWithRNG(m.randomSource(), true, m.Floor)
-		p.Members = p.Members[:2]
-		boss := p.Members[0]
-		boss.HP = boss.MaxHP * 3 / 4
-		boss.MaxHP = boss.HP
-		boss.Atk = boss.Atk * 4 / 5
-		boss.Speed = 30
+		black := cmd == "bell black"
+		p := m.challenge(black)
 		m.addPack(m.PartyPos, p, RoomArea{})
 		v.Stage = bellFight
 		m.startCombat(m.PartyPos, p)
-		return "Палач услышал звон. Защитите отмеченного героя."
+		m.Combat.Rite.Black = black
+		if black {
+			for _, h := range m.Party {
+				if !h.fit() {
+					m.Combat.Rite.Fallen = true
+				}
+			}
+		}
+		return lords[biomeIndex(m.Floor)].Name + "   ·   Защитите отмеченного героя"
 	}
 	return "Выберите судьбу колокола"
 }

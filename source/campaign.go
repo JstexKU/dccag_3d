@@ -115,7 +115,7 @@ func (e *expedition) restore() (err error) {
 			return invalid
 		}
 	}
-	if !m.validChronicle() {
+	if m.Regalia.Seal < 0 || m.Regalia.Seal > biomeCount || m.Regalia.Seal > 0 && m.Regalia.Crowns[m.Regalia.Seal-1] <= 0 || !m.validChronicle() {
 		return invalid
 	}
 	m.entryGold = e.Entry
@@ -132,6 +132,11 @@ func (e *expedition) restore() (err error) {
 	}
 	if c := m.Combat; c != nil {
 		c.Pack = m.Packs[c.Pos]
+		for _, a := range c.Pack.Members {
+			if a.Lord != 0 && (a.ID != 1 || a.Lord != biomeIndex(m.Floor)+1 || m.Vigil.Stage != bellFight) {
+				return invalid
+			}
+		}
 		c.Focus = ref(c.Pack.Members, e.Links.Focus)
 		c.PotionTo = ref(m.Party, e.Links.Potion)
 		c.Cmd.Target = ref(m.Party, e.Links.Target)

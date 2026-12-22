@@ -34,25 +34,7 @@ func spawnMonsterPackWithRNG(random *rand.Rand, isBoss bool, floor int) *Monster
 	isMiniBoss := isBoss || (floor >= 3 && random.Intn(100) < 20)
 	if isMiniBoss {
 		pack.IsMiniBoss = true
-		mb := getBiomeDef(floor).MiniBoss
-		mbLvl := floor + 1
-		mbHP := (110 + (mbLvl * 16)) * scaleMult
-		mbAtk := (mb.Atk + floor*2) * scaleMult
-		mbDef := (mb.Def + floor/3) * scaleMult
-
-		pack.Members = append(pack.Members, &Monster{
-			ID: 1, Type: mb.Type, NameKey: mb.NameKey, Level: mbLvl, Affix: mb.Affix,
-			Glyph: mb.Glyph, Color: mb.Color, HP: mbHP, MaxHP: mbHP,
-			Atk: mbAtk, Defense: mbDef, Speed: 10, Exp: (120 + mbLvl*8) * scaleMult,
-		})
-
-		for i := 1; i <= 2; i++ {
-			pack.Members = append(pack.Members, &Monster{
-				ID: i + 1, Type: MobSkeleton, NameKey: "mob.skeleton", Level: floor, Affix: AffixNone,
-				Glyph: 's', Color: "245", HP: (30 + floor*5) * scaleMult, MaxHP: (30 + floor*5) * scaleMult,
-				Atk: (12 + floor*2) * scaleMult, Defense: 4 * scaleMult, Speed: 8, Exp: (25 + floor*3) * scaleMult,
-			})
-		}
+		populateElite(pack, floor, scaleMult)
 		return pack
 	}
 
@@ -96,4 +78,26 @@ func spawnMonsterPackWithRNG(random *rand.Rand, isBoss bool, floor int) *Monster
 		})
 	}
 	return pack
+}
+
+func populateElite(pack *MonsterPack, floor, scaleMult int) {
+	mb := getBiomeDef(floor).MiniBoss
+	mbLvl := floor + 1
+	mbHP := (110 + (mbLvl * 16)) * scaleMult
+	mbAtk := (mb.Atk + floor*2) * scaleMult
+	mbDef := (mb.Def + floor/3) * scaleMult
+
+	pack.Members = append(pack.Members, &Monster{
+		ID: 1, Type: mb.Type, NameKey: mb.NameKey, Level: mbLvl, Affix: mb.Affix,
+		Glyph: mb.Glyph, Color: mb.Color, HP: mbHP, MaxHP: mbHP,
+		Atk: mbAtk, Defense: mbDef, Speed: 10, Exp: (120 + mbLvl*8) * scaleMult,
+	})
+
+	for i := 1; i <= 2; i++ {
+		pack.Members = append(pack.Members, &Monster{
+			ID: i + 1, Type: MobSkeleton, NameKey: "mob.skeleton", Level: floor, Affix: AffixNone,
+			Glyph: 's', Color: "245", HP: (30 + floor*5) * scaleMult, MaxHP: (30 + floor*5) * scaleMult,
+			Atk: (12 + floor*2) * scaleMult, Defense: 4 * scaleMult, Speed: 8, Exp: (25 + floor*3) * scaleMult,
+		})
+	}
 }

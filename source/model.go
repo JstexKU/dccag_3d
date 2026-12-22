@@ -32,6 +32,7 @@ const (
 )
 
 type Model struct {
+	Regalia            regalia
 	Chronicle          Chronicle
 	City               CityLedger
 	Site               string

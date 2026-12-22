@@ -18,6 +18,7 @@ func model(label):
  return doc.generate_scene(state)
 
 func _ready():
+ add_child(herald)
  add_child(ritual)
  ritual.setup()
  add_child(moon_rim)
@@ -533,15 +534,16 @@ func creature(index,h,p,yaw,size,phase=0.0,hurt=0.0,fall=0.0):
  var node=beasts[index]
  node.visible=true
  node.build(h.type,layout[h.type],kit)
+ node.disperse(0.)
  node.animate(game.t+int(h.get("pack",index))*.93,phase,h.get("style","bite"),hurt,fall)
  node.position=p
  if h.get("style","")=="spell":node.position.y+=.28*sin(PI*phase)
  node.rotation=Vector3(0,yaw,0)
- var large=h.type=="dragon" or h.type.begins_with("mini_")
+ var large=h.type=="dragon" or (h.get("lord",0)>0 or h.type.begins_with("mini_"))
  var factor=clampf(1.86/node.height,.73,1.38)*size*(1.31 if large else 1.0)
  node.scale=Vector3(1,1+.019*sin(game.t*3+int(h.get("pack",index))),1)*factor
  if h.type in ["phantom","imp","chrono_phantom","tome_book","scroll_mimic","archive_keeper"]:node.position.y+=.24+.12*sin(game.t*3)
- if h.aspect in game.TINT:
+ if h.aspect in game.TINT and not h.get("lord",0):
   if not cache.has(h.aspect):
    var mat=StandardMaterial3D.new()
    mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -659,6 +661,7 @@ var night_hall
 var spark=StandardMaterial3D.new()
 var moon_rim=OmniLight3D.new()
 var lit_actors=[]
+var herald=preload('res://herald.gd').new()
 var ritual=preload('res://ritual.gd').new()
 
 func combat_light():
@@ -671,7 +674,7 @@ func combat_light():
  var amount=sin(hit*PI)
  if amount<=0.:return
  var tone=Color(1.,.72,.42)
- var critical=game.action.a.get("critical",false) or game.action.get("finish",false)
+ var critical=game.action.a.get("critical",false) or game.action.get("finish",false) or game.action.get("ascended",false) or game.action.get("sunder",false)
  for kind in game.action.wounds.values():
   if game.signs.TONES.has(kind):
    critical=true
@@ -780,6 +783,7 @@ func refresh_stage(dt):
   a.root.scale=Vector3(a.width,1,1)*a.size
   a.wristL.rotation=a.gripL
   a.wristR.rotation=a.gripR
+ herald.visible=false
  for mob in beasts:mob.visible=false
  for shade in fx:shade.visible=false
  marks.clear()
@@ -953,8 +957,9 @@ func refresh_stage(dt):
        hurt=sin(PI*clampf((u-.42)/.34,0,1))
        if not s.enemies or not s.enemies.any(func(e):return e.id==h.id):
         fall=smoothstep(.48,.81,u)
-     var boss=h.type.begins_with("mini_") or h.type=="dragon"
+     var boss=(h.get("lord",0)>0 or h.type.begins_with("mini_")) or h.type=="dragon"
      var angle_to_party=-.82 if boss and not attack else -1.11
+     if h.get("lord",0)>0 and not attack:angle_to_party=-.42
      creature(i,h,ground(at),angle_to_party,.57 if line.size()>6 else (.77 if line.size()>3 else .92),u if attack else 0.0,hurt,fall)
      var body=beasts[i]
      if hurt>0 and (game.action.a.get("critical",false) or game.action.get("finish",false)):
@@ -970,6 +975,12 @@ func refresh_stage(dt):
       body.rotation.y-=.38*hurt
       body.position.y-=.11*hurt
       if body.joints.has("armR"):body.joints.armR.rotation.x-=.95*hurt
+     if h.get("lord",0)>0:
+      herald.visible=true
+      herald.display(self,body,h,fall)
+      if fall>0.:
+       body.disperse(fall,herald.tint)
+       fx[i].scale*=maxf(.001,1.-fall)
      if h.target and not ring.visible:
       ring.position=ground(pt)+Vector3.UP*.04
       ring.visible=true

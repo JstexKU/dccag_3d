@@ -92,7 +92,7 @@ func main() {
 		before := m.Gold
 		result := ""
 		manualRest := false
-		if k != "tick" && loaded == nil && !strings.HasPrefix(k, "path ") && !strings.HasPrefix(k, "bag ") && !strings.HasPrefix(k, "attune ") {
+		if k != "tick" && loaded == nil && !strings.HasPrefix(k, "path ") && !strings.HasPrefix(k, "bag ") && !strings.HasPrefix(k, "attune ") && !strings.HasPrefix(k, "seal ") {
 			goal = -1
 		}
 		if strings.HasPrefix(k, "new") {
@@ -122,6 +122,8 @@ func main() {
 				result = "Enter · продолжить"
 			case m.Chronicle.Offer != nil && k != "m":
 				result = m.decideEncounter(k)
+			case !drafting && strings.HasPrefix(k, "seal "):
+				result = m.wearSeal(k)
 			case !drafting && strings.HasPrefix(k, "attune "):
 				result = m.attune(k)
 			case m.Site != "" && k != "m":
@@ -265,7 +267,7 @@ func main() {
 			round = c.Round
 			for _, a := range c.Pack.Members {
 				if !a.IsDead && a.HP > 0 {
-					mobs = append(mobs, J{"combo": comboFor(m.pendingHero(), a), "state": monsterState(a), "aspect": a.Affix, "level": a.Level, "type": a.Type, "style": mobStyle(a), "id": a.ID, "name": T(m.Lang, a.NameKey), "hp": a.HP, "max": a.MaxHP, "target": a == m.pickTarget()})
+					mobs = append(mobs, J{"combo": comboFor(m.pendingHero(), a), "state": monsterState(a), "aspect": a.Affix, "level": a.Level, "type": a.form(), "lord": a.Lord, "black": a.Lord != 0 && c.Rite.Black, "fallen": c.Rite.Fallen, "second": a.Lord != 0 && c.Rite.Second, "style": mobStyle(a), "id": a.ID, "name": a.title(m.Lang), "hp": a.HP, "max": a.MaxHP, "target": a == m.pickTarget()})
 				}
 			}
 		}

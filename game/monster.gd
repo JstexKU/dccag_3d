@@ -5,6 +5,8 @@ var joints={}
 var rest={}
 var height=1.0
 var tint=null
+var cinder
+var burning=false
 var reliefs=[]
 const WildForms=preload("res://wild_forms.gd")
 # Torso breadth and depth, head size and breathing cadence. The feet keep
@@ -78,6 +80,19 @@ func build(species,layout,kit):
  for key in joints:rest[key]=joints[key].position
  if joints.has("head"):joints.head.scale=Vector3.ONE*shape[2]
  reliefs=WildForms.new().mount(kind,joints)
+
+func disperse(amount,color=Color.WHITE):
+ if not burning and amount<=0.:return
+ if not cinder:
+  cinder=ShaderMaterial.new()
+  cinder.shader=preload("res://ashen_fall.gdshader")
+ burning=amount>0.
+ if burning:
+  cinder.set_shader_parameter("ember",color)
+  cinder.set_shader_parameter("height",maxf(1.,height*scale.y))
+  cinder.set_shader_parameter("loss",smoothstep(.06,.98,amount))
+ for mesh in joints.values()+reliefs:
+  mesh.material_override=cinder if burning else null
 
 func coat(material):
  if material==tint:return

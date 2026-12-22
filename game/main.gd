@@ -323,7 +323,7 @@ func step(cmd):
 
 
 const IMPACT=.47
-const KINDS={"trust":"Поддержка","rift":"Разлад","wave":"Волна","evade":"Отвод","rescue":"В укрытие","shield":"Щит","drain":"Потеря маны","blast":"Взрыв","shatter":"Раскол","breath":"Дыхание","candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
+const KINDS={"ascend":"Пробуждение","sunder":"Срыв волны","trust":"Поддержка","rift":"Разлад","wave":"Волна","evade":"Отвод","rescue":"В укрытие","shield":"Щит","drain":"Потеря маны","blast":"Взрыв","shatter":"Раскол","breath":"Дыхание","candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
 const SIGNS={"fire":"▲","poison":"◆","frost":"✦","stone":"■","vampiric":"▼"}
 var journal=false
 var journal_paused=false
@@ -416,6 +416,7 @@ func draw_numbers():
 func _process(delta):
  if district:mix_frame(delta)
  if hud.opened:
+  hud.chronicle.advance(self,delta)
   queue_redraw()
   return
  if city_ui.opened:
@@ -884,6 +885,7 @@ func foe_pos(i,total=0):
  return Vector2(752+194*(i%3)+12*int(i/3),302+111*int(i/3))
 
 func enemy_label(h,p,count):
+ if h.get("lord",0)>0:return Rect2(p.x-147,p.y-214,294,43)
  var w=53 if count>6 else (92 if count>3 else 112)
  if count<3 and (h.type=="dragon" or h.type.begins_with("mini_")):w=160
  var width=170 if count>3 else 216
@@ -940,6 +942,9 @@ func draw_pack(lineup):
   var p=foe_pos(i,count)
   var at=attack_pos(p) if is_attacker(false,h.id) else p
   var plate=enemy_label(h,p,count)
+  if h.get("lord",0)>0:
+   hud.lord_plate(self,h,p,plate,at)
+   continue
   if h.aspect in TINT:glow(at-Vector2(0,40),63,Color(TINT[h.aspect],.41))
   var color=TINT.get(h.aspect,IVORY)
   var title=h.name.replace(" (ЭЛИТА)"," ✦")
@@ -1385,8 +1390,14 @@ func choreograph(next,cmd):
  if a.get("outcome","") in ["block","guarded"]:impact="ward"
  var ending=not next.enemies and not wounds.is_empty() and not targets.is_empty()
  var duration=(1.08 if ending and speed==1 else .79)/speed
- if ending:impact="knell"
- action={"finish":ending,"wave":wave,"impact":impact,"lineup":s.enemies,"src":origin,"targets":targets,"a":a,"at":t,"duration":duration,"wounds":wounds,"before":s.party,"order":s.get("queue",[])}
+ var ascended=next.get("events",[]).any(func(ev):return ev.Kind=="ascend")
+ var broken=next.get("events",[]).any(func(ev):return ev.Kind=="sunder")
+ var slain=s.enemies and s.enemies[0].get("lord",0)>0 and next.get("events",[]).any(func(ev):return ev.Kind=="fall" and ev.Target==1)
+ if broken:impact="ward"
+ if ending or ascended or slain:impact="knell"
+ if ascended or broken:duration=1.36/speed
+ if slain:duration=1.84/speed
+ action={"ascended":ascended,"sunder":broken,"slain":slain,"finish":ending,"wave":wave,"impact":impact,"lineup":s.enemies,"src":origin,"targets":targets,"a":a,"at":t,"duration":duration,"wounds":wounds,"before":s.party,"order":s.get("queue",[])}
 
 func progress():
  if action.is_empty():return 0.0
@@ -1408,6 +1419,8 @@ func attack_pos(p):
  return p.lerp(dest,f)-Vector2(dir*24*wind,height*sin(f*PI))
 func spell_tone(act):
  var a=act.a
+ if act.get("sunder",false):return JADE
+ if act.get("ascended",false) or act.get("slain",false) or (s.vigil.stage=="hunt" and act.get("wave",false)):return Color(signs.data.lords[biome()].hue)
  if act.get("wave",false):return Color("ff5322")
  if act.wounds.values().has("blast"):return Color("ff6223")
  if act.wounds.values().has("shatter"):return Color("81eaff")
@@ -2194,7 +2207,7 @@ func title_screen():
  txt("F3   Полевой справочник",70,670,16,GOLD)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.48.0",1190,709,16,GOLD)
+ txt("0.49.0",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service

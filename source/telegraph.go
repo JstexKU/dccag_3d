@@ -1,5 +1,7 @@
 package main
 
+import "math/bits"
+
 // Only an ordinary foe whose turn is next declares a target. The declaration
 // uses the normal aggro roll once and survives pauses, menu input and saves.
 func (m *Model) announceStrike() {
@@ -59,9 +61,14 @@ func (m *Model) chargeGround(a *Monster, i int) {
 	c := m.Combat
 	c.Flanks = 0
 	c.Evacuated = false
-	c.Raging = a.HP*2 <= a.MaxHP
+	c.Raging = a.HP*2 <= a.MaxHP || c.Rite.Second
 	n := waves[a.Type].count
-	if c.Raging {
+	if a.Lord != 0 && c.Rite.Second {
+		c.Rite.Hands = 0
+		c.Rite.Chances = 0
+		c.Rite.Broken = false
+		n = lords[a.Lord-1].Radius + 1
+	} else if c.Raging {
 		n++
 	}
 	for _, slot := range nearSeats[i] {
@@ -89,22 +96,32 @@ func (m *Model) sweep(a *Monster) {
 			continue
 		}
 		damage := max(2, h.MaxHP/12)
-		mana := 0
-		switch a.Type {
-		case MobMiniReaver:
-			mana = 3
-		case MobMiniColossus:
-			damage += max(1, h.TotalDef()/6)
-		case MobMiniBoneblight:
-			mana = 6
-			damage = 0
-		case MobDragon:
-			damage += 2
-			mana = 4
+		mana, stress := 0, 0
+		if a.Lord != 0 && c.Rite.Second {
+			damage, mana, stress = m.lordWave(a, i, h)
+		} else {
+			switch a.Type {
+			case MobMiniReaver:
+				mana = 3
+			case MobMiniColossus:
+				damage += max(1, h.TotalDef()/6)
+			case MobMiniBoneblight:
+				mana = 6
+				damage = 0
+			case MobDragon:
+				damage += 2
+				mana = 4
+			}
 		}
 		if m.countered() {
 			damage = damage * 3 / 4
 			mana = 0
+			stress = 0
+		}
+		if stress > 0 {
+			if n := min(stress, stressHeartAttack-1-h.Stress); n > 0 {
+				m.addStress(h, n)
+			}
 		}
 		damage = min(damage, max(0, h.HP-1))
 		if mana > 0 {
@@ -115,7 +132,10 @@ func (m *Model) sweep(a *Monster) {
 			h.HP -= damage
 			h.Feats.DamageTaken += damage
 			m.hpEvent(h, "wave")
-			if a.Type == MobMiniStalker {
+			if a.Lord == willow && c.Rite.Second {
+				a.HP = min(a.MaxHP, a.HP+damage/2)
+				m.hpEvent(a, "leech")
+			} else if a.Type == MobMiniStalker && !c.Rite.Second {
 				a.HP = min(a.MaxHP, a.HP+damage)
 				m.hpEvent(a, "leech")
 			}
@@ -153,7 +173,11 @@ func (m *Model) dangerView() J {
 				continue
 			}
 			w := waves[a.Type]
-			return J{"name": w.name, "effect": w.effect, "rage": c.Raging, "main": c.Marked, "flanks": c.Flanks &^ (1 << c.Marked), "safe": c.Evacuated, "canMove": m.canRescue(), "attacker": a.ID}
+			if a.Lord != 0 && c.Rite.Second {
+				l := lords[a.Lord-1]
+				w.name, w.effect = l.Spell, l.Effect
+			}
+			return J{"lord": a.Lord, "need": c.Rite.needed(), "hits": bits.OnesCount(c.Rite.Hands), "broken": c.Rite.Broken, "name": w.name, "effect": w.effect, "rage": c.Raging, "main": c.Marked, "flanks": c.Flanks &^ (1 << c.Marked), "safe": c.Evacuated, "canMove": m.canRescue(), "attacker": a.ID}
 		}
 	}
 	if c.Aimer > 0 {

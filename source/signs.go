@@ -41,7 +41,7 @@ func fieldGuide() J {
 		h := Hero{Race: race}
 		rows = append(rows, J{"id": race, "title": h.RaceName(LangRU), "gift": gifts[race]})
 	}
-	return J{"regions": rules, "races": rows}
+	return J{"lords": regalia{}.lordView(), "regions": rules, "races": rows}
 }
 
 func fireBlow(h *Hero) bool {
@@ -105,7 +105,7 @@ func (m *Model) awaken(h *Hero, a *Monster) int {
 	case RaceDragonkin:
 		for _, enemy := range c.Pack.Members {
 			if !enemy.IsDead && enemy.HP > 1 {
-				enemy.HP = max(1, enemy.HP-3)
+				m.injure(enemy, min(enemy.HP-1, 3))
 				m.hpEvent(enemy, "breath")
 			}
 		}
@@ -167,7 +167,10 @@ func (m *Model) signedHit(h *Hero, a *Monster, dmg int, kind string) int {
 	}
 	dmg = m.omenAttack(h, a, dmg, originalKind, combo)
 	dmg += m.awaken(h, a)
-	a.HP -= dmg
+	dmg = m.injure(a, m.sealAttack(a, dmg, originalKind, combo))
+	if dmg > 0 {
+		m.strikeWard(a, h, combo)
+	}
 	m.hpEvent(a, kind)
 	return dmg
 }

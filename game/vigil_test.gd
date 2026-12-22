@@ -33,6 +33,7 @@ func run():
  await test_chronicle()
  await test_city()
  await test_hud()
+ await test_lords()
  begin()
  game.demo_key(KEY_M)
  game._process(18.)
@@ -379,3 +380,64 @@ func test_chronicle():
  game._process(18.)
  assert(not game.at_tale() and game.s.promise!="")
  print("Chronicle PASS · observatory, partner, timer, vow, collection, bonds, history and rare visitors")
+
+func test_lords():
+ begin()
+ assert(game.signs.data.lords.size()==11)
+ click(game.vigil.RISK.get_center())
+ assert(game.vigil.black and game.vigil.held and game.vigil.selection==1)
+ game.demo_key(KEY_P)
+ assert(not game.vigil.black and not game.vigil.held)
+ game.demo_key(KEY_LEFT)
+ assert(game.vigil.black)
+ game.demo_key(KEY_2)
+ assert(game.s.enemies[0].lord==1 and game.s.enemies[0].black)
+ for i in 12:
+  game.step("tick")
+  if game.s.danger.has("main"):break
+ game.demo_key(KEY_M)
+ for i in 10:
+  if game.s.waiting:break
+  game.step("tick")
+ game.t+=1.3
+ game.demo_key(KEY_E)
+ assert(game.s.danger.safe)
+ game.t+=1.3
+ game.demo_key(KEY_M)
+ var changed=false
+ var fell=false
+ for i in 150:
+  game.t+=2.
+  game.step("tick")
+  if game.at_bell():break
+  if game.action.get("ascended",false):
+   changed=true
+   assert(game.s.danger.need==3 and game.s.danger.rage)
+   game.t+=game.action.duration*.69
+   game._process(.01)
+   assert(game.district.herald.visible)
+   await process_frame
+  if game.action.get("slain",false):
+   fell=true
+   game.t+=game.action.duration*.62
+   game._process(.01)
+   assert(game.district.beasts[0].burning)
+   await process_frame
+ assert(changed and fell and game.s.vigil.stage=="spoils" and game.s.vigil.etched)
+ game.demo_key(KEY_3)
+ game._process(.01)
+ assert(game.s.town and not game.district.herald.visible and game.s.vigil.hearts==2)
+ game.demo_key(KEY_F11)
+ var ui=game.hud.chronicle
+ click(ui.tab(3).get_center())
+ assert(ui.page==3 and ui.info.seal==1 and ui.info.lords[0].black)
+ for i in 11:
+  game._process(.1)
+  assert(ui.model.kind==ui.info.lords[i].form)
+  if i==1:
+   game.demo_key(KEY_ENTER)
+   assert(ui.info.seal==1)
+  game.demo_key(KEY_DOWN)
+ game.demo_key(KEY_F11)
+ assert(not ui.opened and ui.gallery.render_target_update_mode==SubViewport.UPDATE_DISABLED)
+ print("Lords PASS · eleven models, black bell, rescue, ascension, fall, upgraded seal and gallery")

@@ -83,7 +83,7 @@ func (m *Model) chronicleView() J {
 			bonds = append(bonds, J{"left": i, "right": j, "label": trust(n), "rank": n})
 		}
 	}
-	return J{"items": items, "worn": c.Worn, "bonds": bonds, "entries": c.Entries, "vow": m.promise()}
+	return J{"lords": m.Regalia.lordView(), "seal": m.Regalia.Seal, "items": items, "worn": c.Worn, "bonds": bonds, "entries": c.Entries, "vow": m.promise()}
 }
 
 func (m *Model) validChronicle() bool {

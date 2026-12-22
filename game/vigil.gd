@@ -65,7 +65,18 @@ func embers(g,at,t,span=1.):
   if i%4==0:g.glow(p,10.,Color(1.,.34,.08,.54*power))
   g.draw_line(p,p+Vector2(1,-1.7-i%3),Color(1.,.53+i%4*.09,.24,power*.94),1.2,true)
 
+var black=false
+const RISK=Rect2(970,346,207,32)
+
+func change_risk(g):
+ black=not black
+ held=true
+ selection=1
+ g.cue("knell",-14)
+ g.queue_redraw()
+
 func open(g):
+ black=false
  entered=g.t
  remaining=TIME_TO_CHOOSE
  selection=int(g.s.tale.auto)-1 if g.at_tale() else (int(g.s.site.auto)-1 if g.at_site() else 0)
@@ -76,7 +87,10 @@ func option_rect(i):
  return Rect2(674,245+i*93,517,82)
 
 func choose(g,i):
- g.step(("tale " if g.at_tale() else ("site " if g.at_site() else "bell "))+str(i+1))
+ if black and g.at_bell() and g.s.vigil.stage=="bell" and i==1:
+  g.step("bell black")
+ else:
+  g.step(("tale " if g.at_tale() else ("site " if g.at_site() else "bell "))+str(i+1))
  if g.at_site():
   held=true
   g.cue("knell",-12)
@@ -92,7 +106,9 @@ func frame(g,dt):
  g.update_portraits()
  if not held:
   remaining-=dt
-  if remaining<=0:choose(g,int(g.s.tale.auto if g.at_tale() else (g.s.site.auto if g.at_site() else g.s.vigil.auto))-1)
+  if remaining<=0:
+   black=false
+   choose(g,int(g.s.tale.auto if g.at_tale() else (g.s.site.auto if g.at_site() else g.s.vigil.auto))-1)
  g.queue_redraw()
 
 func offer(g,j):
@@ -107,7 +123,8 @@ func handle(g,e):
   match e.keycode:
    KEY_1,KEY_2,KEY_3:choose(g,e.keycode-KEY_1)
    KEY_LEFT,KEY_RIGHT:
-    if g.s.site.get("kind")=="altar":
+    if g.at_bell() and g.s.vigil.stage=="bell":change_risk(g)
+    elif g.s.site.get("kind")=="altar":
      var shift=1 if e.keycode==KEY_RIGHT else -1
      for n in 5:
       var j=posmod(int(g.s.site.get("slot",0))+shift*(n+1),5)
@@ -119,11 +136,14 @@ func handle(g,e):
     held=true
    KEY_ENTER,KEY_SPACE:choose(g,selection)
    KEY_M:
+    black=false
     g.step("m")
     held=g.s.manual
     remaining=TIME_TO_CHOOSE
    KEY_P:
-    if not g.s.manual:held=not held
+    if not g.s.manual:
+     held=not held
+     if not held:black=false
    KEY_ESCAPE:
     g.save_progress()
     g.menu_paused=false
@@ -132,6 +152,9 @@ func handle(g,e):
     g.paused=true
    KEY_F5:g.save_progress()
  elif not g.at_tale() and (e is InputEventMouseMotion or e is InputEventMouseButton):
+  if g.at_bell() and g.s.vigil.stage=="bell" and e is InputEventMouseButton and e.button_index==1 and e.pressed and RISK.has_point(e.position):
+   change_risk(g)
+   return
   if g.s.site.get("kind")=="altar" and e is InputEventMouseButton and e.button_index==1 and e.pressed:
    for j in 5:
     if Rect2(18+250*j,610,242,94).has_point(e.position):
@@ -152,6 +175,7 @@ func draw(g):
  var site=g.s.site
  var encounter=g.at_site()
  var won=v.stage=="spoils"
+ var lord=g.signs.data.lords[g.biome()]
  var info=site_info(g) if encounter else {}
  var glow_color=Color("6fecc8") if won else Color("ff8e31")
  if encounter:glow_color=info.color
@@ -162,23 +186,32 @@ func draw(g):
  corners(g,Rect2(636,56,593,548),HONEY)
  if encounter:g.signs.sigil(g,Vector2(696,113),26,info.color,g.biome())
  else:crest(g,Vector2(696,113),26,HONEY)
- g.txt(g.NAMES[g.biome()].to_upper()+"     /     %02d"%g.s.floor if encounter else "ГНИЛЫЕ КАТАКОМБЫ     /     "+("II" if won else "I"),747,98,14,HONEY,409)
- label(g,info.title if encounter else ("Сердце Палача" if won else "Пепельный звон"),745,141,37,PALE,459)
+ g.txt(g.NAMES[g.biome()].to_upper()+"     /     %02d"%g.s.floor if encounter else g.NAMES[g.biome()].to_upper()+"     /     "+("ПОБЕДА" if won else "ВЫЗОВ"),747,98,14,HONEY,409)
+ label(g,info.title if encounter else (lord.seal if won else lord.name),745,141,37,PALE,459)
  rule(g,675,164,515,COPPER)
- var lines=["Из-под плиты доносится стук. На языке колокола","осталась зола тех, кто звонил до вас."]
- if won:lines=["Из расколотой маски выпало ещё тёплое сердце.","Кузнец в столице умеет вплавлять его в оружие."]
+ var lines=["Вторая фаза при 50% здоровья    ·    "+lord.spell,"Волна    ·    "+lord.effect]
+ if won:
+  lines=["Печать останется у отряда при любом выборе.",lord.power]
+  if v.etched:lines[0]="Чёрная печать даёт ещё +2 к инициативе отряда."
+  if v.wins==0:lines=["Победа в походе из прошлой версии.","В новом походе можно получить печать."]
+ elif black:lines[0]="Чёрный звон    ·    Здоровье ×2    /    Атака +75%"
  if encounter:lines=info.lines
  g.txt(lines[0],675,198,18,PALE,519)
  g.txt(lines[1],675,223,18,PALE,519)
  var choices=[
   ["Собрать пепел","Забрать 2 пепла и продолжить путь.",SAGE],
-  ["Ударить в колокол","Бой с Палачом за 6 пепла и сердце. Риск потерять 2.",RUST],
+  ["Ударить в колокол","За победу — печать, 6 пепла и сердце. Риск — 2 пепла.",RUST],
   ["Открыть Врата","Вернуться с добычей и 2 пепла в столицу.",HONEY]]
  if won:choices=[
   ["Запечатать трофей","Сохранить 6 пепла и сердце. Остаться в подземелье.",SAGE],
   ["Дать клятву","Ещё 2 победы за 12 пепла и 2 сердца. Уход сожжёт ставку.",RUST],
   ["Открыть Врата","Сохранить 6 пепла и сердце. Вернуться в столицу.",HONEY]]
  if encounter:choices=info.choices
+ elif not won:
+  if v.wins>0:choices[1][1]="За победу — трофей, 6 пепла и сердце. Риск — 2 пепла."
+  if black:
+   choices[1][1]="Без падений — ещё сердце и +2 к инициативе."
+   if g.s.party.any(func(h):return h.hp<=0):choices[1][1]="Есть павшие. Дополнительной награды не будет."
  for i in 3:
   var r=option_rect(i)
   var y=r.position.y
@@ -187,6 +220,10 @@ func draw(g):
   var fill=Color("3c221d") if i==1 else Color("23302d")
   g.box(r,row[2] if active else Color("534735"),fill if active else Color("171b1b"))
   if active:corners(g,r,row[2])
+  if i==1 and not encounter and not won:
+   var edge=RUST if black or RISK.has_point(g.get_local_mouse_position()) else FOG
+   g.hud.inset(g,RISK,edge,black)
+   g.center("← →   Чёрный звон" if black else "← →   Обычный звон",RISK.get_center().x,RISK.get_center().y+6,15,edge,RISK.size.x-10)
   lozenge(g,Vector2(708,y+41),22.,row[2])
   lozenge(g,Vector2(708,y+41),19.,Color("171818"))
   g.center(str(i+1),708,y+47,17,row[2],28)
@@ -195,6 +232,7 @@ func draw(g):
  var status="Вручную    ·    1   2   3     /     Enter    ·    M   Автопилот"
  if not g.s.manual:
   status="Решение за вами    ·    P   Продолжить отсчёт" if held else ("Авто  %d   через  %d с     ·     P   Без таймера"%[site.auto if encounter else v.auto,ceili(remaining)])
+  if black:status="2   Вызов    ·    P   Вернуть обычный отсчёт"
   g.draw_rect(Rect2(675,541,515*remaining/TIME_TO_CHOOSE,2),HONEY)
  g.center(status,932,576,16,FOG,524)
  if not encounter and g.s.memory!="" and Time.get_ticks_msec()<g.note_until and g.note==g.s.memory and g.writing_error=="":
@@ -204,10 +242,12 @@ func draw(g):
   g.center(g.s.result if g.s.result!="" else info.advice,310,564,16,RUST if g.s.result!="" else PALE,500)
   g.center("Пепел  %d     ·     Сумка  %d / %d     ·     F3  Знаки"%( [v.ash,v.used,v.cap] ),310,590,15,HONEY,497)
  elif won:
-  g.center("Кузнец усилит оружие за сердце и 3 пепла.",310,564,16,PALE,500)
+  g.center("F11   Владыки    ·    Выбрать печать в столице",310,564,16,PALE,500)
   g.center("В столице   ·   6   Кузница    /    Q   Клеймо",310,590,15,HONEY,497)
  else:
-  g.center("Чёрная свеча поглотит первый удар по метке." if v.candle else "Метка Палача предупреждает об ударе за ход.",310,564,16,PALE,500)
+  var tip=("Три героя" if black else "Два героя")+" или комбо срывают волну во II фазе."
+  if v.candle:tip="Чёрная свеча поглотит первый удар по метке."
+  g.center(tip,310,564,16,PALE,500)
   var mode="Ручной бой" if g.s.manual else "M   Вручную"
   g.center(mode+"    ·    Q   Прикрыть    ·    E   Отвести    ·    D   Щит",310,590,15,HONEY,497)
  g.party()
@@ -243,7 +283,7 @@ func objective(g):
   g.center("Клятва   %d / 2      ·      На кону 6 пепла и сердце"%(2-int(v.remaining)),x+216,y+23,15,HONEY,422)
  elif v.stage=="hunt":
   g.box(Rect2(449,181,383,34),COPPER,NIGHT)
-  g.center("Палач   ·   Награда за победу   6 пепла и сердце",640,204,14,HONEY,377)
+  g.center("Награда за победу   ·   Печать, 6 пепла и сердце",640,204,14,HONEY,377)
  elif not g.s.combat and v.candle:
   g.box(Rect2(753,121,268,34),COPPER,NIGHT)
   g.center("Чёрная свеча   ·   Зажжена",887,144,15,HONEY,256)

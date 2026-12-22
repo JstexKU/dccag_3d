@@ -139,6 +139,9 @@ func (m *Model) warning() string {
 	}
 	for _, mob := range c.Pack.Members {
 		if mob.ID == 1 && !mob.IsDead {
+			if mob.Lord != 0 && c.Rite.Second {
+				return lords[mob.Lord-1].Spell + " · " + lords[mob.Lord-1].Effect + "  →  " + m.Party[c.Marked].DisplayName(m.Lang)
+			}
 			return threats[mob.Type] + "  →  " + m.Party[c.Marked].DisplayName(m.Lang)
 		}
 	}
@@ -179,6 +182,9 @@ func (m *Model) prepare(mob *Monster, victim *Hero) (*Hero, bool) {
 func (m *Model) special(mob *Monster, h *Hero, damage int) int {
 	if h.IsGuarding {
 		return damage
+	}
+	if mob.Lord != 0 && m.Combat.Rite.Second {
+		return damage + max(2, damage/5)
 	}
 	switch mob.Type {
 	case MobDragon:

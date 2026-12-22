@@ -15,6 +15,8 @@ func (m *Model) executeCombatTurn() {
 		m.advance("win")
 		m.harvestVictory(m.Combat.Pack)
 		m.winChronicle()
+		m.sealVictory()
+		m.lordPrize()
 		delete(m.Packs, m.Combat.Pos)
 
 		// Если это была последняя стая на этаже — контракт на зачистку закрывается сразу в бою
@@ -74,6 +76,7 @@ func (m *Model) executeCombatTurn() {
 	m.beginTrace(m.Combat, current)
 	m.trace.events = escape
 	defer m.finishTrace()
+	defer m.finishRite()
 
 	enrageMult := 1.0
 	if m.Combat.Round > 15 {
@@ -87,6 +90,9 @@ func (m *Model) executeCombatTurn() {
 			return
 		}
 
+		if m.Combat.Rite.Second && m.Combat.Charged {
+			m.Combat.Rite.Chances++
+		}
 		// Команда игрока (ручной режим) забирается один раз и сбрасывается.
 		var cmd ManualCmd
 		if m.ManualMode {
@@ -788,7 +794,15 @@ func (m *Model) executeCombatTurn() {
 			return
 		}
 
+		if mob.Lord != 0 && (m.Combat.Rite.Waking || m.Combat.Rite.Second && m.Combat.Charged && m.Combat.Rite.Chances < m.Combat.Rite.needed()) {
+			// Allow two responses even when the phase changes just before the boss acts.
+			m.Combat.Rite.Chances = m.Combat.Rite.needed()
+			return
+		}
 		victim := m.strikeTarget(mob)
+		if mob.Lord != 0 && m.Combat.Rite.Second && !m.Combat.Charged {
+			victim = m.lordTarget(mob)
+		}
 		victim, charged := m.prepare(mob, victim)
 		if charged {
 			m.sweep(mob)
@@ -884,7 +898,7 @@ func (m *Model) executeCombatTurn() {
 
 		inDmg = m.regionHit(mob, victim, inDmg)
 		inDmg = m.slowStrike(mob, victim, inDmg)
-		inDmg = m.shareHit(victim, inDmg)
+		inDmg = m.shareHit(victim, m.sealDefend(victim, inDmg))
 		actualHero := victim
 		guarded := false
 		var dealtDmg int
@@ -927,7 +941,7 @@ func (m *Model) executeCombatTurn() {
 		// Драконит: огненное возмездие
 		actualRaceMod := GetRaceModifiers(actualHero.Race)
 		if actualRaceMod.RetaliateFire > 0 && !isRanged {
-			mob.HP -= actualRaceMod.RetaliateFire
+			m.injure(mob, actualRaceMod.RetaliateFire)
 			m.hpEvent(mob, "retaliate")
 			if mob.HP <= 0 {
 				m.onMonsterKilled(actualHero, mob)

@@ -326,7 +326,7 @@ func (m *Model) otherLivingMonster(mob *Monster) *Monster {
 
 // enchantStrike — дополнительный урон зачарования по монстру.
 func (m *Model) enchantStrike(h *Hero, mob *Monster, amount int) {
-	mob.HP -= amount
+	amount = m.injure(mob, amount)
 	m.hpEvent(mob, "enchant")
 	h.Feats.DamageDealt += amount
 }
@@ -372,7 +372,7 @@ func (m *Model) applyWeaponEffects(h *Hero, mob *Monster, dmg int) {
 
 		case EnchantLightning:
 			if other := m.otherLivingMonster(mob); other != nil {
-				other.HP -= amount
+				amount = m.injure(other, amount)
 				m.hpEvent(other, "enchant")
 				h.Feats.DamageDealt += amount
 				m.addEvent(logAccent, "combat.log.ench_lightning", hName, m.monsterName(other), amount)
@@ -399,7 +399,7 @@ func (m *Model) tickMonsterStatuses(mob *Monster) bool {
 	if mob.PoisonTurns > 0 {
 		mob.PoisonTurns--
 		dmg := max(1, mob.PoisonDmg)
-		mob.HP -= dmg
+		dmg = m.injure(mob, dmg)
 		m.hpEvent(mob, "poison")
 		m.addEvent(logStress, "combat.log.ench_poison_tick", m.monsterName(mob), dmg)
 

@@ -81,7 +81,7 @@ func frame(world):
  var u=g.progress()
  var magic=a.a.style in ["spell","guard","song","heal"]
  var finish=a.get("finish",false)
- var heavy=finish or a.a.get("critical",false) or a.wounds.values().has("blast") or a.wounds.values().has("shatter")
+ var heavy=finish or a.get("ascended",false) or a.get("slain",false) or a.get("sunder",false) or a.a.get("critical",false) or a.wounds.values().has("blast") or a.wounds.values().has("shatter")
  if not (magic or heavy or a.get("wave",false)):return
  if a.a.get("outcome","") in ["miss","dodge","block"]:return
  var color=g.spell_tone(a)

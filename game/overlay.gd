@@ -47,7 +47,7 @@ func entries(g):
   rows.append(["U","Рюкзак отряда",KEY_U])
   if g.s.reports:rows.append(["O","Итоги вылазки",KEY_O])
  rows.append_array([["T","Тактика отряда",KEY_T],["F4","Пути героев",KEY_F4],["F3","Полевой справочник",KEY_F3],["L","Журнал боя",KEY_L],["F9","Настройки",KEY_F9]])
- rows.append(["F11","Реликвии и узы",KEY_F11])
+ rows.append(["F11","Реликвии, узы и владыки",KEY_F11])
  return rows
 
 func row(i):
@@ -332,9 +332,16 @@ func threat(g):
  var short=d.name+("   II" if d.rage else "")+"   →   "+h.name
  var line="Волна   ·   "+d.effect.to_lower()+"    /    D   Щит"
  var tone=EMBER
+ var rite=d.get("lord",0)>0 and d.rage
+ if rite:
+  line="Срыв волны   ·   Атаки разных героев %d/%d или комбо"%[d.hits,d.need]
+  if d.broken:line="Волна сорвана   ·   Удар остаётся";tone=MINT
+  elif not d.flanks:line="Только прямой удар"
  if g.s.vigil.candle:line="Свеча поглотит удар и волну";tone=MINT
- elif d.safe:line="Цель в укрытии    ·    Волна остаётся";tone=MINT
- elif not g.s.manual:line+="     ·     M   Взять управление"
+ elif d.safe:
+  line="Цель в укрытии" if not d.flanks else ("Цель в укрытии   ·   Срыв волны %d/%d"%[d.hits,d.need] if rite else "Цель в укрытии    ·    Волна остаётся")
+  tone=MINT
+ elif not g.s.manual and not rite:line+="     ·     M   Взять управление"
  var area=Rect2(308,93,664,72)
  inset(g,area,Color(tone,.75))
  g.vigil.lozenge(g,Vector2(337,129),12,tone)
@@ -366,8 +373,11 @@ func status(g):
    if r.key<0:text=r.name+"    ·    Ход героя"
   if not g.action.is_empty() and g.action.get("finish",false) and g.progress()>=g.IMPACT:
    text="Последний удар"
+   if g.action.get("slain",false):text=g.signs.data.lords[g.biome()].name+"    /    Печать освобождена"
   elif not g.action.is_empty() and g.progress()>=g.IMPACT and s.get("events"):
    for ev in s.events:
+    if ev.Kind=="ascend":text="Вторая фаза    /    "+dossier(g).effect;break
+    if ev.Kind=="sunder":text="Волна сорвана    /    "+ev.From;break
     if ev.Kind in ["skill","crit","blast","shatter","guard","evade","rescue","candle","heal","block","miss","dodge","guarded","retaliate"]:
      text=ev.From+"    ·    "+g.KINDS.get(ev.Kind,ev.Kind)+"    ·    "+ev.To
  elif s.town:
@@ -413,3 +423,40 @@ func draw(g):
    g.center(hint,1130,102,15,LIGHT,238)
  if chronicle.opened:chronicle.draw(g)
  elif opened:panel(g)
+
+func dossier(g):
+ return g.signs.data.lords[g.biome()]
+
+func lord_plate(g,h,p,plate,at):
+ var l=dossier(g)
+ var live=h
+ if g.action and g.progress()>=g.IMPACT:
+  if not g.s.enemies or g.s.enemies[0].id!=h.id:return
+  live=g.s.enemies[0]
+ var color=Color("f68cb3") if h.black else (Color(l.hue) if live.second else LIGHT)
+ var x=p.x
+ var y=plate.position.y
+ var over=Rect2(plate.position,Vector2(plate.size.x,p.y-y+8)).has_point(g.get_local_mouse_position())
+ inset(g,plate,color if h.target or over else LINE)
+ g.vigil.lozenge(g,Vector2(x-124,y+20),14,color)
+ g.vigil.lozenge(g,Vector2(x-124,y+20),12,INK)
+ g.center("II" if live.second else "I",x-124,y+25,14,color,22)
+ g.vigil.label(g,h.name,x-101,y+21,17,color,192)
+ g.txt("%d / %d"%[live.hp,h.max],x+72,y+20,13,PALE,66,HORIZONTAL_ALIGNMENT_RIGHT)
+ g.bar(x-100,y+29,237,6,float(live.hp)/h.max,EMBER if live.second else Color("bd413a"))
+ g.vigil.lozenge(g,Vector2(x+18,y+32),5,LIGHT)
+ if h.black:
+  var bonus="Испытание сорвано" if live.fallen else "Без падений   ·   Сердце +1"
+  var tone=SOFT if live.fallen else color
+  inset(g,Rect2(x-120,y+43,240,23),LINE)
+  g.center(bonus,x,y+60,14,tone,232)
+ if h.target and g.s.waiting:
+  g.draw_arc(at,52+sin(g.t*5)*3,0,TAU,48,color,2,true)
+  g.vigil.lozenge(g,at+Vector2(0,20),7,color)
+ var hint=live.get("state","")
+ var combo=live.get("combo","")
+ if g.signs.COMBO.has(combo) and g.s.waiting:hint=g.signs.COMBO[combo]+"    "+hint
+ if hint!="":
+  var w=clampf(g.font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30,91.,304.)
+  inset(g,Rect2(x-w*.5,p.y+37,w,25),LINE)
+  g.center(hint,x,p.y+55,15,MINT,w-12)

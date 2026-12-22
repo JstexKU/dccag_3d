@@ -91,6 +91,9 @@ func (m *Model) startCombat(pos Point, pack *MonsterPack) {
 	}
 
 	relicSpeed := m.omenSpeed()
+	if n := m.Regalia.Seal; n > 0 && m.Regalia.Black[n-1] {
+		relicSpeed += 2
+	}
 	if m.Relic != nil {
 		relicSpeed += m.Relic.SpeedBonus
 	}

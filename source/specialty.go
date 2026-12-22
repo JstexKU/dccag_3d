@@ -88,7 +88,7 @@ func (m *Model) bonus(h *Hero, mob *Monster, d int, kind string) {
 		return
 	}
 	n := min(d, mob.HP)
-	mob.HP -= n
+	n = m.injure(mob, n)
 	h.Feats.DamageDealt += n
 	if m.trace != nil {
 		prev := m.trace.actor
