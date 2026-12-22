@@ -87,6 +87,40 @@ for kind in ["cache", "altar", "trap"]:
  commands={"cache":["site 1"],"altar":["site 3","offer 1","site 2"],"trap":["site 2"]}
  a=compare(a,kind,commands[kind])
  assert not a["site"]
+# The tavern must retain the outgoing adventurer (including their equipment).
+# Check previews in a separate process and replay the same trade against both.
+step('new42')
+step('city')
+a=visit(3)
+hero=a['party'][1]
+def deal(a,tab,row=0):
+ return 'deal %d 1 0 1086 %d %d'%(tab,row,a['city']['revision'])
+a=compare(a,'recruit preview',[deal(a,0)])
+assert a['party'][1]['persona'] and a['party'][1]['roster']!=hero['roster']
+a=compare(a,'reserve',[deal(a,0,3)])
+assert a['party'][1]==hero
+a=step(deal(a,1))
+a=compare(a,'contract',[deal(a,1,2)])
+assert a['city']['bounty']['Land']==1 and a['city']['rumor']==1
+step('back')
+a=visit(8)
+a=compare(a,'gate blessing',[deal(a,6)])
+assert a['shroud']==3 and a['city']['omen']==2
+step('new42')
+step('go')
+for _ in range(180):
+ a=step('tick')
+ if a['vigil']['stage']=='bell':break
+assert a['city']['cargo']['Ore']==2
+a=compare(a,'bank spoils',['bell 3'])
+assert a['town'] and not a['city']['cargo']['Ore']
+a=visit(5)
+quote=step("cityview 2 1 0 1086")
+assert quote['stock'][0]['Ore']==2
+a=compare(a,'forge',[deal(a,2)])
+assert a['party'][1]['items']==quote['rows'][0]['Preview']['items']
+a=compare(a,'crafted gear',['back'])
+assert step("cityview 2 1 0 1086")['stock'][0]['Ore']==0
 step('new71');step('go');assert step('save {}')['ok'];step('tick');assert step('save {}')['ok']
 close(p)
 path.write_bytes(b'broken');p=launch()

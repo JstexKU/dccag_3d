@@ -30,6 +30,7 @@ func click(p):
 func run():
  assert(not game.persistent)
  test_signs()
+ await test_city()
  begin()
  game.demo_key(KEY_M)
  game._process(18.)
@@ -173,3 +174,73 @@ func test_signs():
  game.demo_key(KEY_1)
  assert(not game.at_site() and game.s.vigil.ash==0)
  print("Signs PASS · guide, pause, cache, altar, trap")
+
+func test_city():
+ begin()
+ game.demo_key(KEY_3)
+ game._process(.01)
+ var ui=game.city_ui
+ click(ui.button(game).get_center())
+ assert(ui.opened and ui.tab==0 and game.district.scene_id=="exhibit")
+ assert(ui.board.stock[0].Ore==2 and ui.board.stock[0].Relics==1)
+ var previous=game.s.party[1]
+ var old_colors=game.looks[1].duplicate()
+ var before=game.s.gold
+ var hour=game.district.hour
+ game._process(50.)
+ assert(game.district.hour==hour and game.s.gold==before)
+ game.demo_key(KEY_ENTER)
+ for i in 200:
+  if ui.opened:break
+  game.step("tick")
+ assert(ui.opened and ui.here(game))
+ game.demo_key(KEY_ESCAPE)
+ game._process(.01)
+ assert(ui.guests.size()==2)
+ var candidate=ui.guests[1]
+ click(ui.seat(game,1).get_center())
+ for i in 43:game._process(.04)
+ await process_frame
+ assert(ui.opened and ui.pick==1 and ui.displayed.name==candidate.name)
+ var price=ui.board.rows[1].Cost
+ game.demo_key(KEY_N)
+ game.demo_key(KEY_N)
+ assert(ui.board.rows[1].Cost==price-8)
+ game.demo_key(KEY_ENTER)
+ assert(ui.confirm and game.s.gold==before)
+ game.demo_key(KEY_ESCAPE)
+ assert(ui.opened and not ui.confirm)
+ for i in 2:click(ui.GO.get_center())
+ assert(game.s.gold==before-price+8 and game.s.party[1].name==candidate.name)
+ assert(game.s.party[1].persona!="")
+ game.demo_key(KEY_UP)
+ assert(ui.displayed.roster==previous.roster)
+ for i in 2:game.demo_key(KEY_ENTER)
+ assert(game.s.party[1].roster==previous.roster and game.looks[1]==old_colors)
+ game.demo_key(KEY_TAB)
+ for i in 2:game.demo_key(KEY_ENTER)
+ assert(game.s.city.bounty.Land==1)
+ game.demo_key(KEY_TAB)
+ game.demo_key(KEY_1)
+ game.demo_key(KEY_ENTER)
+ for i in 200:
+  if ui.opened:break
+  game.step("tick")
+ assert(ui.opened and ui.here(game) and game.s.phase==5)
+ var preview=ui.displayed.items[0]
+ for i in 2:game.demo_key(KEY_ENTER)
+ assert(game.s.party[0].items[0]==preview and ui.board.stock[0].Ore==0)
+ for n in range(3,7):
+  game.demo_key(KEY_TAB)
+  game._process(.01)
+  assert(ui.tab==n and ui.board.rows.size()>0)
+ game.demo_key(KEY_ENTER)
+ for i in 200:
+  if ui.opened:break
+  game.step("tick")
+ assert(ui.here(game) and game.s.phase==8)
+ for i in 2:game.demo_key(KEY_ENTER)
+ assert(game.s.city.omen==2 and game.s.shroud==3)
+ game.demo_key(KEY_F1)
+ assert(not ui.opened and game.district.scene_id=="hall8")
+ print("City PASS · table, route, dusk, recruit, reserve, contract, forge and gate")

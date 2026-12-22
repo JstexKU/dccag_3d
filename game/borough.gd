@@ -613,7 +613,7 @@ func update_world(dt):
  combat_light()
  var screen=game.press.material
  screen.set_shader_parameter("crypt",1. if scene_id in ["arena","map","sample"] else 0.)
- screen.set_shader_parameter("vigil",1. if scene_id=="chapel" else 0.)
+ screen.set_shader_parameter("vigil",1. if scene_id in ["chapel","exhibit"] else 0.)
  screen.set_shader_parameter("clock",game.t)
  screen.set_shader_parameter("crisis",.48 if scene_id=="arena" and game.s.journey.warning!="" else 0.)
  cutaway()
@@ -649,6 +649,7 @@ func carry(a,beat,sway):
  if a.off.visible:a.SleeveR.rotation.z=.35
 
 var reliquary
+var night_hall
 var spark=StandardMaterial3D.new()
 var lit_actors=[]
 
@@ -695,11 +696,12 @@ func refresh_stage(dt):
  if game.deciding():mode="chapel"
  if game.camping() or (gallery and game.camp_preview):mode="rest"
  var b=game.preview if gallery else (0 if s.town else game.biome())
+ if game.city_ui.opened:mode="exhibit"
  var outdoors=mode in ["town","gate"]
  if mode=="town" and s.visit:mode="hall"+str(int(s.phase))
  var inside=mode.begins_with("hall")
  var changed=scene_id!=mode
- var returning_to_map=scene_id=="rest" and mode=="map"
+ var returning_to_map=scene_id in ["rest","exhibit"] and mode=="map"
  if changed:
   for l in lamps:l.shadow_enabled=false
   sun.directional_shadow_max_distance=42 if mode in ["sample","arena","map"] else 145
@@ -713,7 +715,12 @@ func refresh_stage(dt):
    for part in capital.find_children("*","MeshInstance3D",true,false):
     part.visible=mode=="town" or part.name in ["Ward8","Promenades"]
   hall.visible=inside or mode in ["camp","rest"]
-  field.visible=not outdoors and not hall.visible and mode!="chapel"
+  field.visible=not outdoors and not hall.visible and mode not in ["chapel","exhibit"]
+  if mode=="exhibit" and not night_hall:
+   night_hall=preload("res://night_hall.gd").new()
+   add_child(night_hall)
+   night_hall.setup(self)
+  if night_hall:night_hall.visible=mode=="exhibit"
   if mode=="chapel" and not reliquary:
    reliquary=preload("res://reliquary.gd").new()
    add_child(reliquary)
@@ -743,15 +750,19 @@ func refresh_stage(dt):
    for l in lamps:l.visible=false
    light_count=0
   camera.environment.background_color=Color("222437") if outdoors else Color("070915")
-  if mode!="rest" and not returning_to_map:path_history.clear()
+  if mode not in ["rest","exhibit"] and not returning_to_map:path_history.clear()
   stage=""
  for i in 5:
-  var h=s.party[i]
+  if mode=="exhibit" and i>0:
+   actors[i].root.visible=false
+   continue
+  var h=game.city_ui.displayed if mode=="exhibit" else s.party[i]
   var a=actors[i]
   a.specialty=int(h.get("path",0))
   var outfit=h.gear+h.forms
   if game.start and game.edit_mode and game.hide_hat and game.slot==i:outfit[1]=-1
-  dress(a,h.race,h.sex,h["class"],h.skin,outfit,i,game.looks[i],h.wardrobe)
+  var outfit_colors=game.city_ui.pigments if mode=="exhibit" else game.looks[i]
+  dress(a,h.race,h.sex,h["class"],h.skin,outfit,i,outfit_colors,h.wardrobe)
   a.root.visible=h.hp>0 or mode=="arena" or mode=="gate"
   a.root.scale=Vector3(a.width,1,1)*a.size
   a.wristL.rotation.x=.83
@@ -764,6 +775,10 @@ func refresh_stage(dt):
  sun.light_energy=1.6 if outdoors else .84
  sun.light_color=Color("ffdfac") if outdoors else Color(game.AMBIENT[b]).lerp(Color.WHITE,.43)
  camera.environment.ambient_light_energy=.63 if outdoors else .46
+ if mode=="exhibit":
+  actors[0].root.visible=true
+  night_hall.exhibit(self,game.city_ui,changed)
+  return
  if mode=="chapel":
   if changed:
    for l in lamps:l.visible=false
@@ -1087,6 +1102,7 @@ func room(n,dt,changed):
  if changed:
   hall.mesh=kit["hall"+str(n)]
   rooms.enter(self,n)
+  if n==3:game.city_ui.set_tables(game)
   walk=Vector2(0,3.4)
   entrance=game.t
   cursor_goal=Vector2(0,1.36) if game.s.manual else Vector2(0,.29)
@@ -1106,6 +1122,11 @@ func room(n,dt,changed):
   for j in range(count,indoor_count):actors[6+j].root.visible=false
   for j in range(indoor_count,count):
    var a=actors[6+j]
+   if n==3 and j<game.city_ui.guests.size():
+    var h=game.city_ui.guests[j]
+    a.placed=false
+    dress(a,h.race,h.sex,h["class"],h.skin,h.gear+h.forms,6+j,game.city_ui.colors_for(game,h),h.wardrobe)
+    continue
    var job="civil"
    var tool=""
    if n==4:
@@ -1137,6 +1158,8 @@ func room(n,dt,changed):
    if contact_id==5:
     game.trading=true
     game.cue("ward",-18)
+   elif n==3 and contact_id-6<game.city_ui.guests.size():
+    game.city_ui.at_table.call_deferred(game,contact_id-6)
    else:game.talk(n,contact_id-6)
    contact_id=-1
  for i in range(6+indoor_count):

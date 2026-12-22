@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/name="DCCAG • Врата Бездны 0.45.0"
+config/name="DCCAG • Врата Бездны 0.46.0"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="DCCAG-Gates-Ashen"
 boot_splash/show_image=false

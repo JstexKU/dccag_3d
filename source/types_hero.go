@@ -381,6 +381,8 @@ type HeroHeroics struct {
 }
 
 type Hero struct {
+	Recruit                      int
+	RosterID                     int
 	Specialty, Planned, Retrains int
 	NameKey                      string
 	CustomName                   string

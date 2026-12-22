@@ -13,6 +13,10 @@ func (m *Model) identify(it *EquipItem) {
 }
 func (m *Model) ensureIDs() {
 	for _, h := range m.Party {
+		if h.RosterID == 0 {
+			m.City.Serial++
+			h.RosterID = 100 + m.City.Serial
+		}
 		for _, it := range h.gearItems() {
 			m.identify(it)
 		}

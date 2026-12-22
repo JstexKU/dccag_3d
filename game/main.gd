@@ -5,6 +5,7 @@ const JADE=Color("9acabc")
 const INK=Color("111414f5")
 const RED=Color("e6544a")
 var vigil=preload("res://vigil.gd").new()
+var city_ui=preload("res://city.gd").new()
 var signs=preload("res://signs.gd").new()
 var impacts=true
 
@@ -213,6 +214,9 @@ func step(cmd):
  var previous_site=s.get("site",{}).get("kind","")
  var previous_stage=s.get("vigil",{}).get("stage","")
  if cmd.begins_with("new"):
+  city_ui.archive.clear()
+  city_ui.travel=-1
+  city_ui.opened=false
   hide_hat=false
   looks=Appearance.DEFAULTS.duplicate(true)
   if cmd!="new42":
@@ -271,7 +275,15 @@ func step(cmd):
   elif next.town and not s.town and next.reports:
    note="Отряд вернулся    ·    O   Итоги похода"
    note_until=Time.get_ticks_msec()+3000
+ if not cmd.begins_with("new") and not cmd.begins_with("edit "):city_ui.remember(self,s,next)
+ var won=not s.is_empty() and s.get("combat",false) and not next.combat and not next.dead and not next.town and not cmd.begins_with("new")
+ if won and next.city.cargo.Wins>s.city.cargo.Wins:
+  note="+2 "+next.city.material+"    ·    F1   Добыча"
+  var gained=next.city.cargo.Relics-s.city.cargo.Relics
+  if gained>0:note+="    ·    Трофеи +%d"%gained
+  note_until=Time.get_ticks_msec()+2100
  s=next
+ city_ui.after_step(self,cmd)
  var site_changed=previous_site!=s.site.get("kind","")
  if (at_bell() and previous_stage!=s.vigil.stage) or (at_site() and site_changed):vigil.open(self)
  if previous_stage=="oath" and s.vigil.stage=="":
@@ -420,6 +432,9 @@ func draw_numbers():
 
 func _process(delta):
  if district:mix_frame(delta)
+ if city_ui.opened:
+  city_ui.frame(self,delta)
+  return
  if signs.opened:return
  if prefs_ui.opened or paths_ui.opened:
   queue_redraw()
@@ -569,6 +584,7 @@ func talk(n,j):
  cue("heal",-21)
 
 func _input(e):
+ if district and city_ui.handle(self,e):return
  if district and not prefs_ui.opened and not paths_ui.opened and signs.handle(self,prefs_ui.translate(e) if signs.opened else e):
   queue_redraw()
   return
@@ -1098,6 +1114,9 @@ func cycle_panel():
  return not menu and not start and s.get("journey",{}).get("summary",false)
 
 func _draw():
+ if city_ui.opened:
+  city_ui.draw(self)
+  return
  if prefs_ui.opened:
   prefs_ui.draw(self)
   return
@@ -1112,6 +1131,7 @@ func _draw():
   if writing_error!="":center(writing_error,640,35,16,RED,1200)
   return
  draw_scene()
+ city_ui.hud(self)
  if paths_ui.available(self) and inspected<0 and not s.combat and not s.visit:
   var pending=s.party.any(paths_ui.pending)
   box(paths_ui.BUTTON,GOLD if pending else JADE)
@@ -1139,8 +1159,9 @@ func _draw():
   box(Rect2(752,74,148,38),JADE)
   center("T   Тактика",826,99,16,JADE,145)
  if writing_error!="" or (not pilot_open and not pack_open and not trading and not journal and not menu and Time.get_ticks_msec()<note_until):
-  box(Rect2(525,71,730,44),RED if writing_error!="" else JADE)
-  center(writing_error if writing_error!="" else note,890,100,17,IVORY,710)
+  var pos=144 if s.get("town",false) and not s.get("visit",false) else 93
+  box(Rect2(525,pos-22,730,44),RED if writing_error!="" else JADE)
+  center(writing_error if writing_error!="" else note,890,pos+7,17,IVORY,710)
 
 func draw_scene():
  if failure!="":center(failure,640,360,22,GOLD,1200);return
@@ -1182,8 +1203,9 @@ func draw_scene():
  if start:
   box(Rect2(864,14,82,48),JADE)
   center("F6 Биомы",905,44,14,JADE,80)
-  box(Rect2(864,70,200,40),GOLD)
-  center("F7  Бестиарий",964,96,17,GOLD,192)
+  if not edit_mode:
+   box(Rect2(864,70,200,40),GOLD)
+   center("F7  Бестиарий",964,96,17,GOLD,192)
   if not edit_mode:
    box(Rect2(310,540,315,55),JADE)
    center("По Столице   [G]",467,575,21,JADE,305)
@@ -1374,8 +1396,8 @@ func town_view():
    center("Q    "+offer,1044,107,16,GOLD,411)
   if n in [3,4] and chat=="":
    var label=("Вечер музыки" if district.indoor_count==8 else "Обеденный зал") if n==3 else ("Тренировка отрядов" if district.indoor_count==10 else "Ночной караул")
-   box(Rect2(18,76,290,38),GOLD)
-   center(label+"   ·   "+district.clock_text(),163,101,16,GOLD,276)
+   box(Rect2(18,129,290,38),GOLD)
+   center(label+"   ·   "+district.clock_text(),163,154,16,GOLD,276)
   if chat!="":
    box(Rect2(210,486,860,48),JADE)
    center(chat,640,516,17,IVORY,840)
@@ -1983,7 +2005,7 @@ func bridge(cmd):
 func save_progress():
  if not persistent or not active_run:return true
  if failure!="" or not district:return false
- var view={"looks":looks,"hour":district.hour,"speed":speed,"slot":slot,"trading":trading,"camp":maxf(0.,rest_until-t),"hp":rest_hp,"mp":rest_mp,"count":rest_count,"auto":camp_auto}
+ var view={"reserve":city_ui.archive,"looks":looks,"hour":district.hour,"speed":speed,"slot":slot,"trading":trading,"camp":maxf(0.,rest_until-t),"hp":rest_hp,"mp":rest_mp,"count":rest_count,"auto":camp_auto}
  var reply=bridge("save "+JSON.stringify(view))
  if not reply.get("ok",false):
   writing_error="Ошибка записи. F5 — повторить. Закрытие из меню — без записи."
@@ -2041,6 +2063,7 @@ func resume_game():
   writing_error="Не удалось загрузить поход. Файл оставлен без изменений."
   return
  var v=next.view
+ city_ui.archive=v.get("reserve",{})
  apply_saved_looks(v)
  slot=int(v.slot)
  speed=int(v.speed)
@@ -2234,7 +2257,7 @@ func title_screen():
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
  txt("F3   Знаки Бездны",507,709,16,GOLD)
- txt("0.45.0",1190,709,16,GOLD)
+ txt("0.46.0",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service
@@ -2388,6 +2411,9 @@ func inspection():
    var pts=18
    while pts>12 and font.get_string_size(item,HORIZONTAL_ALIGNMENT_LEFT,-1,pts).x>433:pts-=1
    txt(item,695,y,pts,IVORY,438)
+ if h.persona!="":
+  box(Rect2(119,393,465,37),Color("8c6b4d"))
+  center(h.persona,351,417,15,JADE,452)
  for i in 8:
   var region=Rect2(140+125*i,438,122,116)
   draw_rect(region,Color("323048") if i==orientation else Color("1d1b32"))

@@ -171,7 +171,7 @@ func (m *Model) signedHit(h *Hero, a *Monster, dmg int, kind string) int {
 }
 
 func (m *Model) regionalTarget(a *Monster, chosen *Hero) *Hero {
-	if getBiome(m.Floor).Name != BiomeDeadwood || a.PoisonTurns > 0 {
+	if m.countered() || getBiome(m.Floor).Name != BiomeDeadwood || a.PoisonTurns > 0 {
 		return chosen
 	}
 	for _, h := range m.Party {
@@ -189,46 +189,50 @@ func (m *Model) regionalTarget(a *Monster, chosen *Hero) *Hero {
 func (m *Model) regionHit(a *Monster, h *Hero, dmg int) int {
 	c := m.Combat
 	heal := 0
-	switch getBiome(m.Floor).Name {
-	case BiomeCatacombs:
-		if c.Pack.LivingCount() == 1 && !a.ChillWeak {
-			dmg = dmg * 5 / 4
-		}
-	case BiomeGrotto:
-		if !a.ChillWeak {
-			h.MP = max(0, h.MP-2)
-		}
-	case BiomeInferno:
-		if h.Race != RaceDragonkin {
-			m.addStress(h, 5)
-		}
-	case BiomeCrystal:
-		if a.HP == a.MaxHP {
-			dmg = dmg * 5 / 4
-		}
-	case BiomeDeadwood:
-		if a.PoisonTurns > 0 {
-			dmg = dmg * 3 / 4
-		}
-	case BiomeFungal:
-		if a.PoisonTurns > 0 {
-			heal = max(1, a.MaxHP/20)
-		}
-	case BiomeArchives:
-		h.MP = max(0, h.MP-3)
-	case BiomeMines:
-		a.Carpace = true
-	case BiomeSanctuary:
-		if !a.ChillWeak && a.PoisonTurns == 0 {
-			heal = dmg / 3
-		}
-	case BiomeAstral:
-		if c.Round%2 == 0 {
-			dmg = dmg * 6 / 5
-		}
-	case BiomeAbyss:
-		if c.EclipseRound != c.Round {
-			dmg = dmg * (10 + clampInt(c.Round-1, 0, 6)) / 10
+	if m.countered() {
+		dmg = max(1, dmg*3/4)
+	} else {
+		switch getBiome(m.Floor).Name {
+		case BiomeCatacombs:
+			if c.Pack.LivingCount() == 1 && !a.ChillWeak {
+				dmg = dmg * 5 / 4
+			}
+		case BiomeGrotto:
+			if !a.ChillWeak {
+				h.MP = max(0, h.MP-2)
+			}
+		case BiomeInferno:
+			if h.Race != RaceDragonkin {
+				m.addStress(h, 5)
+			}
+		case BiomeCrystal:
+			if a.HP == a.MaxHP {
+				dmg = dmg * 5 / 4
+			}
+		case BiomeDeadwood:
+			if a.PoisonTurns > 0 {
+				dmg = dmg * 3 / 4
+			}
+		case BiomeFungal:
+			if a.PoisonTurns > 0 {
+				heal = max(1, a.MaxHP/20)
+			}
+		case BiomeArchives:
+			h.MP = max(0, h.MP-3)
+		case BiomeMines:
+			a.Carpace = true
+		case BiomeSanctuary:
+			if !a.ChillWeak && a.PoisonTurns == 0 {
+				heal = dmg / 3
+			}
+		case BiomeAstral:
+			if c.Round%2 == 0 {
+				dmg = dmg * 6 / 5
+			}
+		case BiomeAbyss:
+			if c.EclipseRound != c.Round {
+				dmg = dmg * (10 + clampInt(c.Round-1, 0, 6)) / 10
+			}
 		}
 	}
 	if heal > 0 {

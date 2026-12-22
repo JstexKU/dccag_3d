@@ -32,6 +32,7 @@ const (
 )
 
 type Model struct {
+	City               CityLedger
 	Site               string
 	Offering           int
 	Shroud             int

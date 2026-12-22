@@ -57,6 +57,10 @@ func main() {
 				continue
 			}
 		}
+		if strings.HasPrefix(k, "cityview ") {
+			enc.Encode(m.cityView(k, rations))
+			continue
+		}
 		if k == "codex" {
 			enc.Encode(fieldGuide())
 			continue
@@ -116,6 +120,8 @@ func main() {
 				result = m.chooseSite(k)
 			case m.Vigil.pending() && k != "m":
 				result = m.chooseBell(k)
+			case !drafting && strings.HasPrefix(k, "deal "):
+				result = m.trade(k, &rations)
 			case !drafting && strings.HasPrefix(k, "path "):
 				result = m.pickPath(k)
 			case !drafting && strings.HasPrefix(k, "bag "):
@@ -279,6 +285,7 @@ func main() {
 		reply["vigil"] = m.vigilInfo()
 		reply["site"] = m.siteView()
 		reply["shroud"] = m.Shroud
+		reply["city"] = m.cityState()
 		reply["crossing"] = m.approachInfo()
 		reply["journey"] = m.progressView()
 		if m.InTown && !m.TownVisit {
@@ -327,5 +334,5 @@ func (m *Model) heroCard(h *Hero) J {
 			items[i+1] = piece.DisplayName(m.Lang)
 		}
 	}
-	return J{"paths": h.pathCards(), "path": h.Specialty, "planned": h.Planned, "tuition": h.tuition(), "guild": m.canRetrain(), "state": heroStatus(h), "cost": m.skillPrice(h), "wardrobe": wardrobe(h), "forms": forms, "items": items, "gear": equipment(h), "xp": h.Exp, "need": h.NextLevelExp(), "potions": len(h.Potions), "skin": skin, "style": w, "weapon": label, "sex": h.Gender, "class": h.Class, "lineage": h.RaceName(m.Lang), "name": h.DisplayName(m.Lang), "role": T(m.Lang, "class."+string(h.Class)+".name"), "race": h.Race, "hp": h.HP, "max": h.MaxHP, "mp": h.MP, "mana": h.MaxMP, "level": h.Level, "stress": h.Stress, "active": m.pendingHero() == h}
+	return J{"persona": h.nature(), "roster": h.RosterID, "paths": h.pathCards(), "path": h.Specialty, "planned": h.Planned, "tuition": h.tuition(), "guild": m.canRetrain(), "state": heroStatus(h), "cost": m.skillPrice(h), "wardrobe": wardrobe(h), "forms": forms, "items": items, "gear": equipment(h), "xp": h.Exp, "need": h.NextLevelExp(), "potions": len(h.Potions), "skin": skin, "style": w, "weapon": label, "sex": h.Gender, "class": h.Class, "lineage": h.RaceName(m.Lang), "name": h.DisplayName(m.Lang), "role": T(m.Lang, "class."+string(h.Class)+".name"), "race": h.Race, "hp": h.HP, "max": h.MaxHP, "mp": h.MP, "mana": h.MaxMP, "level": h.Level, "stress": h.Stress, "active": m.pendingHero() == h}
 }
