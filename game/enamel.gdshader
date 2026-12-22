@@ -13,6 +13,7 @@ uniform int motion_kind = 0;
 uniform vec4 motion;
 // Only heads have a lineage. The signed feature IDs also cover matching body marks.
 uniform float lineage=0.;
+uniform float blink=0.;
 uniform vec4 features=vec4(0.);
 uniform bool under_hood=false;
 vec3 sculpt_face(vec3 p,vec4 f){
@@ -169,6 +170,20 @@ void vertex(){
   vec3 b=cross(n,t);
   vec3 q=sculpt_face(VERTEX,features);
   NORMAL=normalize(cross(sculpt_face(VERTEX+.001*t,features)-q,sculpt_face(VERTEX+.001*b,features)-q));
+  // Only fold the curved gaze patches. Some beard and earring highlights
+  // share their material, so also restrict the displacement to the eye band.
+  if(blink>0. && metal<-.5 && lineage!=7.){
+   float x=abs(VERTEX.x);
+   float lid=.174+.065*(x-.111);
+   if(lineage==4.)lid=.202+.266*(x-.115);
+   if(lineage==6.)lid=.250+.317*(x-.166);
+   if(abs(VERTEX.y-lid)<.067 && x<.26 && VERTEX.z>.06){
+    vec3 closed=VERTEX;
+    closed.y=lid-.006;
+    closed.z+=.006;
+    q=mix(q,sculpt_face(closed,features),.93*blink);
+   }
+  }
   VERTEX=q;
  }
  if(motion_kind==1){
@@ -300,6 +315,9 @@ void fragment(){
  vec3 base=OUTPUT_IS_SRGB?pigment:pow(pigment,vec3(.4545));
  if(features.w>0.)base=markings(base,rest_position,features);
  vec3 rgb=enamel(base,FRONT_FACING?NORMAL:-NORMAL,rest_position,metal,shine);
+ if(blink>.5 && metal<-.5 && rest_position.y>.10){
+  rgb=mix(rgb,vec3(.13,.085,.17),smoothstep(.5,.91,blink));
+ }
  if(relief)rgb+=COLOR.b*base*.27*(1.-rgb);
  if(enchanted){
   float pulse=.5+.5*sin(TIME*3.9-12.*rest_position.y);

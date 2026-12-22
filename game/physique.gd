@@ -13,10 +13,10 @@ const PROFILES={
 }
 # Half stride, clearance, forward inclination, lateral sway.
 const WALK={
- "human":[.29,.15,.059,.044],"elf":[.30,.13,.032,.029],
- "dwarf":[.245,.126,.075,.069],"beastman":[.302,.18,.137,.049],
- "demonkin":[.294,.158,.047,.034],"dragonkin":[.276,.166,.11,.053],
- "olongr":[.25,.108,.065,.079]}
+ "human":[.29,.15,.059,.055],"elf":[.30,.13,.032,.033],
+ "dwarf":[.245,.126,.075,.091],"beastman":[.302,.18,.137,.054],
+ "demonkin":[.294,.158,.047,.047],"dragonkin":[.276,.166,.11,.069],
+ "olongr":[.25,.108,.065,.097]}
 # Cranium, vertical rib cage and leg ratios in the original Walker rig.
 # The shorter neck-to-crown distance leaves room for crests and large collars.
 const BUILD={
