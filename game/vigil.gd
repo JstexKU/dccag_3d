@@ -67,7 +67,7 @@ func embers(g,at,t,span=1.):
 func open(g):
  entered=g.t
  remaining=TIME_TO_CHOOSE
- selection=0
+ selection=int(g.s.site.auto)-1 if g.at_site() else 0
  held=g.s.manual
  g.cue("knell",-5)
 
@@ -75,7 +75,12 @@ func option_rect(i):
  return Rect2(674,245+i*93,517,82)
 
 func choose(g,i):
- g.step("bell "+str(i+1))
+ g.step(("site " if g.at_site() else "bell ")+str(i+1))
+ if g.at_site():
+  held=true
+  g.cue("knell",-12)
+  g.queue_redraw()
+  return
  g.cue("knell" if i==1 else "ward",-7)
  g.district.update_world(0.)
  g.queue_redraw()
@@ -86,13 +91,27 @@ func frame(g,dt):
  g.update_portraits()
  if not held:
   remaining-=dt
-  if remaining<=0:choose(g,int(g.s.vigil.auto)-1)
+  if remaining<=0:choose(g,int(g.s.site.auto if g.at_site() else g.s.vigil.auto)-1)
+ g.queue_redraw()
+
+func offer(g,j):
+ held=true
+ selection=1
+ g.step("offer "+str(j))
  g.queue_redraw()
 
 func handle(g,e):
  if e is InputEventKey and e.pressed and not e.echo:
   match e.keycode:
    KEY_1,KEY_2,KEY_3:choose(g,e.keycode-KEY_1)
+   KEY_LEFT,KEY_RIGHT:
+    if g.s.site.get("kind")=="altar":
+     var shift=1 if e.keycode==KEY_RIGHT else -1
+     for n in 5:
+      var j=posmod(int(g.s.site.get("slot",0))+shift*(n+1),5)
+      if g.s.party[j].hp>0:
+       offer(g,j)
+       break
    KEY_UP,KEY_DOWN:
     selection=posmod(selection+(1 if e.keycode==KEY_DOWN else -1),3)
     held=true
@@ -111,6 +130,11 @@ func handle(g,e):
     g.paused=true
    KEY_F5:g.save_progress()
  elif e is InputEventMouseMotion or e is InputEventMouseButton:
+  if g.s.site.get("kind")=="altar" and e is InputEventMouseButton and e.button_index==1 and e.pressed:
+   for j in 5:
+    if Rect2(18+250*j,610,242,94).has_point(e.position):
+     offer(g,j)
+     return
   for i in 3:
    if not option_rect(i).has_point(e.position):continue
    selection=i
@@ -120,19 +144,25 @@ func handle(g,e):
 
 func draw(g):
  var v=g.s.vigil
+ var site=g.s.site
+ var encounter=g.at_site()
  var won=v.stage=="spoils"
+ var info=site_info(g) if encounter else {}
  var glow_color=Color("6fecc8") if won else Color("ff8e31")
+ if encounter:glow_color=info.color
  g.glow(Vector2(327,360),167.+9.*sin(g.t*3.),Color(glow_color,.36))
  embers(g,Vector2(326,474),g.t,2.8)
  g.draw_rect(Rect2(626,46,613,570),Color("07090bdc"))
  g.box(Rect2(630,50,605,560),COPPER,NIGHT)
  corners(g,Rect2(636,56,593,548),HONEY)
- crest(g,Vector2(696,113),26,HONEY)
- g.txt("ГНИЛЫЕ КАТАКОМБЫ     /     "+("II" if won else "I"),747,98,14,HONEY,409)
- label(g,"Сердце Палача" if won else "Пепельный звон",745,141,37,PALE,459)
+ if encounter:g.signs.sigil(g,Vector2(696,113),26,info.color,g.biome())
+ else:crest(g,Vector2(696,113),26,HONEY)
+ g.txt(g.NAMES[g.biome()].to_upper()+"     /     %02d"%g.s.floor if encounter else "ГНИЛЫЕ КАТАКОМБЫ     /     "+("II" if won else "I"),747,98,14,HONEY,409)
+ label(g,info.title if encounter else ("Сердце Палача" if won else "Пепельный звон"),745,141,37,PALE,459)
  rule(g,675,164,515,COPPER)
  var lines=["Из-под плиты доносится стук. На языке колокола","осталась зола тех, кто звонил до вас."]
  if won:lines=["Из расколотой маски выпало ещё тёплое сердце.","Кузнец в столице умеет вплавлять его в оружие."]
+ if encounter:lines=info.lines
  g.txt(lines[0],675,198,18,PALE,519)
  g.txt(lines[1],675,223,18,PALE,519)
  var choices=[
@@ -143,6 +173,7 @@ func draw(g):
   ["Запечатать трофей","Сохранить 6 пепла и сердце. Остаться в подземелье.",SAGE],
   ["Дать клятву","Ещё 2 победы за 12 пепла и 2 сердца. Уход сожжёт ставку.",RUST],
   ["Открыть Врата","Сохранить 6 пепла и сердце. Вернуться в столицу.",HONEY]]
+ if encounter:choices=info.choices
  for i in 3:
   var r=option_rect(i)
   var y=r.position.y
@@ -158,11 +189,14 @@ func draw(g):
   g.txt(row[1],745,y+61,15,PALE if active else FOG,433)
  var status="Вручную    ·    1   2   3     /     Enter    ·    M   Автопилот"
  if not g.s.manual:
-  status="Решение за вами    ·    P   Продолжить отсчёт" if held else ("Авто  %d   через  %d с     ·     P   Без таймера"%[v.auto,ceili(remaining)])
+  status="Решение за вами    ·    P   Продолжить отсчёт" if held else ("Авто  %d   через  %d с     ·     P   Без таймера"%[site.auto if encounter else v.auto,ceili(remaining)])
   g.draw_rect(Rect2(675,541,515*remaining/TIME_TO_CHOOSE,2),HONEY)
  g.center(status,932,576,16,FOG,524)
  g.box(Rect2(44,534,532,76),COPPER,NIGHT)
- if won:
+ if encounter:
+  g.center(g.s.result if g.s.result!="" else info.advice,310,564,16,RUST if g.s.result!="" else PALE,500)
+  g.center("Пепел  %d     ·     Сумка  %d / %d     ·     F3  Знаки"%( [v.ash,v.used,v.cap] ),310,590,15,HONEY,497)
+ elif won:
   g.center("Кузнец усилит оружие за сердце и 3 пепла.",310,564,16,PALE,500)
   g.center("В столице   ·   6   Кузница    /    Q   Клеймо",310,590,15,HONEY,497)
  else:
@@ -170,6 +204,8 @@ func draw(g):
   var mode="Ручной бой" if g.s.manual else "M   Вручную"
   g.center(mode+"    ·    Q   Принять удар    ·    D   Защита",310,590,15,HONEY,497)
  g.party()
+ if site.get("kind")=="altar" and site.has("slot"):
+  corners(g,Rect2(18+250*site.slot,610,242,94),RUST)
  var fade=1.-smoothstep(0.,.39,g.t-entered)
  if fade>0.:g.draw_rect(Rect2(0,0,1280,720),Color(.02,.016,.012,fade*.75))
 
@@ -204,3 +240,33 @@ func objective(g):
  elif not g.s.combat and v.candle:
   g.box(Rect2(753,121,268,34),COPPER,NIGHT)
   g.center("Чёрная свеча   ·   Зажжена",887,144,15,HONEY,256)
+
+func site_info(g):
+ var s=g.s.site
+ var ash=g.s.vigil.ash
+ var dim=Color("999797")
+ match s.kind:
+  "altar":
+   return {"title":"Алтарь безымянных","color":Color("fc4555"),
+    "lines":["Камень иссечён именами. Последняя строка","ещё пуста. Чью кровь запомнит этот алтарь?"],
+    "choices":[
+     ["Прочесть имена","Отряд сбросит до 12 стресса. Жертва не нужна.",SAGE],
+     ["Вписать имя кровью","%s  ·  −%d HP, +25 стресса, +3 к атаке навсегда."%[s.name,s.cost] if s.hp>s.cost else "Ритуал смертелен. Нужен герой с запасом здоровья.",RUST if s.hp>s.cost else dim],
+     ["Зажечь погребальный огонь","2 пепла  ·  Вдвое ослабит три попадания врагов.",HONEY if ash>=2 else dim]],
+    "advice":"← →  Герой   ·   %s   ·   После обряда  %d из %d HP"%[s.name,s.hp-s.cost,s.hp] if s.hp>s.cost else "← →  Сменить героя   ·   Не хватает здоровья"}
+  "trap":
+   return {"title":"Костяной замок","color":Color("c4e358"),
+    "lines":["Из скважины тянется серебряная нить.","Под крышкой блестят осколки кости."],
+    "choices":[
+     ["Срезать проволоку","Обезвредить ловушку, пожертвовав добычей.",SAGE],
+     ["Поддеть пружину","Шанс %d%%  ·  Золото и вещь с этажа глубже."%s.chance if not s.full else "Нет места для добычи.",RUST if not s.full else dim],
+     ["Засыпать замок пеплом","1 пепел  ·  Забрать добычу без риска." if not s.full else "Нет места для добычи.",HONEY if ash and not s.full else dim]],
+    "advice":"Провал ранит каждого на 10–21 HP и даст 25 стресса."}
+  _:
+   return {"title":"Тайник смотрителя","color":Color("69e4ce"),
+    "lines":["Под плитой тлеет последний уголь.","До обвала вы успеете забрать что-то одно."],
+    "choices":[
+     ["Снять печать","Забрать золото и снаряжение." if not s.full else "Нет места для добычи.",SAGE if not s.full else dim],
+     ["Собрать прах","2 пепла  ·  Пригодится у алтаря или в кузнице.",HONEY],
+     ["Испить живой воды","Вернуть каждому до 20% здоровья и маны.",SAGE]],
+    "advice":"На развилке ищите костёр. За ним скрыт тайник."}

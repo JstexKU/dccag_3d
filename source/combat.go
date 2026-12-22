@@ -69,6 +69,7 @@ func (m *Model) ApplyDamage(target *Hero, rawDmg int) (actual *Hero, finalDmg in
 
 func (m *Model) startCombat(pos Point, pack *MonsterPack) {
 	for _, enemy := range pack.Members {
+		enemy.Dulled, enemy.Carpace = false, false
 		enemy.Exposed = 0
 		enemy.Snared = false
 		enemy.Sealed = false

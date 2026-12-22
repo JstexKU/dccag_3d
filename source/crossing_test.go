@@ -28,6 +28,15 @@ func TestBranches(t *testing.T) {
 						t.Fatal(seed, floor, choice, p, m.PartyPos)
 					}
 					m.moveTo(p)
+					if m.Site != "" {
+						if m.Site != "cache" || p != c.Cache || choice != 2 {
+							t.Fatal("unexpected site", p, m.Site)
+						}
+						m.chooseSite("tick")
+						if m.Site != "" || m.Grid[p.Y][p.X] != TileFloor {
+							t.Fatal("cache not resolved")
+						}
+					}
 					n++
 				}
 				if !m.Crossing.Passed || m.Crossing.Found != (choice == 2) || m.Grid[c.Seal.Y][c.Seal.X] != TileFloor || (choice == 1 && n != 16) || (choice == 2 && n != 22+2*absInt(c.Offset)) {

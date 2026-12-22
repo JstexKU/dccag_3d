@@ -72,22 +72,23 @@ const (
 )
 
 type Monster struct {
-	Exposed        int
-	Sealed, Snared bool
-	ID             int
-	Type           MonsterType
-	NameKey        string
-	Level          int
-	Affix          MonsterAffix
-	Glyph          rune
-	Color          string
-	HP             int
-	MaxHP          int
-	Atk            int
-	Defense        int
-	Speed          int
-	Exp            int
-	IsDead         bool
+	Dulled, Carpace bool
+	Exposed         int
+	Sealed, Snared  bool
+	ID              int
+	Type            MonsterType
+	NameKey         string
+	Level           int
+	Affix           MonsterAffix
+	Glyph           rune
+	Color           string
+	HP              int
+	MaxHP           int
+	Atk             int
+	Defense         int
+	Speed           int
+	Exp             int
+	IsDead          bool
 
 	// Состояния от зачарованного оружия героев (enchant.go)
 	PoisonTurns  int
@@ -167,6 +168,8 @@ type TurnOrderEntry struct {
 }
 
 type ActiveCombat struct {
+	Awakened     [5]bool
+	EclipseRound int
 	WardRound    int
 	LastVictim   [5]int
 	Interrupted  bool

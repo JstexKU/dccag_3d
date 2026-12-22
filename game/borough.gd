@@ -454,6 +454,8 @@ func shine(p,c,r=5.0):
  l.visible=true
  light_count+=1
 
+const SITE_COLORS={"K":Color("63efd2"),"T":Color("cbe969"),"_":Color("ff687b")}
+
 func build(b,mode,grid,origin):
  used=0
  vault.begin()
@@ -481,6 +483,8 @@ func build(b,mode,grid,origin):
    if mode=="sample":
     if z==2 and abs(x) in [2,3,4]:tile(vault.block(self,b,5,true),p)
     if z==1 and x in [3,-4]:tile("chest" if x==3 else "stairs",p)
+   if mode=="map" and SITE_COLORS.has(ch):
+    shine(p+Vector3.UP*1.6,SITE_COLORS[ch],3.1)
    if ch=="H":
     tile("hearth",p)
     vault.hearth(self,p,k)
@@ -657,11 +661,17 @@ func combat_light():
  var hit=clampf((u-game.IMPACT)/.28,0.,1.)
  var amount=sin(hit*PI)
  if amount<=0.:return
+ var tone=Color(1.,.72,.42)
  var critical=game.action.a.get("critical",false)
+ for kind in game.action.wounds.values():
+  if game.signs.TONES.has(kind):
+   critical=true
+   tone=game.signs.TONES[kind]
+   break
  spark.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  spark.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
  spark.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
- spark.albedo_color=Color(1.,.72,.42,amount*(.68 if critical else .41))
+ spark.albedo_color=Color(tone,amount*(.68 if critical else .41))
  for i in 5:
   if game.action.before[i].hp>game.s.party[i].hp:
    lit_actors.append(actors[i])
@@ -682,7 +692,7 @@ func refresh_stage(dt):
  var mode=("arena" if game.show_arena else "sample") if gallery else ("gate" if game.start else ("town" if s.town else ("arena" if s.combat else "map")))
  if game.menu and game.start and not gallery:mode="camp"
  if game.book>=0:mode="book"
- if game.at_bell():mode="chapel"
+ if game.deciding():mode="chapel"
  if game.camping() or (gallery and game.camp_preview):mode="rest"
  var b=game.preview if gallery else (0 if s.town else game.biome())
  var outdoors=mode in ["town","gate"]
@@ -1027,7 +1037,7 @@ func refresh_stage(dt):
    var ch=s.grid[y][x]
    if ch in [" ",".","#","|"]:continue
    var pos=Vector3((x-12)*2,.1,(y-7)*2)
-   var icon={"H":"C","K":"◆","S":"!","$":"◆","T":"◆","<":"↑",">":"↓","o":"","_":"✦","~":"≈"}.get(ch,ch)
+   var icon={"H":"C","K":"◆","S":"!","$":"◆","T":"!","<":"↑",">":"↓","o":"","_":"✦","~":"≈"}.get(ch,ch)
    if ch=="!":
     var mob=s.sightings.get(str(y*25+x))
     if not mob:continue
@@ -1040,7 +1050,7 @@ func refresh_stage(dt):
     beasts[m].travel(tr.cycle,tr.weight,mob.chasing)
     m+=1
     icon=str(int(mob.count))
-   if icon!="":marks.append([camera.unproject_position(pos+Vector3.UP*1.7),icon])
+   if icon!="":marks.append([camera.unproject_position(pos+Vector3.UP*1.7),icon,SITE_COLORS.get(ch,game.GOLD)])
 
  for id in roaming.tracks.keys():
   if not seen_packs.has(id):roaming.tracks.erase(id)

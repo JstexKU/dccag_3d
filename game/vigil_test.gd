@@ -29,6 +29,7 @@ func click(p):
 
 func run():
  assert(not game.persistent)
+ test_signs()
  begin()
  game.demo_key(KEY_M)
  game._process(18.)
@@ -111,8 +112,59 @@ func run():
   game._process(.04)
   if game.trading:break
  assert(game.trading and game.orders_open)
- var before=game.s.party[0].gear[0]
+ var owner=game.s.party.find_custom(func(h):return h.hp>0 and h.gear[0]>=0)
+ assert(owner>=0 and game.s.orders[0].name.contains(game.s.party[owner].name))
+ var before=game.s.party[owner].gear[0]
  game.demo_key(KEY_ENTER)
- assert(game.s.party[0].gear[0]==before+1 and game.s.vigil.ash==3 and game.s.vigil.hearts==0)
+ assert(game.s.party[owner].gear[0]==before+1 and game.s.vigil.ash==3 and game.s.vigil.hearts==0)
  print("Vigil PASS · shortcut, timer, click, guard, oath, evacuation, candle, forge")
  quit()
+
+func test_signs():
+ assert(game.signs.data.regions.size()==11 and game.signs.data.races.size()==7)
+ game.start=true
+ game.landing=false
+ game.menu=true
+ game.step("new42")
+ game.demo_key(KEY_F2)
+ for i in 100:
+  game.step("tick")
+  if game.at_site():break
+ assert(game.s.site.kind=="cache")
+ game._process(.01)
+ var remaining=game.vigil.remaining
+ game.demo_key(KEY_F3)
+ game._process(20.)
+ assert(game.signs.opened and game.vigil.remaining==remaining)
+ game.demo_key(KEY_UP)
+ assert(game.signs.index==10)
+ game.demo_key(KEY_RIGHT)
+ assert(game.signs.page==1)
+ game.demo_key(KEY_ESCAPE)
+ assert(not game.signs.opened)
+ click(game.vigil.option_rect(1).get_center())
+ assert(game.s.vigil.ash==2)
+ for i in 100:
+  game.step("tick")
+  if game.at_site():break
+ assert(game.s.site.kind=="altar")
+ var original=game.s.site.slot
+ game.demo_key(KEY_RIGHT)
+ assert(game.vigil.held and game.s.site.slot!=original)
+ click(Vector2(66,641))
+ assert(game.s.site.slot==0 and game.s.site.name==game.s.party[0].name)
+ game._process(22.)
+ assert(game.at_site())
+ game.demo_key(KEY_3)
+ assert(game.s.shroud==3 and game.s.vigil.ash==0 and not game.at_site())
+ game.step("new42")
+ game.step("go")
+ for i in 155:
+  game.step("tick")
+  if game.s.site.get("kind")=="trap":break
+ assert(game.s.site.kind=="trap" and game.s.site.chance==60)
+ game.demo_key(KEY_3)
+ assert(game.at_site() and game.vigil.held and game.s.result!="")
+ game.demo_key(KEY_1)
+ assert(not game.at_site() and game.s.vigil.ash==0)
+ print("Signs PASS · guide, pause, cache, altar, trap")

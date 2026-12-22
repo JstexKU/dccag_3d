@@ -206,7 +206,7 @@ func (m *Model) initiative() []J {
 			}
 			row["key"] = a.ID
 			row["name"] = T(m.Lang, a.NameKey)
-			row["state"] = status(a.PoisonTurns, a.ChilledTurns)
+			row["state"] = monsterState(a)
 			row["intent"] = "Ближний удар"
 			if ranged(a) {
 				row["intent"] = "Дальняя атака"

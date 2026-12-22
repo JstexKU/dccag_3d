@@ -106,6 +106,9 @@ func (m *Model) movePack(from, to Point, pack *MonsterPack) {
 // stepPacks — ход всех стай этажа после шага отряда. Порядок обработки фиксирован (по строкам
 // карты), иначе случайный обход map нарушил бы воспроизводимость по сиду.
 func (m *Model) stepPacks() {
+	if m.Site != "" {
+		return
+	}
 	if m.InTown || m.Combat != nil || m.State != StatePlaying || len(m.Packs) == 0 {
 		return
 	}

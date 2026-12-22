@@ -5,7 +5,15 @@ const JADE=Color("9acabc")
 const INK=Color("111414f5")
 const RED=Color("e6544a")
 var vigil=preload("res://vigil.gd").new()
+var signs=preload("res://signs.gd").new()
 var impacts=true
+
+func at_site():
+ return not (menu or start or book>=0 or preview>=0 or s.is_empty() or s.dead) and not s.get("site",{}).is_empty()
+
+func deciding():
+ return at_site() or at_bell()
+
 
 func at_bell():
  return not (menu or start or book>=0 or preview>=0 or s.is_empty() or s.dead) and s.get("vigil",{}).get("stage","") in ["bell","spoils"]
@@ -101,6 +109,7 @@ func _ready():
  if core.is_empty():
   failure="Ядро не запущено. Откройте игру через "+("run.bat" if windows else "run.sh")
   return
+ signs.data=bridge("codex")
  init_score()
  if persistent:
   saved=bridge("status")
@@ -201,6 +210,7 @@ func step(cmd):
  if failure!="":return
  var next=bridge(cmd)
  if next.is_empty():return
+ var previous_site=s.get("site",{}).get("kind","")
  var previous_stage=s.get("vigil",{}).get("stage","")
  if cmd.begins_with("new"):
   hide_hat=false
@@ -262,17 +272,18 @@ func step(cmd):
    note="Отряд вернулся    ·    O   Итоги похода"
    note_until=Time.get_ticks_msec()+3000
  s=next
- if at_bell() and previous_stage!=s.vigil.stage:vigil.open(self)
+ var site_changed=previous_site!=s.site.get("kind","")
+ if (at_bell() and previous_stage!=s.vigil.stage) or (at_site() and site_changed):vigil.open(self)
  if previous_stage=="oath" and s.vigil.stage=="":
   note="Клятва исполнена    ·    +12 пепла    +2 сердца" if not s.town and not s.dead else "Клятва нарушена    ·    Ставка сгорела"
   note_until=Time.get_ticks_msec()+3600
   cue("knell")
- if cmd.begins_with("bell ") and not s.combat:
+ if (cmd.begins_with("bell ") and not s.combat) or (previous_site!="" and site_changed):
   note=s.result
   note_until=Time.get_ticks_msec()+3200
  if persistent and active_run and not cmd.begins_with("new"):
   pending_ticks+=1
-  if boundary or previous_stage!=s.vigil.stage or cmd!="tick" or s.dead or s.visit or s.combat or pending_ticks>=12:save_progress()
+  if boundary or site_changed or previous_stage!=s.vigil.stage or cmd!="tick" or s.dead or s.visit or s.combat or pending_ticks>=12:save_progress()
  change_score()
  if camping():
   cooldown=.72
@@ -281,7 +292,7 @@ func step(cmd):
 
 
 const IMPACT=.47
-const KINDS={"candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
+const KINDS={"blast":"Взрыв","shatter":"Раскол","breath":"Дыхание","candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
 const SIGNS={"fire":"▲","poison":"◆","frost":"✦","stone":"■","vampiric":"▼"}
 var journal=false
 var journal_paused=false
@@ -333,6 +344,7 @@ func draw_journal():
   txt("%d–%d / %d"%[first+1,end,history.size()],941,625,15,IVORY,144)
  txt("↑ ↓   Листать        L / Esc   Вернуться",196,625,16,JADE)
 func event_color(ev):
+ if signs.TONES.has(ev.Kind):return signs.TONES[ev.Kind]
  if not KINDS.has(ev.Kind):return JADE if ev.Amount>=0 else GOLD
  if ev.Kind=="crit":return GOLD
  if ev.Kind=="poison":return TINT.poison
@@ -394,23 +406,25 @@ func add_numbers(next):
   if ev.Kind in ["poison","potion","escape"]:at=t+.06/speed
   var label="%+d"%ev.Amount
   if not KINDS.has(ev.Kind):label=ev.Kind+" "+label
-  if ev.Kind in ["crit","poison","potion","leech","enchant","revive","retaliate"]:label=KINDS[ev.Kind]+" "+label
-  damage.append([pt-Vector2(0,lane*24),label,at,event_color(ev),ev.Kind=="crit",.65/sqrt(float(speed))])
+  if ev.Kind in ["crit","poison","potion","leech","enchant","revive","retaliate","blast","shatter","breath"]:label=KINDS[ev.Kind]+" "+label
+  damage.append([pt-Vector2(0,lane*24),label,at,event_color(ev),ev.Kind=="crit" or signs.TONES.has(ev.Kind),.65/sqrt(float(speed)),ev.Kind])
 
 func draw_numbers():
  for d in damage:
   var age=(t-d[2])/d[5]
   if age<0 or age>=1:continue
+  if d.size()>6:signs.burst(self,d[0]-Vector2(0,39),d[6],age)
   var c=Color(d[3],1.-smoothstep(.72,1.,age))
   var size=roundi((24 if d[4] else 19)+5*(1.-smoothstep(0.,.28,age)))
   center(d[1],d[0].x,d[0].y-63-55*age,size,c,189)
 
 func _process(delta):
  if district:mix_frame(delta)
+ if signs.opened:return
  if prefs_ui.opened or paths_ui.opened:
   queue_redraw()
   return
- if at_bell():
+ if deciding():
   vigil.frame(self,delta)
   return
  if cycle_panel():
@@ -427,7 +441,9 @@ func _process(delta):
   if was_camping and not camping():change_score()
  if not paused and action.has("impact") and progress()>=IMPACT:
   cue(action.impact)
-  if action.a.get("critical",false):cue("crush",-8)
+  if action.wounds.values().has("blast"):cue("knell",-9)
+  elif action.wounds.values().has("shatter"):cue("ward",-8)
+  elif action.a.get("critical",false):cue("crush",-8)
   action.erase("impact")
  if not paused:town_offset=town_offset.move_toward(Vector2.ZERO,delta*town_stride)
  if not paused: slide=slide.move_toward(Vector2.ZERO,delta*map_stride)
@@ -509,6 +525,9 @@ func ask_for_service():
  district.meet(5)
  orders_open=true
  order_cursor=0
+ if s.phase==3 and s.orders:
+  var candle=s.orders.find_custom(func(o):return o.name.begins_with("Чёрная свеча"))
+  if candle>=0:order_cursor=candle
  s.result=""
 
 var trading=false
@@ -550,11 +569,14 @@ func talk(n,j):
  cue("heal",-21)
 
 func _input(e):
+ if district and not prefs_ui.opened and not paths_ui.opened and signs.handle(self,prefs_ui.translate(e) if signs.opened else e):
+  queue_redraw()
+  return
  if district and not seed_entry and prefs_ui.handle(self,e):
   queue_redraw()
   return
  if not seed_entry:e=prefs_ui.translate(e)
- if at_bell():
+ if deciding():
   vigil.handle(self,e)
   return
  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F10:
@@ -911,7 +933,11 @@ func draw_pack(lineup):
     for live in s.enemies:
      if live.id==h.id:health=live.hp;tag=live.get("state","")
   bar(p.x-49,p.y+5,98,5,health/h.max,RED)
-  if tag!="":center(tag,p.x,y-4,13,JADE,width)
+  var combo=h.get("combo","")
+  if signs.COMBO.has(combo) and s.waiting:
+   draw_arc(at,46,0,TAU,48,signs.TONES[combo],2.,true)
+   center(signs.COMBO[combo]+"  ·  "+tag,p.x,y-4,15,signs.TONES[combo],width+25)
+  elif tag!="":center(tag,p.x,y-4,13,JADE,width)
 
 func bar(x,y,w,h,frac,c):
  draw_rect(Rect2(x-1,y-1,w+2,h+2),Color("060606"))
@@ -1025,6 +1051,11 @@ func showcase():
  atmosphere(b,[])
  box(Rect2(296,28,688,63),GOLD)
  center("%02d / 11    %s"%[b+1,NAMES[b]],640,68,26,IVORY,660)
+ if not signs.data.is_empty():
+  var region=signs.data.regions[b]
+  box(Rect2(228,98,824,62),Color(region.Tint))
+  center("F3   ·   "+region.Name,640,123,18,Color(region.Tint),786)
+  center(region.Rule,640,147,16,IVORY,792)
  box(Rect2(160,615,960,65),JADE)
  center("← →   Биом       Пробел   "+("Карта" if show_arena else "Арена")+"       C   "+("Назад" if camp_preview else "Привал")+"       Esc   Выход",640,656,20,JADE,910)
 
@@ -1047,13 +1078,14 @@ func dungeon():
    txt("C   Привал    ·    "+branch.status if branch.atFire else branch.name+"   ·   "+branch.status,30,148,15,GOLD,326)
  for mark in district.marks:
   draw_circle(mark[0],13,INK)
-  center(mark[1],mark[0].x,mark[0].y+6,18,GOLD,27)
+  center(mark[1],mark[0].x,mark[0].y+6,18,mark[2],27)
  box(Rect2(1052,81,210,137),Color("657677"),Color("080917d9"))
  for y in 31:
   for x in 49:
    var tile=s.survey[y][x]
    if tile==" ":continue
    var c=Color("728495") if tile=="." else GOLD
+   if district.SITE_COLORS.has(tile):c=district.SITE_COLORS[tile]
    if tile=="H":c=Color("ff954c")
    if tile=="S":c=RED
    if x==24 and y==15:c=JADE
@@ -1069,7 +1101,10 @@ func _draw():
  if paths_ui.opened:
   paths_ui.draw(self)
   return
- if at_bell():
+ if signs.opened:
+  signs.draw(self)
+  return
+ if deciding():
   vigil.draw(self)
   if writing_error!="":center(writing_error,640,35,16,RED,1200)
   return
@@ -1183,7 +1218,7 @@ func draw_scene():
   if s.combat and s.get("events") and (action.is_empty() or progress()>=IMPACT):
    var ev=s.events[0]
    for event in s.events:
-    if event.Kind in ["crit","strike","skill","block","miss","dodge","guarded","guard","revive"]:ev=event
+    if event.Kind in ["blast","shatter","crit","strike","skill","block","miss","dodge","guarded","guard","revive"]:ev=event
    for proc in s.events:
     if proc.Source<0 and proc.Source>=-5 and not KINDS.has(proc.Kind):
      ev=proc
@@ -1197,7 +1232,9 @@ func draw_scene():
   while msg.length()>0 and msg.unicode_at(0)>8191:msg=msg.substr(1).strip_edges()
   if s.town and not s.visit and s.ty>=42:msg="Южный парк     ·     Набережная семи мостов     ·     F   Обзор"
   if s.town and not s.visit and t<street_until:msg=chat
-  if not s.town:vigil.objective(self)
+  if not s.town:
+   vigil.objective(self)
+   signs.hint(self)
   if not s.waiting:center(msg,640,574,17,IVORY,1220)
   var hint="M   Взять управление" if not s.manual else ("← →   Цель     A   Удар     Пробел   Навык     D   Защита" if s.combat else "Стрелки   Движение      C   Привал      X   Выход на клетке ↑")
   if s.town and s.manual:
@@ -1528,6 +1565,7 @@ func trait_rect(i):
 
 func creator_panel():
  var h=s.party[slot]
+ signs.gift_hint(self,h)
  box(Rect2(534,91,532,501),GOLD)
  center("Герой %d / 5   ·   "%(slot+1)+h.name,800,138,26,GOLD,504)
  var names=[h.lineage,"Женский" if h.sex==1 else "Мужской",h.role]
@@ -2026,7 +2064,7 @@ func resume_game():
  camp_auto=v.auto
  cooldown=1.2
  writing_error=""
- if at_bell():vigil.open(self)
+ if deciding():vigil.open(self)
  note="Загружена резервная копия" if saved.backup else "Поход восстановлен"
  note_until=Time.get_ticks_msec()+3000
  change_score()
@@ -2191,7 +2229,8 @@ func title_screen():
  txt("F10   Камера при крите "+("+" if impacts else "−"),675,670,15,JADE)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.44.0",1190,709,16,GOLD)
+ txt("F3   Знаки Бездны",507,709,16,GOLD)
+ txt("0.45.0",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service

@@ -152,8 +152,8 @@ func (m *Model) executeCombatTurn() {
 			} else if h.MP >= 6 && targetMob != nil && targetMob.Atk >= 12 && (forceSkill || m.randomSource().Intn(100) < 45) {
 				h.MP -= 6
 				bashDmg := h.TotalDef() + 4
-				targetMob.HP -= bashDmg
-				m.hpEvent(targetMob, "skill")
+				bashDmg = m.signedHit(h, targetMob, bashDmg, "skill")
+				h.Feats.DamageDealt += bashDmg
 				targetMob.Atk = max(2, targetMob.Atk-3)
 				h.AddBlock()
 				m.addEvent(logHeal, "combat.log.tank_bash", hName, bashDmg)
@@ -191,8 +191,8 @@ func (m *Model) executeCombatTurn() {
 			} else if h.MP >= 6 && targetMob != nil && (forceSkill || m.randomSource().Intn(100) < 50) {
 				h.MP -= 6
 				smiteDmg := h.TotalAtk() + (h.TotalDef() / 3) + 3
-				targetMob.HP -= smiteDmg
-				m.hpEvent(targetMob, "skill")
+				smiteDmg = m.signedHit(h, targetMob, smiteDmg, "skill")
+				h.Feats.DamageDealt += smiteDmg
 				h.IsGuarding = true
 				h.AddBlock()
 				m.addEvent(logGold, "combat.log.paladin_smite", hName, smiteDmg)
@@ -218,9 +218,7 @@ func (m *Model) executeCombatTurn() {
 				hitCount := 0
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead && hitCount < 2 {
-						mob.HP -= cleaveDmg
-						m.hpEvent(mob, "skill")
-						h.Feats.DamageDealt += cleaveDmg
+						h.Feats.DamageDealt += m.signedHit(h, mob, cleaveDmg, "skill")
 						if mob.HP <= 0 {
 							if h.Race == RaceDemonkin {
 								h.MP = min(h.MaxMP, h.MP+3)
@@ -244,9 +242,7 @@ func (m *Model) executeCombatTurn() {
 				hits := 0
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead && hits < 3 {
-						mob.HP -= flurryDmg
-						m.hpEvent(mob, "skill")
-						h.Feats.DamageDealt += flurryDmg
+						h.Feats.DamageDealt += m.signedHit(h, mob, flurryDmg, "skill")
 						if mob.HP <= 0 {
 							if h.Race == RaceDemonkin {
 								h.MP = min(h.MaxMP, h.MP+3)
@@ -261,8 +257,8 @@ func (m *Model) executeCombatTurn() {
 			} else if h.MP >= 6 && targetMob != nil {
 				h.MP -= 6
 				palmDmg := h.TotalAtk() + 3
-				targetMob.HP -= palmDmg
-				m.hpEvent(targetMob, "skill")
+				palmDmg = m.signedHit(h, targetMob, palmDmg, "skill")
+				h.Feats.DamageDealt += palmDmg
 				targetMob.Speed = max(1, targetMob.Speed-4)
 				h.AddCCDuration()
 				m.addEvent(logFount, "combat.log.monk_palm", hName, palmDmg)
@@ -287,8 +283,7 @@ func (m *Model) executeCombatTurn() {
 			} else if h.MP >= 6 && targetMob != nil && targetMob.HP > 20 && (forceSkill || m.randomSource().Intn(100) < 50) {
 				h.MP -= 6
 				poisonDmg := h.TotalAtk() + 6
-				targetMob.HP -= poisonDmg
-				m.hpEvent(targetMob, "skill")
+				poisonDmg = m.signedHit(h, targetMob, poisonDmg, "skill")
 				h.Feats.DamageDealt += poisonDmg
 				m.addEvent(logStress, "combat.log.rogue_poison", hName, poisonDmg)
 				if targetMob.HP <= 0 {
@@ -306,8 +301,8 @@ func (m *Model) executeCombatTurn() {
 			if targetMob != nil && h.MP >= skillCost && targetMob.Atk >= 12 && (forceSkill || m.randomSource().Intn(100) < 60) {
 				h.MP -= skillCost
 				trapDmg := 8 + (m.Floor * 2)
-				targetMob.HP -= trapDmg
-				m.hpEvent(targetMob, "skill")
+				trapDmg = m.signedHit(h, targetMob, trapDmg, "skill")
+				h.Feats.DamageDealt += trapDmg
 				targetMob.Atk = max(2, targetMob.Atk-5)
 				h.AddCCDuration()
 				m.addEvent(logAccent, "combat.log.ranger_trap", hName, m.monsterName(targetMob), trapDmg)
@@ -323,9 +318,7 @@ func (m *Model) executeCombatTurn() {
 				volleyDmg := h.TotalAtk() + 1
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead && (mob.Type == MobImp || mob.Type == MobPhantom || mob.Type == MobVoidDemon || mob.Type == MobDryad || mob.Type == MobTomeBook || mob.Type == MobAstralWeaver) {
-						mob.HP -= volleyDmg
-						m.hpEvent(mob, "skill")
-						h.Feats.DamageDealt += volleyDmg
+						h.Feats.DamageDealt += m.signedHit(h, mob, volleyDmg, "skill")
 						if mob.HP <= 0 {
 							if h.Race == RaceDemonkin {
 								h.MP = min(h.MaxMP, h.MP+3)
@@ -402,8 +395,8 @@ func (m *Model) executeCombatTurn() {
 			} else if h.MP >= 7 && targetMob != nil && (forceSkill || m.randomSource().Intn(100) < 40) {
 				h.MP -= 7
 				smiteDmg := h.TotalAtk() + 4
-				targetMob.HP -= smiteDmg
-				m.hpEvent(targetMob, "skill")
+				smiteDmg = m.signedHit(h, targetMob, smiteDmg, "skill")
+				h.Feats.DamageDealt += smiteDmg
 				if lowest := m.getRandomLivingHero(); lowest != nil && lowest.HP < lowest.MaxHP {
 					lowest.HP = min(lowest.MaxHP, lowest.HP+4)
 					m.hpEvent(lowest, "heal")
@@ -449,8 +442,7 @@ func (m *Model) executeCombatTurn() {
 				dissonanceDmg := (h.TotalAtk() / 2) + 2
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead {
-						mob.HP -= dissonanceDmg
-						m.hpEvent(mob, "skill")
+						h.Feats.DamageDealt += m.signedHit(h, mob, dissonanceDmg, "skill")
 						mob.Atk = max(1, mob.Atk-2)
 						if mob.HP <= 0 {
 							if h.Race == RaceDemonkin {
@@ -478,9 +470,7 @@ func (m *Model) executeCombatTurn() {
 				m.addEvent(logBarrel, "combat.log.mage_barrel", hName, barrelDmg)
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead {
-						mob.HP -= barrelDmg
-						m.hpEvent(mob, "skill")
-						h.Feats.DamageDealt += barrelDmg
+						h.Feats.DamageDealt += m.signedHit(h, mob, barrelDmg, "skill")
 						if mob.HP <= 0 {
 							if h.Race == RaceDemonkin {
 								h.MP = min(h.MaxMP, h.MP+3)
@@ -500,9 +490,7 @@ func (m *Model) executeCombatTurn() {
 				m.addEvent(logFire, "combat.log.mage_storm", hName, verb, aoeDmg)
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead {
-						mob.HP -= aoeDmg
-						m.hpEvent(mob, "skill")
-						h.Feats.DamageDealt += aoeDmg
+						h.Feats.DamageDealt += m.signedHit(h, mob, aoeDmg, "skill")
 						if mob.HP <= 0 {
 							if h.Race == RaceDemonkin {
 								h.MP = min(h.MaxMP, h.MP+3)
@@ -519,9 +507,7 @@ func (m *Model) executeCombatTurn() {
 				hits := 0
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead && hits < 2 {
-						mob.HP -= chainDmg
-						m.hpEvent(mob, "skill")
-						h.Feats.DamageDealt += chainDmg
+						h.Feats.DamageDealt += m.signedHit(h, mob, chainDmg, "skill")
 						if mob.HP <= 0 {
 							if h.Race == RaceDemonkin {
 								h.MP = min(h.MaxMP, h.MP+3)
@@ -569,8 +555,7 @@ func (m *Model) executeCombatTurn() {
 			if h.MP >= 6 && targetMob != nil {
 				h.MP -= 6
 				drainDmg := h.TotalAtk() + 4
-				targetMob.HP -= drainDmg
-				m.hpEvent(targetMob, "skill")
+				drainDmg = m.signedHit(h, targetMob, drainDmg, "skill")
 				healSelf := drainDmg / 2
 				h.HP = min(h.MaxHP, h.HP+healSelf)
 				m.hpEvent(h, "heal")
@@ -749,8 +734,7 @@ func (m *Model) executeCombatTurn() {
 			h.IsStealthed = false
 		}
 
-		targetMob.HP -= dmg
-		m.hpEvent(targetMob, "strike")
+		dmg = m.signedHit(h, targetMob, dmg, "strike")
 		h.Feats.DamageDealt += dmg
 
 		lifesteal := raceMod.LifeStealPercent
@@ -790,7 +774,7 @@ func (m *Model) executeCombatTurn() {
 			return
 		}
 
-		victim := m.SelectTarget()
+		victim := m.regionalTarget(mob, m.SelectTarget())
 		victim, charged := m.prepare(mob, victim)
 		if victim == nil {
 			return
@@ -877,6 +861,7 @@ func (m *Model) executeCombatTurn() {
 			inDmg = m.special(mob, victim, inDmg)
 		}
 
+		inDmg = m.regionHit(mob, victim, inDmg)
 		inDmg = m.slowStrike(mob, victim, inDmg)
 		inDmg = m.shareHit(victim, inDmg)
 		actualHero := victim

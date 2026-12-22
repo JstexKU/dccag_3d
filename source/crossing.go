@@ -63,6 +63,7 @@ func (m *Model) buildApproach(old Point) {
 		}
 	}
 	m.Grid[c.Fire.Y][mid] = TileHearth
+	m.Grid[y][c.Join.X+1] = TileAltar
 	m.Grid[c.Seal.Y][c.Seal.X] = TileSeal
 	m.Grid[y][3] = m.Grid[old.Y][old.X]
 	m.Grid[old.Y][old.X] = TileFloor

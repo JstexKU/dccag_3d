@@ -260,10 +260,10 @@ var tileHandlers map[Tile]tileHandler
 func init() {
 	tileHandlers = map[Tile]tileHandler{
 		TileChest:        (*Model).walkOnChest,
-		TileCoffer:       (*Model).walkOnChest,
-		TileTrappedChest: (*Model).walkOnTrappedChest,
+		TileCoffer:       (*Model).discoverSite,
+		TileTrappedChest: (*Model).discoverSite,
 		TileRelic:        consumeTile((*Model).handleRelicTile),
-		TileAltar:        consumeTile((*Model).handleAltar),
+		TileAltar:        (*Model).discoverSite,
 		TileFountain:     consumeTile((*Model).handleFountain),
 		TileLore:         consumeTile((*Model).handleLoreTile),
 		TileBarrel:       (*Model).walkOnBarrel,
@@ -308,16 +308,6 @@ func (m *Model) walkOnChest(at Point) bool {
 	item := generateItemForClassWithRNG(m.randomSource(), targetClass, m.Floor)
 	m.addEvent(logGold, "dungeon.log.chest_open", gold, item.DisplayName(m.Lang))
 	m.equipOrBag(item)
-	m.Grid[at.Y][at.X] = TileFloor
-	return false
-}
-
-func (m *Model) walkOnTrappedChest(at Point) bool {
-	if m.bagFull() {
-		m.addEvent(logSubtle, "dungeon.log.bag_full_skip")
-		return false
-	}
-	m.handleTrappedChest()
 	m.Grid[at.Y][at.X] = TileFloor
 	return false
 }

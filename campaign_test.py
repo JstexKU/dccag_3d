@@ -72,6 +72,21 @@ for _ in range(4000):
  last=a['combat']
  if len(tested)==4:break
 assert 'victory' in tested
+# Load between finding a site and accepting the offer. A preview or
+# re-selection must never advance the RNG or make a second payout possible.
+step("new42")
+step("go")
+for kind in ["cache", "altar", "trap"]:
+ for _ in range(160):
+  a=step("tick")
+  if a["site"]:break
+ assert a["site"]["kind"]==kind
+ if kind=="altar":
+  a=step("offer 0")
+  assert a["site"]["slot"]==0
+ commands={"cache":["site 1"],"altar":["site 3","offer 1","site 2"],"trap":["site 2"]}
+ a=compare(a,kind,commands[kind])
+ assert not a["site"]
 step('new71');step('go');assert step('save {}')['ok'];step('tick');assert step('save {}')['ok']
 close(p)
 path.write_bytes(b'broken');p=launch()

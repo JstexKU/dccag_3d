@@ -57,6 +57,10 @@ func main() {
 				continue
 			}
 		}
+		if k == "codex" {
+			enc.Encode(fieldGuide())
+			continue
+		}
 		if strings.HasPrefix(k, "sample ") {
 			floor, _ := strconv.Atoi(k[7:])
 			enc.Encode(sampleCrossing(clampInt(floor, 1, 11)))
@@ -108,6 +112,8 @@ func main() {
 				m.Journey.Summary = false
 			case m.Journey.Summary:
 				result = "Enter · продолжить"
+			case m.Site != "" && k != "m":
+				result = m.chooseSite(k)
 			case m.Vigil.pending() && k != "m":
 				result = m.chooseBell(k)
 			case !drafting && strings.HasPrefix(k, "path "):
@@ -240,7 +246,7 @@ func main() {
 			round = c.Round
 			for _, a := range c.Pack.Members {
 				if !a.IsDead && a.HP > 0 {
-					mobs = append(mobs, J{"state": status(a.PoisonTurns, a.ChilledTurns), "aspect": a.Affix, "level": a.Level, "type": a.Type, "style": mobStyle(a), "id": a.ID, "name": T(m.Lang, a.NameKey), "hp": a.HP, "max": a.MaxHP, "target": a == m.pickTarget()})
+					mobs = append(mobs, J{"combo": comboFor(m.pendingHero(), a), "state": monsterState(a), "aspect": a.Affix, "level": a.Level, "type": a.Type, "style": mobStyle(a), "id": a.ID, "name": T(m.Lang, a.NameKey), "hp": a.HP, "max": a.MaxHP, "target": a == m.pickTarget()})
 				}
 			}
 		}
@@ -271,6 +277,8 @@ func main() {
 		}
 		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
 		reply["vigil"] = m.vigilInfo()
+		reply["site"] = m.siteView()
+		reply["shroud"] = m.Shroud
 		reply["crossing"] = m.approachInfo()
 		reply["journey"] = m.progressView()
 		if m.InTown && !m.TownVisit {

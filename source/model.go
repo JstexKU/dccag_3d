@@ -32,6 +32,9 @@ const (
 )
 
 type Model struct {
+	Site               string
+	Offering           int
+	Shroud             int
 	Vigil              Vigil
 	Crossing           Crossing
 	Decisions          []Decision

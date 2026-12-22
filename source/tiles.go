@@ -53,10 +53,9 @@ func generateRelicWithRNG(random *rand.Rand, level int) PartyRelic {
 	return relic
 }
 
-func (m *Model) handleAltar() {
+func (m *Model) offerBlood(target *Hero) {
 	m.Stats.AltarsUsed++
 	m.checkQuestProgress(QuestUseAltar, "", 1)
-	target := m.getRandomLivingHero()
 
 	if target != nil {
 		bloodCost := max(15, target.HP*35/100)
@@ -102,20 +101,12 @@ func (m *Model) handleFountain() {
 	m.addEvent(logFount, "dungeon.log.fountain")
 }
 
-func (m *Model) handleTrappedChest() {
+func (m *Model) openTrap(guaranteed bool) {
 	m.Stats.ChestsOpened++
 	m.checkQuestProgress(QuestOpenChests, "", 1)
 	d20 := m.randomSource().Intn(20) + 1
 
-	rogueBonus := 0
-	for _, h := range m.Party {
-		if (h.Class == ClassRogue || h.Class == ClassRanger) && !h.IsDead {
-			rogueBonus = 3
-			break
-		}
-	}
-
-	rollSuccess := (d20+rogueBonus >= 12)
+	rollSuccess := guaranteed || d20+m.disarmBonus() >= 12
 
 	if rollSuccess {
 		m.Stats.TrapsDisarmed++
@@ -225,7 +216,7 @@ func (m *Model) handleLoreTile() {
 	} else {
 		m.addEvent(logAccent, "dungeon.log.lore_reread", titleText)
 	}
-	m.addTextLog(logSubtle, "\"" + T(m.Lang, chosen.ExcerptKey) + "\"")
+	m.addTextLog(logSubtle, "\""+T(m.Lang, chosen.ExcerptKey)+"\"")
 
 	// 3. Активация бонуса найденного свитка/книги
 	switch chosen.Bonus.Type {
@@ -269,4 +260,15 @@ func (m *Model) handleLoreTile() {
 	case LoreBonusBaneDmg:
 		m.distributePartyExp(40)
 	}
+}
+func (m *Model) disarmBonus() int {
+	rogueBonus := 0
+	for _, h := range m.Party {
+		if (h.Class == ClassRogue || h.Class == ClassRanger) && !h.IsDead {
+			rogueBonus = 3
+			break
+		}
+	}
+
+	return rogueBonus
 }
