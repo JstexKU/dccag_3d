@@ -86,6 +86,25 @@ static func carry(a,beat,sway):
   aim(a,"L",Vector3(.51+.15*beat,-.12,.43+.048*sway))
  if a.off.visible and a.shield:aim(a,"R",Vector3(-.08,.44,-.16))
 
+# Both knives cross the target before the hero steps back at phase .56.
+const SECOND_CUT_DELAY=.075
+
+# The blade lies in the XY plane of the grip. Sweep the shaft (+Y) and
+# the leading edge (+X, mirrored for the off hand) along the same arc.
+static func cut(a,side,tilt,angle,blend):
+ var high=Vector3(-sin(tilt),cos(tilt),0.)
+ var shaft=high*cos(angle)+Vector3.BACK*sin(angle)
+ var tangent=Vector3.BACK*cos(angle)-high*sin(angle)
+ # Bring both directions into wrist space before orthonormalising. Each
+ # lineage has a different chest depth, arm thickness and shoulder width.
+ var inverse=(a.Spine.basis*a["Sleeve"+side].basis*a["Elbow"+side].basis).inverse()
+ var y=(inverse*shaft).normalized()
+ var x=(inverse*tangent).slide(y).normalized()
+ if side=="R":x=-x
+ var wrist=a["wrist"+side]
+ var target=Basis(x,y,x.cross(y)).get_rotation_quaternion()
+ wrist.quaternion=wrist.quaternion.slerp(target,blend)
+
 # A shared ready stance is also the first and last frame of every action.
 static func combat(a,style,u,impact,result,recoil,critical):
  var light=a.weapon in ["bow","knives","claw","fist","dagger"]
@@ -112,8 +131,20 @@ static func combat(a,style,u,impact,result,recoil,critical):
   a.Spine.rotation.y-=.13
 
  var active=style!=""
- var wind=smoothstep(0.,.27,u)*(1.-smoothstep(.28,impact,u)) if active else 0.
- var strike=smoothstep(.27,impact,u)*(1.-smoothstep(.56,.96,u)) if active else 0.
+ var slash=style in ["blade","axe"]
+ var knives=style=="knives"
+ var second_impact=impact+SECOND_CUT_DELAY
+ var wind=0.
+ var strike=0.
+ if slash or knives:
+  # Lead with the shoulder. The blade passes through the impact marker
+  # at speed, then the hand follows through and returns to guard.
+  var drive=smoothstep(impact-.23,impact+.09,u)
+  wind=smoothstep(0.,impact-.23,u)*(1.-drive)
+  strike=drive*(1.-smoothstep(.65,.97,u))
+ elif active:
+  wind=smoothstep(0.,.27,u)*(1.-smoothstep(.28,impact,u))
+  strike=smoothstep(.27,impact,u)*(1.-smoothstep(.56,.96,u))
  var follow=smoothstep(impact,.62,u)*(1.-smoothstep(.62,.95,u)) if active else 0.
  var defend=style=="guard" or result in ["block","guarded"]
  var brace=smoothstep(.15,.43,u)*(1.-smoothstep(.64,.94,u)) if defend else 0.
@@ -140,7 +171,10 @@ static func combat(a,style,u,impact,result,recoil,critical):
   a.Head.rotation.x+=.094*gather-.065*strike
   weight=.034*strike
  elif style in ["knives","claw","fist","thrust"]:
-  var second=smoothstep(.46,.61,u)*(1.-smoothstep(.64,.87,u)) if paired else 0.
+  var second=0.
+  if paired:
+   if knives:second=smoothstep(second_impact-.06,second_impact+.06,u)*(1.-smoothstep(.74,.97,u))
+   else:second=smoothstep(.46,.61,u)*(1.-smoothstep(.64,.87,u))
   var jab=strike*(1.-second)
   a.Spine.rotation.y+=.61*jab-.54*second-.28*wind
   a.Spine.rotation.x+=.14*strike
@@ -179,6 +213,18 @@ static func combat(a,style,u,impact,result,recoil,critical):
  elif paired:
   aim(a,"L",Vector3(.93+.56*strike,-.14,.36))
   aim(a,"R",Vector3(.93+.56*strike,.14,-.36))
+ if slash:
+  var sweep=smoothstep(impact-.225,impact+.155,u)
+  # Match the wrist path through contact, including the critical body roll.
+  var tilt=.86 if style=="axe" else 1.23
+  if critical:tilt+=.13
+  cut(a,"L",tilt,lerpf(-.53,2.36,sweep),wind+strike)
+ elif knives:
+  var sweep=smoothstep(impact-.15,impact+.09,u)
+  cut(a,"L",1.96,lerpf(.36,2.19,sweep),smoothstep(.10,.30,u)*(1.-smoothstep(.56,.82,u)))
+  if paired:
+   sweep=smoothstep(second_impact-.135,second_impact+.105,u)
+   cut(a,"R",-2.23,lerpf(.36,2.19,sweep),smoothstep(.23,.41,u)*(1.-smoothstep(.74,.97,u)))
  if a.shield:aim(a,"R",Vector3(-.08+.11*brace,.46-.14*brace,-.13+.10*brace))
 
 # The four ranger bows and the plain bow share the same string plane.
