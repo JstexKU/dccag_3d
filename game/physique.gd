@@ -17,6 +17,13 @@ const WALK={
  "dwarf":[.245,.126,.075,.069],"beastman":[.302,.18,.137,.049],
  "demonkin":[.294,.158,.047,.034],"dragonkin":[.276,.166,.11,.053],
  "olongr":[.25,.108,.065,.079]}
+# Cranium, vertical rib cage and leg ratios in the original Walker rig.
+# The shorter neck-to-crown distance leaves room for crests and large collars.
+const BUILD={
+ "human":[.796,1.105,1.085], "elf":[.752,1.095,1.13],
+ "dwarf":[.861,1.125,1.035], "beastman":[.856,1.065,1.09],
+ "demonkin":[.789,1.107,1.107], "dragonkin":[.835,1.09,1.061],
+ "olongr":[.806,1.112,1.036]}
 static func fit(a,race,sex,job,index):
  var p=PROFILES[race][int(sex)]
  a.physique=race+str(int(sex))
@@ -24,18 +31,24 @@ static func fit(a,race,sex,job,index):
  a.size=p[0]*(.86+index%4*.04 if job=="civil" else 1.)
  a.width=p[1]
  a.root.scale=Vector3(a.width,1,1)*a.size
- a.Head.scale=Vector3.ONE*p[7]
+ var build=BUILD[race]
+ var skull=p[7]*build[0]
+ var trunk=build[1]
+ var legs=build[2]
+ a.Spine.position.y=.78*legs
+ a.Head.position.y=.621
+ a.Head.scale=Vector3(skull,skull/trunk,skull/p[2])
  # Coat and its bib follow the rib cage. Counter-scale head and shoulders to
  # avoid stretching the muzzle, fingers or weapons when the chest is deep.
- a.Spine.scale=Vector3(1.,1.,p[2])
- a.Head.scale.z=p[7]/p[2]
+ a.Spine.scale=Vector3(1.,trunk,p[2])
  a.body.scale.z=1./p[2]
  a.tail.scale.z=1./p[2]
  for side in ["L","R"]:
   var sign_x=-1 if side=="L" else 1
   var arm=a["Sleeve"+side]
   arm.position.x=sign_x*p[3]
-  arm.scale=Vector3(p[5],1.,p[5]/p[2])
+  arm.scale=Vector3(p[5],1.045/trunk,p[5]/p[2])
   var leg=a["Thigh"+side]
   leg.position.x=sign_x*p[4]
-  leg.scale=Vector3(p[6],1.,p[6])
+  leg.position.y=.78*legs
+  leg.scale=Vector3(p[6],legs,p[6])

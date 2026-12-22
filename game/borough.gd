@@ -822,8 +822,9 @@ func refresh_stage(dt):
   if stage!="book":
    build(0,"arena",[],Vector2.ZERO)
    stage="book"
-  camera.size=4.34
-  var target=Vector3(0,1.39,0)
+  var frame=Monster.book_frame(game.SPECIES[game.book])
+  camera.size=frame.x
+  var target=Vector3(0,frame.y,0)
   camera.position=target+Vector3(0,3.8,13)
   camera.look_at(target)
   var u=game.demo_time()

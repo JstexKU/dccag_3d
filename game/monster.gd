@@ -5,11 +5,53 @@ var joints={}
 var rest={}
 var height=1.0
 var tint=null
+var reliefs=[]
+const WildForms=preload("res://wild_forms.gd")
+# Torso breadth and depth, head size and breathing cadence. The feet keep
+# their original height. Each pose starts from the same absolute profile.
+const BUILD={
+ "rat":[.91,1.08,.94,3.98],"goblin":[.88,.91,1.03,3.64],"skeleton":[.82,.89,.82,2.1],
+ "slime":[1.13,1.1,1.,2.5],"drowned":[.94,1.,.86,1.79],"lizard":[.87,1.2,.96,2.92],
+ "imp":[.89,.9,.98,4.32],"orc":[1.14,1.06,.87,2.41],"salamander":[1.04,1.22,.92,3.44],
+ "gargoyle":[1.11,1.02,.92,1.78],"golem":[.96,.97,.86,1.36],"phantom":[.84,.85,.85,1.94],
+ "sprout_skeleton":[.91,.92,.89,2.64],"dryad":[.86,.89,.87,2.22],"blight_ent":[.89,1.,1.,1.64],
+ "sporling":[.88,.9,1.,3.92],"tentacle":[1.07,1.07,1.,3.51],"toxic_basil":[1.04,1.11,.98,2.5],
+ "tome_book":[1.03,1.,1.,3.7],"scroll_mimic":[.91,1.,1.,3.65],"archive_keeper":[.96,1.,.81,1.84],
+ "obsidian_beetle":[1.04,1.12,.87,2.1],"miner_ghoul":[.94,.97,.91,3.21],"deep_troll":[1.14,1.13,1.03,2.28],
+ "blood_cultist":[.85,.94,.87,2.9],"shadow_inquisitor":[.78,.82,.86,1.87],"fallen_crusader":[1.02,1.04,.85,2.1],
+ "astral_weaver":[1.09,1.02,.91,3.28],"chrono_phantom":[.86,.88,.84,1.57],"essence_devourer":[1.01,1.02,1.,2.44],
+ "void_demon":[1.07,1.06,.88,2.77],"death_knight":[1.02,1.06,.82,1.58],"dragon":[1.08,1.24,.95,1.82],
+ "mini_boneblight":[1.04,1.05,1.,1.52],"mini_executioner":[.91,1.,.89,1.69],"mini_colossus":[1.09,1.19,.87,1.41],
+ "mini_reaver":[1.1,1.04,.89,2.27],"mini_stalker":[.81,.86,.83,2.96]}
+var shape
+
+# Orthographic height and target Y between the F7 title and controls.
+# Keep the frame still through the whole swing, including a full turn.
+static func book_frame(species):
+ match species:
+  "rat":return Vector2(4.3,.65)
+  "slime":return Vector2(5.2,1.3)
+  "lizard","salamander","toxic_basil":return Vector2(5.6,.5)
+  "imp","chrono_phantom":return Vector2(4.5,1.49)
+  "gargoyle":return Vector2(5.,.87)
+  "phantom","dryad","shadow_inquisitor","void_demon","death_knight":return Vector2(4.3,1.27)
+  "blight_ent":return Vector2(4.35,1.11)
+  "tome_book","archive_keeper":return Vector2(5.,1.62)
+  "scroll_mimic":return Vector2(5.1,1.33)
+  "obsidian_beetle":return Vector2(5.4,.96)
+  "blood_cultist","mini_stalker","mini_executioner":return Vector2(4.9,1.4)
+  "astral_weaver":return Vector2(5.9,1.11)
+  "dragon":return Vector2(7.,1.19)
+  "mini_boneblight":return Vector2(5.9,1.54)
+  "mini_colossus":return Vector2(5.1,1.53)
+  "mini_reaver":return Vector2(5.5,1.67)
+  _:return Vector2(4.,1.12)
 
 func build(species,layout,kit):
  if kind==species:return
  for old in get_children():old.free()
  kind=species
+ shape=BUILD.get(kind,[1.,1.,1.,3.])
  joints.clear()
  rest.clear()
  tint=null
@@ -34,27 +76,42 @@ func build(species,layout,kit):
    joints[parent].add_child(link)
    link.position=rest[key]-rest[parent]
  for key in joints:rest[key]=joints[key].position
+ if joints.has("head"):joints.head.scale=Vector3.ONE*shape[2]
+ reliefs=WildForms.new().mount(kind,joints)
 
 func coat(material):
  if material==tint:return
  tint=material
  for link in joints.values():link.material_overlay=tint
+ for piece in reliefs:piece.material_overlay=tint
 
 func animate(clock,phase,style,hurt,fall):
  var wind=sin(PI*clampf(phase/.37,0,1))
  var strike=smoothstep(.26,.48,phase)*(1-smoothstep(.55,.94,phase))
  var stride=sin(TAU*phase*2)*sin(phase*PI)
- var idle=sin(clock*2.7)
+ var idle=sin(clock*shape[3])
  var heavy=style in ["hammer","axe"]
  var casting=style=="spell"
  var step_size=0.0 if casting else stride
  var chest=joints.core
  chest.rotation=Vector3(.048*idle+.12*strike-.1*wind-.16*hurt,.032*sin(clock*1.72),fall*1.38)
  chest.position=Vector3(0,.026*absf(step_size)+.18*fall,0)
- chest.scale=Vector3(1,1+.012*idle,1)
+ chest.scale=Vector3(shape[0],1+.012*idle,shape[1])
+ # The berserker lunges, the executioner draws one shoulder back to chop.
+ # Both reach contact at the combat feed's existing impact phase.
+ match kind:
+  "orc":
+   chest.rotation.x+=.107+.133*strike
+   chest.rotation.y+=.36*wind-.22*strike
+  "mini_executioner":
+   chest.rotation.y-=.19+.44*wind-.38*strike
+   chest.rotation.x+=.17*strike-.096*wind
+  "deep_troll":chest.rotation.x+=.15+.063*idle
+  "golem":chest.rotation.x*=.35
+  "mini_stalker":chest.rotation.y+=.11*sin(clock*1.6)+.45*wind-.31*strike
  if kind=="slime":
   var swell=.12*idle-.32*wind+.37*strike-.23*hurt
-  chest.scale=Vector3(1-.48*swell,1+swell,1-.48*swell)
+  chest.scale*=Vector3(1-.48*swell,1+swell,1-.48*swell)
   chest.position.y+=.21*strike
  for key in joints:
   if key=="core":continue
@@ -67,6 +124,8 @@ func animate(clock,phase,style,hurt,fall):
     r.x=.069*idle-.32*wind+.31*strike-.42*hurt
     r.y=.15*sin(clock*1.55)*(1-strike)
     r.z=.08*hurt
+    if kind=="deep_troll":r.x-=.113
+    if kind=="mini_executioner":r.y+=.13*(1.-strike)
    "jaw":r.x=.075+.055*idle+.78*wind+.18*strike
    "tail":
     r.y=.29*sin(clock*3.1)+.41*stride-.27*wind+.36*strike
@@ -82,6 +141,14 @@ func animate(clock,phase,style,hurt,fall):
      r.y=side*(.14*wind-.35*strike)
      r.z=side*(.09+.22*wind)
     else:r.x-=.55*strike
+    if kind=="orc":r.z+=side*(.21+.203*wind)
+    if kind=="deep_troll":r.z+=side*.138
+    if kind=="golem":r.z+=side*(.12+.071*idle)
+    if kind=="mini_executioner":
+     if side<0:
+      r.z-=.18+.28*wind-.095*strike
+      r.x-=.25*wind
+     else:r.x=-.19-.364*wind-.77*strike+.204*hurt
     r.z+=side*fall*.54
    "handL","handR":
     r.x=-.068*idle+.67*wind+(1.08 if heavy else .84)*strike
