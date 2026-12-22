@@ -1,0 +1,73 @@
+name: Build the two desktop packages for 0.49.0
+on:
+  push:
+    branches: [release/desktop-0.49.0]
+    paths: ['.github/workflows/desktop-0.49.yml']
+permissions:
+  contents: write
+concurrency: desktop-v0.49.0
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TARGET: b32b1dd8fd83dc4d00f945710b71af2466924fe5
+      RELEASE: v0.49.0
+      ENGINE: 4.7.2-stable
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check release sources and fetch playable LFS assets
+        run: |
+          git diff --exit-code "$TARGET" HEAD -- game source run.sh run.bat build.sh release.py PLAY.md campaign_test.py
+          git lfs pull --include="game/*.glb"
+          test "$(git lfs ls-files | grep -c ' \* game/.*\.glb$')" = 10
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.24.13'
+          cache: false
+      - name: Build and verify both game cores
+        run: |
+          (cd source && go test ./...)
+          bash build.sh
+          (cd source && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w" -o ../packaging/dccag-core.exe .)
+          echo '59b438a15d8f4d7f9862754e23684cd2f17cdfdcfd022b6c946313117a6a0d57  game/dccag-core' | sha256sum -c -
+          echo '792321cb37fa0acf58f57d1eed2899adfa68920d253cd80895d63fdbae1e67f3  packaging/dccag-core.exe' | sha256sum -c -
+      - name: Download the official Godot binaries and check their SHA-256 digests
+        working-directory: packaging
+        run: |
+          for target in linux.x86_64 win64.exe; do
+            file="Godot_v${ENGINE}_${target}.zip"
+            curl --fail --location --retry 3 "https://github.com/godotengine/godot-builds/releases/download/${ENGINE}/${file}" -o "$file"
+          done
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  Godot_v${ENGINE}_linux.x86_64.zip" | sha256sum -c -
+          echo "731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953  Godot_v${ENGINE}_win64.exe.zip" | sha256sum -c -
+          unzip -p "Godot_v${ENGINE}_linux.x86_64.zip" "Godot_v${ENGINE}_linux.x86_64" > godot
+          unzip -p "Godot_v${ENGINE}_win64.exe.zip" "Godot_v${ENGINE}_win64.exe" > godot.exe
+          chmod +x godot
+      - name: Test the expedition and package the game
+        run: |
+          timeout 180s packaging/godot --headless --path game --script res://vigil_test.gd 2>&1 | tee /tmp/vigil.log
+          grep -q 'Signs PASS' /tmp/vigil.log
+          grep -q 'City PASS' /tmp/vigil.log
+          grep -q 'Chronicle PASS' /tmp/vigil.log
+          grep -q 'Lords PASS' /tmp/vigil.log
+          if grep -q 'ERROR:' /tmp/vigil.log; then exit 1; fi
+          grep -q 'HUD PASS' /tmp/vigil.log
+          grep -q 'Vigil PASS' /tmp/vigil.log
+          timeout 180s packaging/godot --headless --path game --script res://motion_test.gd 2>&1 | tee /tmp/motion.log
+          grep -q 'Motion PASS' /tmp/motion.log
+          if grep -q 'ERROR:' /tmp/motion.log; then exit 1; fi
+          python3 -B campaign_test.py
+          python3 release.py --play-only --platform linux --runtime packaging
+          python3 release.py --play-only --platform windows --runtime packaging --core packaging/dccag-core.exe
+          (cd .. && sha256sum DCCAG-Gates-0.49.0-*-x86_64.zip > SHA256SUMS.txt)
+      - name: Attach packages to the existing draft without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = true
+          test "$(gh release view "$RELEASE" --json targetCommitish --jq .targetCommitish)" = "$TARGET"
+          gh release upload "$RELEASE" ../DCCAG-Gates-0.49.0-*-x86_64.zip ../SHA256SUMS.txt
