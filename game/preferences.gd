@@ -8,7 +8,7 @@ const ACTIONS={
  KEY_P:"Пауза",KEY_TAB:"Скорость",KEY_T:"Тактика",KEY_L:"Боевой журнал",
  KEY_I:"Осмотр",KEY_U:"Рюкзак",KEY_O:"Отчёт",KEY_S:"Продажа",
  KEY_Z:"Замок / раса",KEY_R:"Новый отряд / запас",KEY_B:"Музыка",KEY_V:"Эффекты",
- KEY_H:"Волосы",KEY_K:"Кожа"}
+ KEY_H:"Волосы",KEY_K:"Кожа",KEY_Y:"Мастерская"}
 const ARROWS={KEY_UP:"↑",KEY_DOWN:"↓",KEY_LEFT:"←",KEY_RIGHT:"→",KEY_SPACE:"Пробел",KEY_TAB:"Tab"}
 const LABELS=["Размер текста","Музыка","Эффекты","Окружение","Пиксель"]
 const LIMITS=[[85,125],[0,100],[0,100],[0,100],[0,1]]
@@ -74,7 +74,7 @@ func read_config(cfg):
   var v=cfg.get_value("controls","level"+str(i),values[i])
   if typeof(v)==TYPE_INT:values[i]=clampi(v,LIMITS[i][0],LIMITS[i][1])
  for k in ACTIONS:
-  var key=cfg.get_value("bindings",str(k),k)
+  var key=cfg.get_value("bindings",str(k),mapping[k])
   if typeof(key)==TYPE_INT and valid(key):assign(k,key)
 
 func save_config(cfg):
@@ -102,7 +102,7 @@ func move_axis():
  return Vector2(int(held(KEY_RIGHT))-int(held(KEY_LEFT)),int(held(KEY_DOWN))-int(held(KEY_UP))).limit_length()
 
 func rows():
- return 5 if page==0 else 15
+ return 5 if page==0 else (15 if page==1 else ACTIONS.size()-15)
 
 func cell(i):
  return Rect2(216,162+i*77,848,64) if page==0 else Rect2(215+(i%2)*432,153+floori(i/2.)*52,419,46)

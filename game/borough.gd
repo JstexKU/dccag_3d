@@ -132,6 +132,7 @@ var layout={}
 var beasts=[]
 var pigments=preload("res://appearance.gd").new()
 var millinery=JSON.parse_string(FileAccess.get_file_as_string("res://millinery.json"))
+const Anatomy=preload("res://anatomy/outfit.gd")
 const HeroMotion=preload("res://hero_motion.gd")
 const Physique=preload("res://physique.gd")
 const Wardrobe=preload("res://wardrobe.gd")
@@ -316,7 +317,9 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  var dye=COLORS[index%10] if job=="civil" else ["4b6884","ad5232","5b3645","4568a8","caad6c","254c94","3a7441","ad3b29","267774","582660"][["tank","warrior","rogue","mage","cleric","paladin","ranger","monk","bard","warlock"].find(job)]
  a.drake=race=="dragonkin"
  a.tail.visible=race in ["beastman","dragonkin"]
- if a.tail.visible:put(a.tail,"tail_"+id)
+ if picks.size()>=Anatomy.Design.LABELS.size():
+  a.tail.visible=(a.tail.visible or race=="demonkin") and int(picks[15])!=3
+ if a.tail.visible:put(a.tail,"tail_"+id if race!="demonkin" else "tail_beastman0")
  a.cape.visible=job!="civil"
  if a.cape.visible:put(a.cape,("mantle_" if a.tail.visible else "cape_")+job,gear[2],dye)
  var covered=gear[1]>=0 and (job!="civil" or index%3==0)
@@ -400,6 +403,7 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
    node.set_surface_override_material(slot,cloth)
    a.fabric.append(cloth)
  Physique.fit(a,race,sex,job,index)
+ Anatomy.fit(a,race,sex,picks)
 
 func surface(b,col):
  var idx=b*4+col

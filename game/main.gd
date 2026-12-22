@@ -62,6 +62,7 @@ var speed=1
 var start=true
 const Appearance=preload("res://appearance.gd")
 var looks=[]
+var workshop=preload("res://anatomy/atelier.gd").new()
 var hide_hat=false
 var slot=0
 var edit_mode=false
@@ -419,6 +420,7 @@ func draw_numbers():
   center(d[1],d[0].x,d[0].y-63-55*age,size,c,189)
 
 func _process(delta):
+ if workshop.view:return
  if district:mix_frame(delta)
  if signs.opened:return
  if prefs_ui.opened or paths_ui.opened:
@@ -569,6 +571,9 @@ func talk(n,j):
  cue("heal",-21)
 
 func _input(e):
+ if workshop.view:
+  workshop.handle(self,prefs_ui.translate(e))
+  return
  if district and not prefs_ui.opened and not paths_ui.opened and signs.handle(self,prefs_ui.translate(e) if signs.opened else e):
   queue_redraw()
   return
@@ -724,6 +729,7 @@ func _input(e):
     if e.keycode in [KEY_A,KEY_D]:hero_angle+=(PI/8)*(1 if e.keycode==KEY_D else -1);return
     if e.keycode in [KEY_ENTER,KEY_ESCAPE]:edit_mode=false;save_progress();return
     if e.keycode in [KEY_LEFT,KEY_RIGHT]:slot=posmod(slot+(1 if e.keycode==KEY_RIGHT else -1),5);return
+    if e.keycode==KEY_Y:workshop.open(self);return
     if e.keycode==KEY_T:hide_hat=not hide_hat;return
     var trait_index=[KEY_J,KEY_N,KEY_F].find(e.keycode)
     if trait_index>=0:
@@ -773,6 +779,7 @@ func _input(e):
     if trait_rect(i).has_point(p):
      Appearance.cycle(looks[slot],i,1)
      return
+   if workshop.OPEN.has_point(p):workshop.open(self);return
    if Rect2(813,445,219,38).has_point(p):hide_hat=not hide_hat;return
    for row in 3:
     if Rect2(572,166+row*48,456,41).has_point(p):
@@ -980,6 +987,10 @@ func update_portraits():
   head.position=Vector3.ZERO
   head.rotation=Vector3(.09,.23,0)
   head.visible=true
+  if actor.get("anatomy",false):
+   head.scale=Vector3.ONE
+   cam.size=2.06 if actor.Hat.visible else 1.921
+   cam.position.y=.518
   if gate:
    head.mesh=district.kit.face_olongr0
    for child in head.get_children():child.visible=false
@@ -1098,6 +1109,9 @@ func cycle_panel():
  return not menu and not start and s.get("journey",{}).get("summary",false)
 
 func _draw():
+ if workshop.view:
+  workshop.draw(self)
+  return
  if prefs_ui.opened:
   prefs_ui.draw(self)
   return
@@ -1571,7 +1585,8 @@ func creator_panel():
  var h=s.party[slot]
  signs.gift_hint(self,h)
  box(Rect2(534,91,532,501),GOLD)
- center("Герой %d / 5   ·   "%(slot+1)+h.name,800,138,26,GOLD,504)
+ center("Герой %d / 5   ·   "%(slot+1)+h.name,800,126,25,GOLD,504)
+ center(h.weapon,800,151,15,IVORY,465)
  var names=[h.lineage,"Женский" if h.sex==1 else "Мужской",h.role]
  for j in 3:
   var y=166+48*j
@@ -1579,6 +1594,8 @@ func creator_panel():
   txt(["Z   Раса","X   Пол","C   Класс"][j],586,y+27,17,IVORY)
   txt(names[j]+"  ›",751,y+27,18,JADE,261,HORIZONTAL_ALIGNMENT_RIGHT)
  var palette=Appearance.choices(h.race)
+ var extended=looks[slot].size()>=workshop.Design.LABELS.size()
+ if extended and h.race=="olongr":palette[0]=workshop.Design.STONE
  var skin={"beastman":"Шерсть","dragonkin":"Чешуя","olongr":"Камень"}.get(h.race,"Кожа")
  var hair={"beastman":"Грива","dragonkin":"Рога","olongr":"Кристаллы"}.get(h.race,"Волосы")
  for row in 3:
@@ -1587,10 +1604,12 @@ func creator_panel():
    var rect=swatch(row,col)
    draw_rect(rect,Color(palette[row][col]))
    if col==looks[slot][row]:draw_rect(rect.grow(2),GOLD,false,2)
- center(h.weapon,687,471,16,GOLD,230)
+ box(workshop.OPEN,JADE)
+ center("Y   Мастерская",684,471,16,JADE,226)
  box(Rect2(813,445,219,38),Color("766143"))
  center("T   Показать шлем" if hide_hat else "T   Скрыть шлем",923,470,16,JADE,214)
  var options=Appearance.traits(h.race)
+ if extended and h.race=="beastman":options[1]=["Линия"]+workshop.Design.FUR
  for i in 3:
   var rect=trait_rect(i)
   var chosen=Appearance.option(looks[slot],i)
