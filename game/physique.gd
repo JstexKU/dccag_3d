@@ -24,6 +24,39 @@ const BUILD={
  "dwarf":[.861,1.125,1.035], "beastman":[.856,1.065,1.09],
  "demonkin":[.789,1.107,1.107], "dragonkin":[.835,1.09,1.061],
  "olongr":[.806,1.112,1.036]}
+# Fit the mesh once on import. The Walker joints also carry weapons, cups
+# and shoulder plates, so scaling their transforms would shrink those too.
+const HAND_SIZE={
+ "human":.74,"elf":.69,"dwarf":.78,"beastman":.75,
+ "demonkin":.72,"dragonkin":.76,"olongr":.77}
+
+static func fit_arm_mesh(key:String,source:Mesh) -> Mesh:
+ var scale=Vector3.ONE
+ if key.begins_with("grip_"):
+  var race=key.trim_prefix("grip_").left(-1)
+  scale*=HAND_SIZE.get(race,1.)
+ elif key.begins_with("sleeve_") or key.begins_with("rock_arm"):
+  scale=Vector3(.90,1.,.90)
+ elif key=="vambrace" or key.begins_with("cuff_") or key.begins_with("rock_bracer"):
+  var radius=.85 if key=="cuff_olongr" or key.begins_with("rock_bracer") else .81
+  scale=Vector3(radius,1.,radius)
+ if scale==Vector3.ONE:return source
+
+ # The grips are centred on the shaft. Taper only the transverse axes
+ # of the other pieces, keeping their full length between sockets.
+ var fitted=ArrayMesh.new()
+ var transform=Transform3D.IDENTITY.scaled(scale)
+ for i in source.get_surface_count():
+  var data=source.surface_get_arrays(i)
+  data[Mesh.ARRAY_VERTEX]=transform*data[Mesh.ARRAY_VERTEX]
+  if scale.x!=scale.y:
+   var normals=data[Mesh.ARRAY_NORMAL]
+   for j in normals.size():normals[j]=(normals[j]/scale).normalized()
+   data[Mesh.ARRAY_NORMAL]=normals
+  fitted.add_surface_from_arrays(source.surface_get_primitive_type(i),data)
+  fitted.surface_set_material(i,source.surface_get_material(i))
+ return fitted
+
 static func fit(a,race,sex,job,index):
  var p=PROFILES[race][int(sex)]
  a.physique=race+str(int(sex))

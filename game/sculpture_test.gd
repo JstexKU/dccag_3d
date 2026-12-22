@@ -17,6 +17,23 @@ func triangles(piece):
  assert(piece.global_transform.is_finite())
  return mesh.surface_get_array_index_len(0)/3
 
+func arms():
+ # Both glove exports span about .255 units across the knuckles before fitting.
+ # Check the imported dimensions, including the street meshes used by citizens.
+ for kit in [scene.street_kit,scene.kit]:
+  for race in scene.RACES:
+   var width=.255*scene.Physique.HAND_SIZE[race]
+   for side in ["L","R"]:
+    var grip=kit["grip_"+race+side].get_aabb()
+    assert(absf(grip.size.x-width)<.003 and grip.has_point(Vector3.ZERO))
+   var cuff=kit["cuff_"+race].get_aabb()
+   assert(cuff.size.x<(.26 if race=="olongr" else .21))
+  var brace=kit.vambrace.get_aabb()
+  assert(brace.size.x<.20 and absf(brace.size.y-.359)<.003)
+  assert(kit.sleeve_warrior.get_aabb().size.x<.41)
+  assert(kit.item_mage3.get_aabb().size.y>2.)
+ print("Arms PASS ",scene.RACES.size()," races, both hands and original staff length")
+
 func equipment():
  var actor=scene.actors[0]
  var count=0
@@ -84,6 +101,7 @@ func monsters():
 
 func run():
  scene=game.district
+ arms()
  equipment()
  monsters()
  print("Sculpture PASS")

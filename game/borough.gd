@@ -227,10 +227,11 @@ func setup(owner_game):
  streetlights.setup(self)
  var src=model("Atelier")
  for mesh in src.find_children("*","MeshInstance3D",true,false):
-  kit[mesh.name]=mesh.mesh
+  kit[mesh.name]=Physique.fit_arm_mesh(mesh.name,mesh.mesh)
  src.free()
  var fittings_set=model("Regalia")
- for piece in fittings_set.find_children("*","MeshInstance3D",true,false):kit[piece.name]=piece.mesh
+ for piece in fittings_set.find_children("*","MeshInstance3D",true,false):
+  kit[piece.name]=Physique.fit_arm_mesh(piece.name,piece.mesh)
  fittings_set.free()
  var hoods=model("Hoods")
  for piece in hoods.find_children("*","MeshInstance3D",true,false):kit[piece.name]=piece.mesh
@@ -241,7 +242,7 @@ func setup(owner_game):
   for part in heroes.find_children("*","MeshInstance3D",true,false):
    assert(kit.has(part.name))
    assert(kit[part.name].get_surface_count()==part.mesh.get_surface_count())
-   kit[part.name]=part.mesh
+   kit[part.name]=Physique.fit_arm_mesh(part.name,part.mesh)
   heroes.free()
  var halls=model("Rooms")
  for mesh in halls.find_children("*","MeshInstance3D",true,false):kit[mesh.name]=mesh.mesh
