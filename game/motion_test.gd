@@ -90,13 +90,15 @@ func run():
      sample(a,"walk"+str(k))
     a.amount=0.
     var style={"mace":"hammer","book":"spell","dagger":"knives"}.get(d.skin,d.skin)
-    game.action={"a":{"hero":true,"id":0,"style":style},"lineup":game.s.enemies,"at":0.,"duration":1.,"targets":[Vector2(897,390)],"before":game.s.party,"wounds":{}}
+    game.action={"a":{"hero":true,"id":0,"style":style},"lineup":game.s.enemies,"at":0.,"duration":1.,"src":game.hero_pos(0),"targets":[Vector2(897,390)],"before":game.s.party,"wounds":{}}
     var times=[.18,.33,.48,.64,.78]
     for k in times.size():
      game.t=times[k]
      scene.update_world(.01)
      sample(a,"attack"+str(k))
     game.action.a={"hero":false,"id":-5,"victim":0,"outcome":"block","style":"blade"}
+    game.action.src=game.foe_pos(0)
+    game.action.targets=[game.hero_pos(0)-Vector2(0,48)]
     game.t=.60
     scene.update_world(.01)
     sample(a,"block")
@@ -125,7 +127,7 @@ func bestiary():
   var kind=game.SPECIES[i]
   var style=game.STYLES[i]
   game.s.enemies=[{"id":1,"type":kind,"aspect":"","style":style,"target":false}]
-  game.action={"a":{"hero":false,"id":1,"style":style},"lineup":game.s.enemies,"at":0.,"duration":1.,"targets":[Vector2(161,330)],"before":game.s.party,"wounds":{}}
+  game.action={"a":{"hero":false,"id":1,"style":style},"lineup":game.s.enemies,"at":0.,"duration":1.,"src":game.foe_pos(0),"targets":[Vector2(161,330)],"before":game.s.party,"wounds":{}}
   for u in [.18,.47,.75]:
    game.t=u
    game.demo_start=u-.37-u*1.14
