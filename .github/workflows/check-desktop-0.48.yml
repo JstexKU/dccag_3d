@@ -1,0 +1,32 @@
+name: Check the release archives on native Linux and Windows
+on:
+  push:
+    branches: [release/desktop-0.48.0]
+    paths: ['.github/workflows/check-desktop-0.48.yml']
+permissions:
+  # Draft releases are visible only to users with push access.
+  contents: write
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2025
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Fetch the exact packages from Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.48.0 -p "DCCAG-Gates-0.48.0-${{ matrix.platform }}-x86_64.zip" -p SHA256SUMS.txt
+      - name: Verify the checksum, launch the game and test campaign recovery
+        env:
+          PYTHONUTF8: '1'
+        run: python packaging/test_archives.py
