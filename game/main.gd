@@ -706,6 +706,9 @@ func _input(e):
     KEY_SPACE:camp_preview=false;show_arena=not show_arena
     KEY_C:camp_preview=not camp_preview
   return
+ if start and not edit_mode and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F2:
+  command("go")
+  return
  if start and not edit_mode and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F6:
   preview=0
   show_arena=false
@@ -1181,10 +1184,11 @@ func draw_scene():
   center("F6 Биомы",905,44,14,JADE,80)
   box(Rect2(864,70,200,40),GOLD)
   center("F7  Бестиарий",964,96,17,GOLD,192)
-  box(Rect2(310,540,315,55),JADE)
-  center("По Столице   [G]",467,575,21,JADE,305)
-  box(Rect2(650,540,320,55),GOLD)
-  center("Войти во Врата   [Enter]",810,575,21,GOLD,334)
+  if not edit_mode:
+   box(Rect2(310,540,315,55),JADE)
+   center("По Столице   [G]",467,575,21,JADE,305)
+   box(Rect2(650,540,320,55),GOLD)
+   center("Во Врата   [Enter / F2]",810,575,21,GOLD,313)
   box(Rect2(954,14,310,48))
   center("1–5  Герои    R  Отряд    Esc  Меню",1109,45,15,IVORY,305)
  else:
