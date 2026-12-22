@@ -1,4 +1,5 @@
 extends RefCounted
+const Armorial=preload("res://armorial.gd")
 
 # Body, edge, setting, surface finish. Independent of enchant and refinement.
 const MATERIALS={
@@ -77,7 +78,7 @@ static func decorate(node,info,weapon=false):
    color=key
    finish=8
   elif key in BASE:
-   color=palette[0]
+   color=Color(palette[0]).darkened(.22).to_html(false)
   elif key=="3d82a6":
    color=Color(palette[0]).lerp(node.get_active_material(i).albedo_color,.48).to_html(false)
   else:continue
@@ -106,6 +107,16 @@ static func decorate(node,info,weapon=false):
    mat.emission_energy_multiplier=minf(.19+.066*upgrade,.72)
   node.set_surface_override_material(i,mat)
 
+static func relief_palette(part,race,hat):
+ var base=MATERIALS.get(part.get("material",""),MATERIALS.iron)
+ var stone=EFFECT.get(part.get("enchant",part.get("prefix","")),Armorial.SIGIL[race])
+ var edge=base[2]
+ var trim=int(part.get("trim",0))
+ if hat and trim>0:
+  edge=INLAYS[trim][0]
+  stone=INLAYS[trim][2]
+ return [Color(base[0]).darkened(.39).to_html(false),edge,stone,base[3]]
+
 static func outfit(scene,a,race,job,gear,details):
  var dressed=details.size()==4 and gear.size()>=8 and job!="civil"
  a.bib.visible=dressed and gear[2]>=0
@@ -114,6 +125,12 @@ static func outfit(scene,a,race,job,gear,details):
  for side in ["L","R"]:
   a["plate"+side].visible=a.bib.visible
   a["shin"+side].visible=dressed and gear[3]>=0
+ if not a.Head.has_meta("street"):
+  if not a.has("reliefs"):Armorial.mount(a)
+  var finishes=[]
+  if dressed:
+   for i in 4:finishes.append(relief_palette(details[i],race,i==1))
+  Armorial.fit(a,race,job,finishes,dressed and details[2].get("category","")=="heavy")
  if not dressed:return
  var shape=[]
  for i in 4:shape.append(str(clampi(int(gear[4+i]),1,4)))

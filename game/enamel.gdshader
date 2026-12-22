@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded;
 uniform vec4 dye : source_color;
+uniform bool relief=false;
+uniform vec4 edging : source_color;
+uniform vec4 stone : source_color;
 uniform float metal;
 uniform float shine;
 uniform bool enchanted=false;
@@ -8,11 +11,12 @@ uniform float finish=0.;
 varying vec3 rest_position;
 uniform int motion_kind = 0;
 uniform vec4 motion;
-// Positive lineage denotes a head. Negative IDs are matching body surfaces.
+// Only heads have a lineage. The signed feature IDs also cover matching body marks.
+uniform float lineage=0.;
 uniform vec4 features=vec4(0.);
 uniform bool under_hood=false;
 vec3 sculpt_face(vec3 p,vec4 f){
- float r=f.x;
+ float r=lineage;
  // Tuck the hair and ear bases under the lining, preserving the face and beard.
  if(under_hood){
   float tuck=1.-smoothstep(.055,.185,p.z);
@@ -30,6 +34,42 @@ vec3 sculpt_face(vec3 p,vec4 f){
  float jaw=front*(1.-smoothstep(.0,.18,p.y));
  float cheek=front*smoothstep(.04,.17,x)*(1.-smoothstep(.0,.10,abs(p.y-.116)));
  float bridge=front*(1.-smoothstep(.0,.075,x))*(1.-smoothstep(.0,.13,abs(p.y-.113)));
+ // Apply the same smooth displacement to skin, eyes and facial ornaments.
+ // Keep the neck, hat band and the custom face controls independent.
+ float eye=front*(1.-smoothstep(.04,.106,abs(x-.111)))*(1.-smoothstep(.041,.107,abs(p.y-.174)));
+ if(r==1. || r==2. || r==3. || r==5.){
+  p.y-=(p.y-.174)*.22*eye;
+  p.z+=.017*bridge+.013*cheek-.009*eye;
+ }
+ if(r==1.){
+  p.y-=.027*jaw;
+  p.x*=1.-.058*jaw;
+ }else if(r==2.){
+  float ear=smoothstep(.269,.47,x);
+  p.y+=.076*ear-.026*jaw;
+  p.z-=.067*ear;
+  p.x*=1.+.096*ear-.126*jaw;
+ }else if(r==3.){
+  float beard=front*smoothstep(.0,.215,-p.y);
+  p.y-=.042*beard;
+  p.x*=1.+.08*jaw-.12*beard;
+  p.z+=.019*bridge;
+ }else if(r==4.){
+  float snout=smoothstep(.214,.369,p.z);
+  p.z+=.048*snout;
+  p.x*=1.-.091*snout+.102*cheek;
+ }else if(r==5.){
+  p.x*=1.-.145*jaw;
+  p.y+=.24*(x-.11)*eye-.04*jaw;
+ }else if(r==6.){
+  float snout=smoothstep(.241,.411,p.z);
+  p.z+=.076*snout;
+  p.y-=.015*snout;
+  p.x*=1.+.12*cheek;
+ }else if(r==7.){
+  p.x*=1.+.091*jaw;
+  p.z+=.035*cheek-.021*eye;
+ }
  if(f.y==1.){
   p.x*=1.+jaw*.185+cheek*.065;
   p.z+=cheek*.016;
@@ -123,7 +163,7 @@ vec3 markings(vec3 base,vec3 p,vec4 f){
 }
 void vertex(){
  rest_position=VERTEX;
- if(features.x>0. && (under_hood || features.y!=0. || features.z!=0.)){
+ if(lineage>0.){
   vec3 n=normalize(NORMAL);
   vec3 t=normalize(cross(n,abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.)));
   vec3 b=cross(n,t);
@@ -252,9 +292,15 @@ vec3 enamel(vec3 base,vec3 normal_in,vec3 p,float steel,float glow){
  return clamp(floor(body*31.+.5)/31.,0.,1.);
 }
 void fragment(){
- vec3 base=OUTPUT_IS_SRGB?dye.rgb:pow(dye.rgb,vec3(.4545));
+ vec3 pigment=dye.rgb;
+ if(relief){
+  pigment=dye.rgb*COLOR.r+edging.rgb*COLOR.g+stone.rgb*COLOR.b;
+  pigment+=dye.rgb*.23*(1.-max(COLOR.r,max(COLOR.g,COLOR.b)));
+ }
+ vec3 base=OUTPUT_IS_SRGB?pigment:pow(pigment,vec3(.4545));
  if(features.w>0.)base=markings(base,rest_position,features);
  vec3 rgb=enamel(base,FRONT_FACING?NORMAL:-NORMAL,rest_position,metal,shine);
+ if(relief)rgb+=COLOR.b*base*.27*(1.-rgb);
  if(enchanted){
   float pulse=.5+.5*sin(TIME*3.9-12.*rest_position.y);
   rgb+=base*(1.-rgb)*pulse*.39*shine;
