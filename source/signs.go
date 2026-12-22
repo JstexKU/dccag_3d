@@ -145,6 +145,7 @@ func (m *Model) signedHit(h *Hero, a *Monster, dmg int, kind string) int {
 	}
 	// Consume a previous mark before placing this hero's own mark.
 	combo := comboFor(h, a)
+	originalKind := kind
 	switch combo {
 	case "blast":
 		bonus := 8 + h.Level + 2*a.PoisonDmg
@@ -164,6 +165,7 @@ func (m *Model) signedHit(h *Hero, a *Monster, dmg int, kind string) int {
 			c.EclipseRound = c.Round
 		}
 	}
+	dmg = m.omenAttack(h, a, dmg, originalKind, combo)
 	dmg += m.awaken(h, a)
 	a.HP -= dmg
 	m.hpEvent(a, kind)
@@ -247,7 +249,7 @@ func (m *Model) regionHit(a *Monster, h *Hero, dmg int) int {
 		m.Shroud--
 		dmg = max(1, dmg/2)
 	}
-	return dmg
+	return m.omenHit(h, dmg)
 }
 
 func monsterState(a *Monster) string {

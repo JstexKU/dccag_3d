@@ -9,9 +9,6 @@ var ash=[]
 var hue=""
 
 func setup(world):
- add_child(yoke)
- yoke.add_child(tongue)
- yoke.visible=false
  stone=finish("363743")
  brass=finish("dbab63",.67,.37)
  bronze=finish("926044",.41,.5)

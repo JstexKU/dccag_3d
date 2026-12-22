@@ -121,6 +121,36 @@ a=compare(a,'forge',[deal(a,2)])
 assert a['party'][1]['items']==quote['rows'][0]['Preview']['items']
 a=compare(a,'crafted gear',['back'])
 assert step("cityview 2 1 0 1086")['stock'][0]['Ore']==0
+# Reload the actual choice, the delayed price and the secured prize.
+for seed,choice in [(42,1),(4,2),(61,3)]:
+ step("new"+str(seed))
+ step("go")
+ for _ in range(160):
+  a=step("tick")
+  if a["tale"]:break
+ assert a["tale"]
+ original=a["tale"]
+ a=compare(a,"encounter "+str(seed),["partner +","partner -"])
+ assert a["tale"]==original
+ a=compare(a,"offer "+str(seed),["tale "+str(choice)])
+ assert not a["tale"]
+ if choice==3:
+  assert not a["promise"] and not step("chronicle")["worn"]
+  continue
+ assert a["promise"]
+ a=compare(a,"promise "+str(seed),["tick"]*8)
+ for _ in range(300):
+  a=step("tick")
+  if a["vigil"]["stage"]=="bell":break
+ assert a["vigil"]["stage"]=="bell" and not a["promise"]
+ a=compare(a,"outcome "+str(seed),["bell 3"])
+ book=step("chronicle")
+ assert len(book["entries"])==1
+ if choice==1:
+  assert book["worn"]==1 and any(b["rank"]==-1 for b in book["bonds"])
+  compare(a,"relic in town",["attune 2","attune 1"])
+ else:
+  assert not book["worn"] and any(b["rank"]==2 for b in book["bonds"])
 # Preserve the advertised target and the ground pattern across process restarts.
 step('new42')
 step('go')

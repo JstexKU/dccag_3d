@@ -168,6 +168,9 @@ type TurnOrderEntry struct {
 }
 
 type ActiveCombat struct {
+	SavedPair          fellowship
+	CrownSpent         bool
+	Aided              int
 	Aimer, Aim, Flanks int
 	Evacuated, Raging  bool
 	Awakened           [5]bool

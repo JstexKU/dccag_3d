@@ -14,6 +14,7 @@ func (m *Model) executeCombatTurn() {
 		m.addEvent(logHeal, "combat.log.pack_defeated")
 		m.advance("win")
 		m.harvestVictory(m.Combat.Pack)
+		m.winChronicle()
 		delete(m.Packs, m.Combat.Pos)
 
 		// Если это была последняя стая на этаже — контракт на зачистку закрывается сразу в бою
@@ -128,6 +129,9 @@ func (m *Model) executeCombatTurn() {
 		case CmdRescue:
 			h.MP -= escapeCost
 			m.Combat.Evacuated = true
+			if other := m.Party[m.Combat.Marked]; other != h {
+				m.Combat.SavedPair = pair(h, other)
+			}
 			m.emitBattle(m.trace.actor, -1-m.Combat.Marked, "rescue", 0)
 			return
 		case CmdGuard, CmdCover:

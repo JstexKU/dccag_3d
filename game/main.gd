@@ -13,8 +13,11 @@ var impacts=true
 func at_site():
  return not (menu or start or book>=0 or preview>=0 or s.is_empty() or s.dead) and not s.get("site",{}).is_empty()
 
+func at_tale():
+ return not (menu or start or book>=0 or preview>=0 or s.is_empty() or s.dead) and not s.get("tale",{}).is_empty()
+
 func deciding():
- return at_site() or at_bell()
+ return at_site() or at_bell() or at_tale()
 
 
 func at_bell():
@@ -212,6 +215,7 @@ func step(cmd):
  if failure!="":return
  var next=bridge(cmd)
  if next.is_empty():return
+ var had_tale=not s.get("tale",{}).is_empty()
  var previous_site=s.get("site",{}).get("kind","")
  var previous_stage=s.get("vigil",{}).get("stage","")
  if cmd.begins_with("new"):
@@ -283,6 +287,10 @@ func step(cmd):
   var gained=next.city.cargo.Relics-s.city.cargo.Relics
   if gained>0:note+="    ·    Трофеи +%d"%gained
   note_until=Time.get_ticks_msec()+2100
+ if won and next.memory!="" and (next.memory!=s.get("memory","") or s.get("promise","")!=""):
+  note=next.memory
+  note_until=Time.get_ticks_msec()+5100
+  cue("ward",-11)
  if next.combat and next.danger.get("safe",false):
   if returning or withdrawal!=next.danger.main:
    withdrawal=int(next.danger.main)
@@ -295,13 +303,13 @@ func step(cmd):
   returning=true
  s=next
  city_ui.after_step(self,cmd)
- var site_changed=previous_site!=s.site.get("kind","")
- if (at_bell() and previous_stage!=s.vigil.stage) or (at_site() and site_changed):vigil.open(self)
+ var site_changed=previous_site!=s.site.get("kind","") or had_tale!=at_tale()
+ if (at_bell() and previous_stage!=s.vigil.stage) or ((at_tale() or at_site()) and site_changed):vigil.open(self)
  if previous_stage=="oath" and s.vigil.stage=="":
   note="Клятва исполнена    ·    +12 пепла    +2 сердца" if not s.town and not s.dead else "Клятва нарушена    ·    Ставка сгорела"
   note_until=Time.get_ticks_msec()+3600
   cue("knell")
- if (cmd.begins_with("bell ") and not s.combat) or (previous_site!="" and site_changed):
+ if (cmd.begins_with("bell ") and not s.combat) or ((previous_site!="" or had_tale) and site_changed):
   note=s.result
   note_until=Time.get_ticks_msec()+3200
  if persistent and active_run and not cmd.begins_with("new"):
@@ -315,7 +323,7 @@ func step(cmd):
 
 
 const IMPACT=.47
-const KINDS={"wave":"Волна","evade":"Отвод","rescue":"В укрытие","shield":"Щит","drain":"Потеря маны","blast":"Взрыв","shatter":"Раскол","breath":"Дыхание","candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
+const KINDS={"trust":"Поддержка","rift":"Разлад","wave":"Волна","evade":"Отвод","rescue":"В укрытие","shield":"Щит","drain":"Потеря маны","blast":"Взрыв","shatter":"Раскол","breath":"Дыхание","candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
 const SIGNS={"fire":"▲","poison":"◆","frost":"✦","stone":"■","vampiric":"▼"}
 var journal=false
 var journal_paused=false
@@ -369,6 +377,7 @@ func draw_journal():
 func event_color(ev):
  if signs.TONES.has(ev.Kind):return signs.TONES[ev.Kind]
  if not KINDS.has(ev.Kind):return JADE if ev.Amount>=0 else GOLD
+ if ev.Kind=="rift":return RED
  if ev.Kind=="crit":return GOLD
  if ev.Kind=="poison":return TINT.poison
  if ev.Kind=="enchant":return Color("d49aff")
@@ -378,7 +387,7 @@ func event_color(ev):
 func add_numbers(next):
  var lanes={}
  for ev in next.get("events",[]):
-  if ev.Amount==0:continue
+  if ev.Amount==0 and ev.Kind not in ["trust","rift"]:continue
   var key=int(ev.Target)
   var pt=Vector2.ZERO
   if key<0:pt=hero_pos(-1-key)
@@ -390,7 +399,7 @@ func add_numbers(next):
   lanes[key]=lane+1
   var at=t+action.get("duration",.79/speed)*IMPACT
   if ev.Kind in ["poison","potion","escape"]:at=t+.06/speed
-  var label="%+d"%ev.Amount
+  var label=KINDS[ev.Kind] if ev.Kind in ["trust","rift"] else "%+d"%ev.Amount
   if not KINDS.has(ev.Kind):label=ev.Kind+" "+label
   if ev.Kind in ["crit","poison","potion","leech","enchant","revive","retaliate","blast","shatter","breath"]:label=KINDS[ev.Kind]+" "+label
   damage.append([pt-Vector2(0,lane*24),label,at,event_color(ev),ev.Kind=="crit" or signs.TONES.has(ev.Kind),.65/sqrt(float(speed)),ev.Kind])
@@ -2185,7 +2194,7 @@ func title_screen():
  txt("F3   Полевой справочник",70,670,16,GOLD)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.47.0",1190,709,16,GOLD)
+ txt("0.48.0",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service

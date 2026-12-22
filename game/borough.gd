@@ -612,7 +612,7 @@ func update_world(dt):
  combat_light()
  var screen=game.press.material
  screen.set_shader_parameter("crypt",1. if scene_id in ["arena","map","sample"] else 0.)
- screen.set_shader_parameter("vigil",1. if scene_id in ["chapel","exhibit"] else 0.)
+ screen.set_shader_parameter("vigil",1. if scene_id in ["chapel","exhibit","observatory"] else 0.)
  screen.set_shader_parameter("clock",game.t)
  screen.set_shader_parameter("crisis",.48 if scene_id=="arena" and game.s.journey.warning!="" else 0.)
  cutaway()
@@ -654,6 +654,7 @@ func carry(a,beat,sway):
  HeroMotion.carry(a,beat,sway)
 
 var reliquary
+var observatory
 var night_hall
 var spark=StandardMaterial3D.new()
 var moon_rim=OmniLight3D.new()
@@ -700,7 +701,7 @@ func refresh_stage(dt):
  var mode=("arena" if game.show_arena else "sample") if gallery else ("gate" if game.start else ("town" if s.town else ("arena" if s.combat else "map")))
  if game.menu and game.start and not gallery:mode="camp"
  if game.book>=0:mode="book"
- if game.deciding():mode="chapel"
+ if game.deciding():mode="observatory" if game.at_tale() else "chapel"
  if game.camping() or (gallery and game.camp_preview):mode="rest"
  var b=game.preview if gallery else (0 if s.town else game.biome())
  if game.city_ui.opened:mode="exhibit"
@@ -722,7 +723,7 @@ func refresh_stage(dt):
    for part in capital.find_children("*","MeshInstance3D",true,false):
     part.visible=mode=="town" or part.name in ["Ward8","Promenades"]
   hall.visible=inside or mode in ["camp","rest"]
-  field.visible=not outdoors and not hall.visible and mode not in ["chapel","exhibit"]
+  field.visible=not outdoors and not hall.visible and mode not in ["chapel","exhibit","observatory"]
   if mode=="exhibit" and not night_hall:
    night_hall=preload("res://night_hall.gd").new()
    add_child(night_hall)
@@ -733,6 +734,11 @@ func refresh_stage(dt):
    add_child(reliquary)
    reliquary.setup(self)
   if reliquary:reliquary.visible=mode=="chapel"
+  if mode=="observatory" and not observatory:
+   observatory=preload("res://observatory.gd").new()
+   add_child(observatory)
+   observatory.setup(self)
+  if observatory:observatory.visible=mode=="observatory"
   warm=false
   for i in actors.size():
    var a=actors[i]
@@ -785,7 +791,7 @@ func refresh_stage(dt):
   actors[0].root.visible=true
   night_hall.exhibit(self,game.city_ui,changed)
   return
- if mode=="chapel":
+ if mode in ["chapel","observatory"]:
   if changed:
    for l in lamps:l.visible=false
    light_count=0
@@ -793,7 +799,8 @@ func refresh_stage(dt):
    shine(Vector3(0,2.26,1.42),Color("ff751b"),5.21)
    shine(Vector3(0,5.1,-.38),Color("81beed"),6.)
    lamps[3].light_energy=3.1
-  reliquary.frame(self,game.t,s.vigil.stage=="spoils")
+  if mode=="observatory":observatory.present(self,game.t)
+  else:reliquary.frame(self,game.t,s.vigil.stage=="spoils")
   return
  if mode in ["camp","rest"]:
   var resting=mode=="rest"

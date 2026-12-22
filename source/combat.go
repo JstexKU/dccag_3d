@@ -90,9 +90,9 @@ func (m *Model) startCombat(pos Point, pack *MonsterPack) {
 		speedPenalty = 2
 	}
 
-	relicSpeed := 0
+	relicSpeed := m.omenSpeed()
 	if m.Relic != nil {
-		relicSpeed = m.Relic.SpeedBonus
+		relicSpeed += m.Relic.SpeedBonus
 	}
 	frost := frostPenalty(pack)
 

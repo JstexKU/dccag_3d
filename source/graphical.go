@@ -61,6 +61,10 @@ func main() {
 			enc.Encode(m.cityView(k, rations))
 			continue
 		}
+		if k == "chronicle" {
+			enc.Encode(m.chronicleView())
+			continue
+		}
 		if k == "codex" {
 			enc.Encode(fieldGuide())
 			continue
@@ -88,7 +92,7 @@ func main() {
 		before := m.Gold
 		result := ""
 		manualRest := false
-		if k != "tick" && loaded == nil && !strings.HasPrefix(k, "path ") && !strings.HasPrefix(k, "bag ") {
+		if k != "tick" && loaded == nil && !strings.HasPrefix(k, "path ") && !strings.HasPrefix(k, "bag ") && !strings.HasPrefix(k, "attune ") {
 			goal = -1
 		}
 		if strings.HasPrefix(k, "new") {
@@ -116,6 +120,10 @@ func main() {
 				m.Journey.Summary = false
 			case m.Journey.Summary:
 				result = "Enter · продолжить"
+			case m.Chronicle.Offer != nil && k != "m":
+				result = m.decideEncounter(k)
+			case !drafting && strings.HasPrefix(k, "attune "):
+				result = m.attune(k)
 			case m.Site != "" && k != "m":
 				result = m.chooseSite(k)
 			case m.Vigil.pending() && k != "m":
@@ -196,6 +204,9 @@ func main() {
 			}
 		}
 		m.ensureIDs()
+		if loaded == nil && !drafting && (k == "tick" || k == "left" || k == "right" || k == "up" || k == "down") {
+			m.meet(seed)
+		}
 		if !drafting && loaded == nil {
 			m.applyPlans()
 		}
@@ -286,6 +297,12 @@ func main() {
 		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
 		reply["vigil"] = m.vigilInfo()
 		reply["site"] = m.siteView()
+		reply["tale"] = m.taleView()
+		reply["promise"] = m.promise()
+		reply["memory"] = ""
+		if n := len(m.Chronicle.Entries); n > 0 {
+			reply["memory"] = m.Chronicle.Entries[n-1]
+		}
 		reply["shroud"] = m.Shroud
 		reply["city"] = m.cityState()
 		reply["crossing"] = m.approachInfo()

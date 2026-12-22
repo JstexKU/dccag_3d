@@ -115,6 +115,9 @@ func (e *expedition) restore() (err error) {
 			return invalid
 		}
 	}
+	if !m.validChronicle() {
+		return invalid
+	}
 	m.entryGold = e.Entry
 	m.receipts = e.Receipts
 	m.columns = e.Columns

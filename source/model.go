@@ -32,6 +32,7 @@ const (
 )
 
 type Model struct {
+	Chronicle          Chronicle
 	City               CityLedger
 	Site               string
 	Offering           int

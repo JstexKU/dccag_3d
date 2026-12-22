@@ -1,8 +1,8 @@
 extends Node3D
 # A freestanding chapel, built once on first use. All measurements in metres.
 var hanging=[]
-var yoke=Node3D.new()
-var tongue=Node3D.new()
+var yoke
+var tongue
 var wicks=[]
 var stone
 var brass
@@ -53,6 +53,8 @@ func ring(parent,p,r,width,mat):
  return piece(parent,torus,mat,p)
 
 func setup(world):
+ yoke=Node3D.new()
+ tongue=Node3D.new()
  stone=finish("363938")
  bronze=finish("93603b",.58,.44)
  brass=finish("deb878",.65,.33)

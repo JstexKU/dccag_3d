@@ -8,6 +8,7 @@ const FOG=Color("b1bdbb")
 const RUST=Color("ee956d")
 const SAGE=Color("acccb7")
 const NIGHT=Color("101415f7")
+var tale=preload("res://tale.gd").new()
 var letters=FontFile.new()
 var selection=0
 var remaining=0.
@@ -67,7 +68,7 @@ func embers(g,at,t,span=1.):
 func open(g):
  entered=g.t
  remaining=TIME_TO_CHOOSE
- selection=int(g.s.site.auto)-1 if g.at_site() else 0
+ selection=int(g.s.tale.auto)-1 if g.at_tale() else (int(g.s.site.auto)-1 if g.at_site() else 0)
  held=g.s.manual
  g.cue("knell",-5)
 
@@ -75,7 +76,7 @@ func option_rect(i):
  return Rect2(674,245+i*93,517,82)
 
 func choose(g,i):
- g.step(("site " if g.at_site() else "bell ")+str(i+1))
+ g.step(("tale " if g.at_tale() else ("site " if g.at_site() else "bell "))+str(i+1))
  if g.at_site():
   held=true
   g.cue("knell",-12)
@@ -91,7 +92,7 @@ func frame(g,dt):
  g.update_portraits()
  if not held:
   remaining-=dt
-  if remaining<=0:choose(g,int(g.s.site.auto if g.at_site() else g.s.vigil.auto)-1)
+  if remaining<=0:choose(g,int(g.s.tale.auto if g.at_tale() else (g.s.site.auto if g.at_site() else g.s.vigil.auto))-1)
  g.queue_redraw()
 
 func offer(g,j):
@@ -101,6 +102,7 @@ func offer(g,j):
  g.queue_redraw()
 
 func handle(g,e):
+ if g.at_tale() and tale.input(g,self,e):return
  if e is InputEventKey and e.pressed and not e.echo:
   match e.keycode:
    KEY_1,KEY_2,KEY_3:choose(g,e.keycode-KEY_1)
@@ -129,7 +131,7 @@ func handle(g,e):
     g.menu_index=0
     g.paused=true
    KEY_F5:g.save_progress()
- elif e is InputEventMouseMotion or e is InputEventMouseButton:
+ elif not g.at_tale() and (e is InputEventMouseMotion or e is InputEventMouseButton):
   if g.s.site.get("kind")=="altar" and e is InputEventMouseButton and e.button_index==1 and e.pressed:
    for j in 5:
     if Rect2(18+250*j,610,242,94).has_point(e.position):
@@ -143,6 +145,9 @@ func handle(g,e):
  g.queue_redraw()
 
 func draw(g):
+ if g.at_tale():
+  tale.draw(g,self)
+  return
  var v=g.s.vigil
  var site=g.s.site
  var encounter=g.at_site()
@@ -192,6 +197,8 @@ func draw(g):
   status="Решение за вами    ·    P   Продолжить отсчёт" if held else ("Авто  %d   через  %d с     ·     P   Без таймера"%[site.auto if encounter else v.auto,ceili(remaining)])
   g.draw_rect(Rect2(675,541,515*remaining/TIME_TO_CHOOSE,2),HONEY)
  g.center(status,932,576,16,FOG,524)
+ if not encounter and g.s.memory!="" and Time.get_ticks_msec()<g.note_until and g.note==g.s.memory and g.writing_error=="":
+  g.center(g.note,630,35,17,HONEY,1096)
  g.box(Rect2(44,534,532,76),COPPER,NIGHT)
  if encounter:
   g.center(g.s.result if g.s.result!="" else info.advice,310,564,16,RUST if g.s.result!="" else PALE,500)

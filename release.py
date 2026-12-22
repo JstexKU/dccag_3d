@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.47.0"
+VERSION = "0.48.0"
 REVIEW = {"turntable.gd", "pose_contacts.gd", "workshop.gd"}
 EXCLUDED = {".godot", ".git", "__pycache__", "runtime"}
 

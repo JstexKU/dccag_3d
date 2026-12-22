@@ -22,6 +22,7 @@ const BOOK=Rect2(19,12,395,59)
 const HUB=Rect2(433,14,180,46)
 const BAG=Rect2(620,14,117,46)
 const GOALS=Rect2(743,14,122,46)
+var chronicle=preload("res://chronicle.gd").new()
 var opened=false
 var selected=0
 var shade=GradientTexture2D.new()
@@ -46,6 +47,7 @@ func entries(g):
   rows.append(["U","Рюкзак отряда",KEY_U])
   if g.s.reports:rows.append(["O","Итоги вылазки",KEY_O])
  rows.append_array([["T","Тактика отряда",KEY_T],["F4","Пути героев",KEY_F4],["F3","Полевой справочник",KEY_F3],["L","Журнал боя",KEY_L],["F9","Настройки",KEY_F9]])
+ rows.append(["F11","Реликвии и узы",KEY_F11])
  return rows
 
 func row(i):
@@ -59,6 +61,9 @@ func can_order(g):
  return d.has("main") and g.s.waiting and not d.safe and not g.s.vigil.candle
 
 func dispatch(g,code):
+ if code==KEY_F11:
+  chronicle.show(g,true)
+  return
  opened=false
  var key=g.prefs_ui.mapping.get(code,code)
  g.demo_key(key)
@@ -69,6 +74,10 @@ func handle(g,e):
  var key=g.prefs_ui.translate(e).keycode if e is InputEventKey and e.pressed and not e.echo else KEY_NONE
  var click=e is InputEventMouseButton and e.pressed and e.button_index==1
  var pt=e.position if click else Vector2.ZERO
+ if chronicle.opened:return chronicle.handle(g,e,key,click)
+ if not opened and key==KEY_F11 and not g.paused:
+  chronicle.show(g,false)
+  return true
  if opened:
   var items=entries(g)
   if key in [KEY_ESCAPE,KEY_H] or (click and (pt.x<730 or pt.y<144 or pt.x>1235 or pt.y>668)):opened=false
@@ -303,7 +312,7 @@ func panel(g):
  if s.combat:guide=["Q   Прикрыть цель      E   Отвести её за 5 MP","Красный круг — цель, оранжевый — волна. D   Щит"]
  g.txt(guide[0],91,561,16,SOFT,580)
  g.txt(guide[1],91,589,16,SOFT,580)
- g.txt("P   Пауза     Tab   Скорость     B   Музыка     V   Звуки",91,622,15,SOFT,574)
+ g.txt(s.promise if s.promise else "P   Пауза     Tab   Скорость     B   Музыка     V   Звуки",91,622,15,MINT if s.promise else SOFT,574)
  var items=entries(g)
  for i in items.size():
   var r=row(i)
@@ -312,7 +321,7 @@ func panel(g):
   else:g.draw_line(r.position+Vector2(0,44),r.end,Color(LINE,.48))
   g.txt(items[i][0],r.position.x+22,r.position.y+28,16,SYM,53)
   g.txt(items[i][1],r.position.x+83,r.position.y+28,18,LIGHT if on else PALE,337)
- g.txt("↑ ↓   Выбор      Enter   Открыть",783,619,16,SOFT,370)
+ g.txt("↑ ↓   Выбор      Enter   Открыть",783,636,16,SOFT,370)
 
 func threat(g):
  var d=danger(g)
@@ -402,4 +411,5 @@ func draw(g):
   if hint:
    inset(g,Rect2(1002,78,256,37),LINE)
    g.center(hint,1130,102,15,LIGHT,238)
- if opened:panel(g)
+ if chronicle.opened:chronicle.draw(g)
+ elif opened:panel(g)

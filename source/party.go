@@ -44,6 +44,9 @@ func (m *Model) addStress(h *Hero, amt int) {
 // reduceStress возвращает величину стресса после всех снижений: реликвия, раса,
 // предметы (не больше 50%) и призвание «Вдохновитель».
 func (m *Model) reduceStress(h *Hero, amt int) int {
+	if m.Chronicle.Worn == artifactHalo {
+		amt = amt * 4 / 5
+	}
 	if m.Relic != nil && m.Relic.StressRes > 0 {
 		amt = amt * (100 - m.Relic.StressRes) / 100
 	}

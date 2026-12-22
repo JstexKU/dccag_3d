@@ -30,6 +30,7 @@ func click(p):
 func run():
  assert(not game.persistent)
  test_signs()
+ await test_chronicle()
  await test_city()
  await test_hud()
  begin()
@@ -307,3 +308,74 @@ func test_hud():
  assert(game.paths_ui.opened and not game.hud.opened)
  game.demo_key(KEY_ESCAPE)
  print("HUD PASS · threat, ward, pause, journal, rescue, return, bag and paths")
+
+
+func meet(seed):
+ game.start=true
+ game.landing=false
+ game.menu=true
+ game.step("new"+str(seed))
+ game.demo_key(KEY_F2)
+ for i in 200:
+  game.step("tick")
+  if game.at_tale():break
+ assert(game.at_tale())
+ game._process(.01)
+ assert(game.district.scene_id=="observatory")
+
+func test_chronicle():
+ meet(42)
+ var story=game.s.tale
+ var scene=game.district.observatory
+ assert(story.name=="Последний караул" and story.prize==0)
+ assert(scene.exhibits[0].visible and game.vigil.selection==1)
+ assert(game.district.actors.filter(func(a):return a.root.visible).size()==2)
+ var partner=story.partner
+ game.demo_key(KEY_RIGHT)
+ assert(game.s.tale.partner!=partner and game.vigil.held)
+ click(game.vigil.tale.PREV.get_center())
+ assert(game.s.tale.partner==partner)
+ var steps=game.s.steps
+ game._process(26.)
+ assert(game.at_tale() and game.s.steps==steps)
+ click(game.vigil.tale.option(0).get_center())
+ assert(not game.at_tale() and game.s.promise!="")
+ for i in 180:
+  game.step("tick")
+  if game.at_bell():break
+ assert(game.at_bell() and game.s.memory.contains("Венец") and game.s.promise=="")
+ game.demo_key(KEY_3)
+ game._process(.01)
+ game.demo_key(KEY_H)
+ click(game.hud.row(game.hud.entries(game).size()-1).get_center())
+ var ui=game.hud.chronicle
+ assert(ui.opened and ui.info.worn==1 and ui.info.items.size()==11)
+ steps=game.s.steps
+ game._process(12.)
+ assert(game.s.steps==steps)
+ click(ui.tab(1).get_center())
+ assert(ui.page==1 and ui.info.bonds[ui.cursor].rank==-1)
+ game.queue_redraw()
+ await process_frame
+ await process_frame
+ game.demo_key(KEY_RIGHT)
+ assert(ui.page==2 and ui.info.entries.size()==1)
+ game.demo_key(KEY_ESCAPE)
+ assert(game.hud.opened and not ui.opened)
+ game.demo_key(KEY_H)
+ game.demo_key(KEY_F11)
+ assert(ui.opened and ui.page==0)
+ game.demo_key(KEY_DOWN)
+ game.demo_key(KEY_ENTER)
+ assert(ui.info.worn==1)
+ game.demo_key(KEY_F11)
+ assert(not game.hud.opened and not ui.opened)
+ meet(61)
+ assert(game.s.tale.rare=="stars" and scene.exhibits[9].visible)
+ game.demo_key(KEY_3)
+ assert(not game.at_tale() and game.s.promise=="")
+ meet(4)
+ assert(game.s.tale.rare=="thread")
+ game._process(18.)
+ assert(not game.at_tale() and game.s.promise!="")
+ print("Chronicle PASS · observatory, partner, timer, vow, collection, bonds, history and rare visitors")
