@@ -125,7 +125,15 @@ func (m *Model) executeCombatTurn() {
 		}
 
 		switch cmd.Kind {
-		case CmdGuard:
+		case CmdRescue:
+			h.MP -= escapeCost
+			m.Combat.Evacuated = true
+			m.emitBattle(m.trace.actor, -1-m.Combat.Marked, "rescue", 0)
+			return
+		case CmdGuard, CmdCover:
+			if cmd.Kind == CmdCover {
+				m.Combat.Marked = -1 - m.trace.actor
+			}
 			m.manualGuard(h)
 			m.emitBattle(m.trace.actor, m.trace.actor, "guard", 0)
 			return
@@ -771,12 +779,20 @@ func (m *Model) executeCombatTurn() {
 		if mob.IsDead {
 			return
 		}
-		if m.tickMonsterStatuses(mob) { // яд клинка может убить монстра до его хода
+		if m.tickMonsterStatuses(mob) {
+			m.Combat.Aimer = 0 // яд клинка может убить монстра до его хода
 			return
 		}
 
-		victim := m.regionalTarget(mob, m.SelectTarget())
+		victim := m.strikeTarget(mob)
 		victim, charged := m.prepare(mob, victim)
+		if charged {
+			m.sweep(mob)
+			if m.Combat.Evacuated {
+				m.emitBattle(mob.ID, -1-m.Combat.Marked, "evade", 0)
+				return
+			}
+		}
 		if victim == nil {
 			return
 		}

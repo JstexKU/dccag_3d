@@ -75,9 +75,7 @@ func colors_for(g,h):
  return archive[key].map(func(value):return int(value))
 
 func button(g):
- if g.s.town:
-  return Rect2(18,76,254,45) if g.s.visit else Rect2(1031,74,232,38)
- return Rect2(18,291,353,35)
+ return g.hud.HUB
 
 func available(g):
  if g.s.is_empty() or not g.district or g.failure!="":return false
@@ -90,25 +88,6 @@ func hud(g):
    var label=seat(g,j)
    g.box(label,g.GOLD if label.has_point(g.get_local_mouse_position()) else BRASS,BLACK)
    g.center(guests[j].name+"  ·  "+guest_labels[j],label.get_center().x,label.get_center().y+6,15,PALE,179)
- var r=button(g)
- var c=g.s.city
- var active=r.has_point(g.get_local_mouse_position())
- var accent=g.GOLD if active else g.JADE
- var b=c.bounty
- var ready=c.ready
- var title="F1   Дела столицы"
- if g.s.visit and int(g.s.phase) not in [1,2,4]:title="F1   "+TABS[venue_tab(g)]+"   ·   Услуги"
- if g.s.town and not g.s.visit and ready:title="F1   Сдать заказ"
- if not g.s.town:
-  title="F1    Сырьё  %d    ·    Трофеи  %d"%[c.cargo.Ore,c.cargo.Relics]
-  if b.Land>0:title+="    ·    Заказ  %d/%d"%[b.Done,b.Need]
- g.box(r,g.GOLD if active or ready else BRASS,BLACK)
- g.center(title,r.get_center().x,r.get_center().y+6,16,g.GOLD if ready else accent,r.size.x-14)
- if not g.s.town and (c.elixir==g.biome()+1 or c.rumor==g.biome()+1):
-  var state=[]
-  if c.elixir==g.biome()+1:state.append("Настой · защита 25%")
-  if c.rumor==g.biome()+1:state.append("Слух")
-  g.center("   /   ".join(state),184,350,16,g.JADE,315)
 
 func venue_tab(g):
  if not g.s.visit:return 1 if g.s.city.bounty.Land else 0

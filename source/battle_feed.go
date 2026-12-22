@@ -211,7 +211,7 @@ func (m *Model) initiative() []J {
 			if ranged(a) {
 				row["intent"] = "Дальняя атака"
 			}
-			if c.Pack.IsMiniBoss && a.ID == 1 && threats[a.Type] != "" {
+			if c.telegraphs(a) {
 				row["intent"] = "Подготовка"
 				if c.Charged {
 					row["intent"] = strings.Split(threats[a.Type], " · ")[0]

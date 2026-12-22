@@ -31,6 +31,7 @@ func run():
  assert(not game.persistent)
  test_signs()
  await test_city()
+ await test_hud()
  begin()
  game.demo_key(KEY_M)
  game._process(18.)
@@ -244,3 +245,65 @@ func test_city():
  game.demo_key(KEY_F1)
  assert(not ui.opened and game.district.scene_id=="hall8")
  print("City PASS · table, route, dusk, recruit, reserve, contract, forge and gate")
+
+func test_hud():
+ begin()
+ game.demo_key(KEY_2)
+ for i in 50:
+  game.step("tick")
+  if game.s.danger.has("main"):break
+ game.demo_key(KEY_M)
+ for i in 20:
+  if game.s.waiting:break
+  game.step("tick")
+ var before=game.s.sequence
+ var target=int(game.s.danger.main)
+ var shape=int(game.s.danger.flanks)
+ assert(game.s.waiting and game.s.danger.canMove and shape>0)
+ game.t+=1.3
+ game._process(.01)
+ var fx=game.district.ritual
+ assert(fx.visible and fx.plates[target].visible)
+ assert(fx.plates.filter(func(p):return p.visible).size()==2)
+ click(game.hud.HELP.get_center())
+ var now=game.t
+ game._process(18.)
+ assert(game.hud.opened and game.t==now)
+ game.demo_key(KEY_A)
+ assert(game.s.sequence==before and game.hud.opened)
+ click(game.hud.row(3).get_center())
+ assert(game.journal and not game.hud.opened)
+ game.demo_key(KEY_ESCAPE)
+ game.demo_key(KEY_H)
+ game.demo_key(KEY_ESCAPE)
+ assert(not game.hud.opened and not game.paused)
+ click(game.hud.MOVE.get_center())
+ assert(game.s.sequence>before and game.s.danger.safe)
+ game.t+=.7
+ game._process(0.)
+ assert(game.hero_pos(target).distance_to(game.seat(target))>65)
+ assert(game.s.danger.flanks==shape and not game.hud.can_order(game))
+ game.demo_key(KEY_M)
+ var found=false
+ for i in 50:
+  game.t+=1.6
+  game.step("tick")
+  if game.s.get("events",[]).any(func(ev):return ev.Kind=="evade"):
+   found=true
+   break
+ assert(found)
+ game.t+=1.3
+ assert(game.hero_pos(target)==game.seat(target))
+ begin()
+ game.demo_key(KEY_3)
+ game._process(.01)
+ click(game.hud.GOALS.get_center())
+ assert(game.hud.opened and not fx.visible)
+ click(game.hud.row(1).get_center())
+ assert(game.pack_open)
+ game.demo_key(KEY_ESCAPE)
+ game.demo_key(KEY_H)
+ game.demo_key(KEY_F4)
+ assert(game.paths_ui.opened and not game.hud.opened)
+ game.demo_key(KEY_ESCAPE)
+ print("HUD PASS · threat, ward, pause, journal, rescue, return, bag and paths")

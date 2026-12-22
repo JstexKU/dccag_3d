@@ -54,8 +54,7 @@ func handle(g,e):
  var click=e is InputEventMouseButton and e.pressed and e.button_index==1
  if not opened:
   if not available(g):return false
-  var button=click and not g.s.combat and not g.s.visit and g.inspected<0 and BUTTON.has_point(e.position)
-  if key!=KEY_F4 and not button:return false
+  if key!=KEY_F4:return false
   from_inspection=g.inspected>=0
   var idx=g.inspected if from_inspection else g.s.party.find_custom(pending)
   select(g,idx if idx>=0 else g.slot)

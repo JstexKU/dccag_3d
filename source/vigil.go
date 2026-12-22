@@ -158,20 +158,11 @@ func (m *Model) salvage(x owned) string {
 // Cover costs the acting hero's entire turn. Reuse normal guard resolution
 // so interruption, damage reduction and turn order stay consistent.
 func (m *Model) coverMarked() {
-	if !m.awaitingCommand() || m.Combat.PotionMenu || m.warning() == "" {
+	if !m.awaitingCommand() || m.Combat.PotionMenu || m.warning() == "" || m.Combat.Evacuated || !m.pendingHero().fit() {
 		return
 	}
-	h := m.pendingHero()
-	if !h.fit() {
-		return
-	}
-	for i, ally := range m.Party {
-		if h == ally {
-			m.Combat.Marked = i
-			m.performManualAction(actionInput{kind: actionGuard})
-			return
-		}
-	}
+	m.Combat.Cmd = ManualCmd{Kind: CmdCover}
+	m.commitManualAction()
 }
 
 func (m *Model) focusEnemy(id int) {

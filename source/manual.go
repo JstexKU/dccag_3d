@@ -28,6 +28,8 @@ const (
 	CmdStrike
 	CmdGuard
 	CmdPotion
+	CmdRescue
+	CmdCover
 )
 
 // ManualCmd — команда игрока для героя, чей ход наступил.

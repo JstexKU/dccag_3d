@@ -202,10 +202,10 @@ func draw(g):
  else:
   g.center("Чёрная свеча поглотит первый удар по метке." if v.candle else "Метка Палача предупреждает об ударе за ход.",310,564,16,PALE,500)
   var mode="Ручной бой" if g.s.manual else "M   Вручную"
-  g.center(mode+"    ·    Q   Принять удар    ·    D   Защита",310,590,15,HONEY,497)
+  g.center(mode+"    ·    Q   Прикрыть    ·    E   Отвести    ·    D   Щит",310,590,15,HONEY,497)
  g.party()
  if site.get("kind")=="altar" and site.has("slot"):
-  corners(g,Rect2(18+250*site.slot,610,242,94),RUST)
+  corners(g,Rect2(18+250*site.slot,626,242,85),RUST)
  var fade=1.-smoothstep(0.,.39,g.t-entered)
  if fade>0.:g.draw_rect(Rect2(0,0,1280,720),Color(.02,.016,.012,fade*.75))
 

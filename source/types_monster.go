@@ -168,20 +168,22 @@ type TurnOrderEntry struct {
 }
 
 type ActiveCombat struct {
-	Awakened     [5]bool
-	EclipseRound int
-	WardRound    int
-	LastVictim   [5]int
-	Interrupted  bool
-	Charged      bool
-	Marked       int
-	Pos          Point
-	Pack         *MonsterPack
-	TurnQueue    []TurnOrderEntry
-	TurnIdx      int
-	Round        int
-	HasBarrel    bool
-	FleeCooldown int
+	Aimer, Aim, Flanks int
+	Evacuated, Raging  bool
+	Awakened           [5]bool
+	EclipseRound       int
+	WardRound          int
+	LastVictim         [5]int
+	Interrupted        bool
+	Charged            bool
+	Marked             int
+	Pos                Point
+	Pack               *MonsterPack
+	TurnQueue          []TurnOrderEntry
+	TurnIdx            int
+	Round              int
+	HasBarrel          bool
+	FleeCooldown       int
 
 	// Ручное управление (см. manual.go)
 	Focus      *Monster  // цель, выбранная игроком

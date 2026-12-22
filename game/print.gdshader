@@ -45,6 +45,10 @@ void fragment(){
  float mist=sin(q.x*1.49+sin(q.y*1.41))+sin(q.y*1.7+q.x*.8-clock*.07);
  base+=vec3(.031,.050,.054)*cool*(.3+.7*crypt)*(.55+.25*mist);
  float grain=paper(floor(p/d))-.5;
+ float beam = sin((p.x+.53*p.y)*21.+.23*clock)+.44*sin((p.x+.54*p.y)*39.-.18*clock);
+ float smoke = smoothstep(.08,.98,p.y)*smoothstep(.38,1.66,mist);
+ base += crypt*(vec3(.039,.071,.091)*smoke + vec3(.034,.059,.073)*smoothstep(.74,1.36,beam)*max(0.,.78-p.y));
+ base *= 1.-crypt*.14*smoothstep(.25,.5,abs(p.x-.5))*(1.-fire);
  base+=grain*.018;
  COLOR=vec4(clamp(base,0.,1.),1.);
 }

@@ -138,6 +138,8 @@ func main() {
 				result = m.chooseApproach(k)
 			case k == "m":
 				m.handover()
+			case k == "rescue":
+				result = m.rescue()
 			case k == "cover":
 				m.coverMarked()
 			case strings.HasPrefix(k, "focus "):
@@ -287,6 +289,8 @@ func main() {
 		reply["shroud"] = m.Shroud
 		reply["city"] = m.cityState()
 		reply["crossing"] = m.approachInfo()
+		m.announceStrike()
+		reply["danger"] = m.dangerView()
 		reply["journey"] = m.progressView()
 		if m.InTown && !m.TownVisit {
 			reply["formation"] = m.Town.formation(m.TownPos)
@@ -334,5 +338,5 @@ func (m *Model) heroCard(h *Hero) J {
 			items[i+1] = piece.DisplayName(m.Lang)
 		}
 	}
-	return J{"persona": h.nature(), "roster": h.RosterID, "paths": h.pathCards(), "path": h.Specialty, "planned": h.Planned, "tuition": h.tuition(), "guild": m.canRetrain(), "state": heroStatus(h), "cost": m.skillPrice(h), "wardrobe": wardrobe(h), "forms": forms, "items": items, "gear": equipment(h), "xp": h.Exp, "need": h.NextLevelExp(), "potions": len(h.Potions), "skin": skin, "style": w, "weapon": label, "sex": h.Gender, "class": h.Class, "lineage": h.RaceName(m.Lang), "name": h.DisplayName(m.Lang), "role": T(m.Lang, "class."+string(h.Class)+".name"), "race": h.Race, "hp": h.HP, "max": h.MaxHP, "mp": h.MP, "mana": h.MaxMP, "level": h.Level, "stress": h.Stress, "active": m.pendingHero() == h}
+	return J{"guard": h.IsGuarding, "persona": h.nature(), "roster": h.RosterID, "paths": h.pathCards(), "path": h.Specialty, "planned": h.Planned, "tuition": h.tuition(), "guild": m.canRetrain(), "state": heroStatus(h), "cost": m.skillPrice(h), "wardrobe": wardrobe(h), "forms": forms, "items": items, "gear": equipment(h), "xp": h.Exp, "need": h.NextLevelExp(), "potions": len(h.Potions), "skin": skin, "style": w, "weapon": label, "sex": h.Gender, "class": h.Class, "lineage": h.RaceName(m.Lang), "name": h.DisplayName(m.Lang), "role": T(m.Lang, "class."+string(h.Class)+".name"), "race": h.Race, "hp": h.HP, "max": h.MaxHP, "mp": h.MP, "mana": h.MaxMP, "level": h.Level, "stress": h.Stress, "active": m.pendingHero() == h}
 }

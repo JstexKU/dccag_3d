@@ -18,6 +18,13 @@ func model(label):
  return doc.generate_scene(state)
 
 func _ready():
+ add_child(ritual)
+ ritual.setup()
+ add_child(moon_rim)
+ moon_rim.omni_range=7.6
+ moon_rim.omni_attenuation=1.38
+ moon_rim.light_color=Color("afd7fe")
+ moon_rim.light_energy=2.65
  capital=model("Capital")
  add_child(capital)
  get_viewport().msaa_3d=Viewport.MSAA_4X
@@ -498,7 +505,8 @@ func build(b,mode,grid,origin):
     tile("pillar"+str(b),p)
     shine(p+Vector3(0,2.45,.9),color)
  if mode!="map":
-  shine(Vector3(-3,3,0),Color("ffb365"),8)
+  shine(Vector3(-5,2.7,1),Color("a7dafa"),9)
+  shine(Vector3(-2,3,-.6),Color("ffb365"),8)
   shine(Vector3(4,3,0),color,8)
  vault.finish(self,color)
  for i in range(used,pool.size()):pool[i].visible=false
@@ -610,6 +618,9 @@ func update_world(dt):
  if not game.menu and game.preview<0 and game.book<0:
   hour=fposmod(hour+dt*24./DAY_SECONDS,24.)
  refresh_stage(dt)
+ ritual.frame(self)
+ moon_rim.visible=scene_id=="arena"
+ if moon_rim.visible:moon_rim.position=ground(Vector2(233,456))+Vector3.UP*3.1
  combat_light()
  var screen=game.press.material
  screen.set_shader_parameter("crypt",1. if scene_id in ["arena","map","sample"] else 0.)
@@ -651,7 +662,9 @@ func carry(a,beat,sway):
 var reliquary
 var night_hall
 var spark=StandardMaterial3D.new()
+var moon_rim=OmniLight3D.new()
 var lit_actors=[]
+var ritual=preload('res://ritual.gd').new()
 
 func combat_light():
  for a in lit_actors:
@@ -663,7 +676,7 @@ func combat_light():
  var amount=sin(hit*PI)
  if amount<=0.:return
  var tone=Color(1.,.72,.42)
- var critical=game.action.a.get("critical",false)
+ var critical=game.action.a.get("critical",false) or game.action.get("finish",false)
  for kind in game.action.wounds.values():
   if game.signs.TONES.has(kind):
    critical=true
@@ -681,7 +694,7 @@ func combat_light():
   if j<beasts.size() and game.action.wounds.has(int(game.action.lineup[j].id)):
    beasts[j].coat(spark)
  if critical and game.impacts:
-  camera.size*=1.-.031*amount
+  camera.size*=1.-(.064 if game.action.get("finish",false) else .031)*amount
   camera.h_offset=sin(hit*TAU*1.6)*.064*amount
   camera.v_offset=cos(hit*TAU*1.8)*.047*amount
 
@@ -999,9 +1012,11 @@ func refresh_stage(dt):
        hurt=sin(PI*clampf((u-.42)/.34,0,1))
        if not s.enemies or not s.enemies.any(func(e):return e.id==h.id):
         fall=smoothstep(.48,.81,u)
-     creature(i,h,ground(at),-1.11,.57 if line.size()>6 else (.77 if line.size()>3 else .92),u if attack else 0.0,hurt,fall)
+     var boss=h.type.begins_with("mini_") or h.type=="dragon"
+     var angle_to_party=-.82 if boss and not attack else -1.11
+     creature(i,h,ground(at),angle_to_party,.57 if line.size()>6 else (.77 if line.size()>3 else .92),u if attack else 0.0,hurt,fall)
      var body=beasts[i]
-     if hurt>0 and game.action.a.get("critical",false):
+     if hurt>0 and (game.action.a.get("critical",false) or game.action.get("finish",false)):
       body.rotation.z-=.26*hurt
       body.position.y+=.21*hurt
       body.position.x+=.37*hurt

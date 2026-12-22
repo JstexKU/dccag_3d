@@ -124,6 +124,7 @@ func (m *Model) progressView() J {
 }
 
 var threats = map[MonsterType]string{
+	MobDragon:          "Выдох · пламя по флангам",
 	MobMiniExecutioner: "Казнь · двойной урон при HP ниже 50%",
 	MobMiniReaver:      "Пожар · отряд получит стресс",
 	MobMiniColossus:    "Таран · пробивает броню",
@@ -147,7 +148,7 @@ func (m *Model) warning() string {
 // A marked hero has a full initiative rotation to guard or interrupt by killing the boss.
 func (m *Model) prepare(mob *Monster, victim *Hero) (*Hero, bool) {
 	c := m.Combat
-	if !c.Pack.IsMiniBoss || mob.ID != 1 || threats[mob.Type] == "" {
+	if !c.telegraphs(mob) {
 		return victim, false
 	}
 	if c.Charged {
@@ -168,6 +169,7 @@ func (m *Model) prepare(mob *Monster, victim *Hero) (*Hero, bool) {
 		if victim == h {
 			c.Marked = i
 			c.Charged = true
+			m.chargeGround(mob, i)
 			m.emitBattle(mob.ID, -1-i, "windup", 0)
 			break
 		}
@@ -179,6 +181,8 @@ func (m *Model) special(mob *Monster, h *Hero, damage int) int {
 		return damage
 	}
 	switch mob.Type {
+	case MobDragon:
+		return damage + max(4, damage/5)
 	case MobMiniExecutioner:
 		if h.HP*2 < h.MaxHP {
 			return damage * 2

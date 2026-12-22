@@ -121,6 +121,31 @@ a=compare(a,'forge',[deal(a,2)])
 assert a['party'][1]['items']==quote['rows'][0]['Preview']['items']
 a=compare(a,'crafted gear',['back'])
 assert step("cityview 2 1 0 1086")['stock'][0]['Ore']==0
+# Preserve the advertised target and the ground pattern across process restarts.
+step('new42')
+step('go')
+for _ in range(250):
+ a=step('tick')
+ if 'aim' in a['danger']:break
+assert 'aim' in a['danger']
+a=compare(a,'ordinary warning',['tick'])
+for _ in range(200):
+ a=step('tick')
+ if a['vigil']['stage']=='bell':break
+step('bell 2')
+for _ in range(50):
+ a=step('tick')
+ if a['danger'].get('name'):break
+a=step('m')
+for _ in range(20):
+ if a['waiting']:break
+ a=step('tick')
+assert a['danger']['canMove'] and a['danger']['flanks']
+target=a['danger']['main']
+a=compare(a,'boss warning',['rescue'])
+assert a['danger']['safe'] and a['danger']['main']==target
+a=compare(a,'rescued ally',['m']+['tick']*12)
+assert any(e['Kind']=='evade' for e in a['history'])
 step('new71');step('go');assert step('save {}')['ok'];step('tick');assert step('save {}')['ok']
 close(p)
 path.write_bytes(b'broken');p=launch()

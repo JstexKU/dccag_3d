@@ -18,17 +18,13 @@ func tab(n):
 func row(n):
  return Rect2(132,161+n*42,362,38)
 
-func badge(battle):
- return Rect2(18,222 if battle else 247,415,36)
-
 func handle(g,e):
  if data.is_empty() or g.seed_entry:return false
  var key=e.keycode if e is InputEventKey and e.pressed and not e.echo else 0
  var click=e is InputEventMouseButton and e.pressed and e.button_index==1
  if not opened:
   if g.pack_open or g.pilot_open or g.journal or g.inspected>=0:return false
-  if key!=KEY_F3:
-   if not click or g.menu or g.start or g.preview>=0 or g.book>=0 or g.s.town or g.deciding() or g.cycle_panel() or g.camping() or not badge(g.s.combat).has_point(e.position):return false
+  if key!=KEY_F3:return false
   opened=true
   index=g.preview if g.preview>=0 else g.biome()
   page=1 if g.edit_mode and g.start and not g.menu else 0
@@ -45,20 +41,6 @@ func handle(g,e):
    for i in 11:
     if row(i).has_point(e.position):index=i
  return true
-
-func hint(g):
- if g.s.dead or g.camping() or data.is_empty():return
- var region=data.regions[g.biome()]
- var c=Color(region.Tint)
- var rect=badge(g.s.combat)
- var y=rect.position.y
- g.box(rect,c if rect.has_point(g.get_local_mouse_position()) else EDGE,NIGHT)
- g.txt("F3",31,y+24,16,c,28)
- g.vigil.lozenge(g,Vector2(70,y+18),5,c)
- var line=region.Hint
- if g.s.combat and g.biome()==9:line="Навык +35%" if int(g.s.queue[0].round if g.s.queue else g.s.round)%2 else "Удар +35%    ·    враги +20%"
- g.txt(line,85,y+24,16,g.IVORY,249 if g.s.shroud else 338)
- if g.s.shroud:g.txt("Покров ×%d"%g.s.shroud,338,y+24,14,g.JADE,90)
 
 func sigil(g,p,r,c,b):
  # Different constellation and facets for every entry.
