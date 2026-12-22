@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"time"
 )
@@ -229,6 +230,11 @@ func (e *expedition) write(path string, rotate bool) error {
 	}
 	if e.World.State == StateDefeat || !rotate {
 		os.Remove(path + ".bak")
+	}
+	// Windows cannot flush a read-only directory handle. The new save
+	// has already been flushed, closed and verified before the rename.
+	if runtime.GOOS == "windows" {
+		return nil
 	}
 	folder, err := os.Open(dir)
 	if err != nil {

@@ -95,9 +95,11 @@ func _ready():
  art.shade=shade
  if DisplayServer.get_name()!="headless":load_bank()
  open_profile()
- core=OS.execute_with_pipe(ProjectSettings.globalize_path("res://dccag-core"),["--campaign",campaign_path] if persistent else [],true)
+ var windows=OS.get_name()=="Windows"
+ var binary="res://dccag-core.exe" if windows else "res://dccag-core"
+ core=OS.execute_with_pipe(ProjectSettings.globalize_path(binary),["--campaign",campaign_path] if persistent else [],true)
  if core.is_empty():
-  failure="Ядро не запущено. Откройте игру через run.sh"
+  failure="Ядро не запущено. Откройте игру через "+("run.bat" if windows else "run.sh")
   return
  init_score()
  if persistent:

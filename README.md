@@ -1,8 +1,13 @@
 # DCCAG • Врата Бездны 0.44.0 «Пепельный звон»
 
-Linux x86_64 · проверено на Godot 4.7.2, OpenGL 3.3
+Linux x86_64 и Windows 10/11 x64 · Godot 4.7.2 · OpenGL 3.3
 
-Распакуйте архив в отдельную папку, откройте в ней терминал и выполните `bash run.sh`. В портативную сборку входят Godot и готовое игровое ядро. При запуске из исходников без папки `runtime` скрипт ищет `godot` в PATH.
+[Скачать игру на GitHub](https://github.com/JstexKU/dccag_3d/releases/tag/v0.44.0)
+
+Распакуйте ZIP целиком в отдельную папку. В архив входят Godot и игровое ядро. Для игры не нужно устанавливать Go, Blender или Godot.
+
+- На Windows откройте `run.bat` двойным щелчком.
+- На Linux откройте терминал в распакованной папке и выполните `bash run.sh`.
 
 ## Первая вылазка
 
@@ -55,7 +60,7 @@ Linux x86_64 · проверено на Godot 4.7.2, OpenGL 3.3
 
 По умолчанию отряд использует Champions.glb. Одетый герой в одном из 560 тестовых сочетаний имеет примерно 988 тысяч треугольников базового уровня детализации. Знаки на доспехах и неполные комплекты меняют число. Горожане и противники сохраняют модели из Atelier.glb.
 
-Для экономии видеопамяти запустите `DCCAG_DETAIL=standard bash run.sh`. Этот режим пропускает загрузку Champions.glb. Настройки и сохранения общие с 0.43.
+Для экономии видеопамяти на Linux запустите `DCCAG_DETAIL=standard bash run.sh`. На Windows откройте cmd в папке игры и выполните `set DCCAG_DETAIL=standard`, затем `run.bat`. Этот режим пропускает загрузку Champions.glb. Настройки и сохранения общие с 0.43.
 
 ## Пути отряда в 0.43
 
@@ -81,7 +86,12 @@ Linux x86_64 · проверено на Godot 4.7.2, OpenGL 3.3
 
 ## Профиль
 
-F5 сохраняет поход. У этой сборки отдельный профиль в `$XDG_DATA_HOME/DCCAG-Gates-Ashen` (обычно `~/.local/share/DCCAG-Gates-Ashen`). Чтобы продолжить старый поход, при закрытой игре скопируйте файлы `expedition.slot`, `expedition.slot.bak` и `expedition.slot.ini`, если они есть, из каталога `DCCAG-Gates` в пустой каталог `DCCAG-Gates-Ashen`. Оригинал останется на месте. Для первого знакомства с колоколом лучше начать новую кампанию.
+F5 сохраняет поход. Версия 0.44.0 использует отдельный профиль.
+
+- Windows — `%APPDATA%\DCCAG-Gates-Ashen`
+- Linux — `$XDG_DATA_HOME/DCCAG-Gates-Ashen`, обычно `~/.local/share/DCCAG-Gates-Ashen`
+
+Чтобы продолжить старый поход, при закрытой игре скопируйте файлы `expedition.slot`, `expedition.slot.bak` и `expedition.slot.ini`, если они есть, из каталога `DCCAG-Gates` в пустой каталог `DCCAG-Gates-Ashen`. Оригинал останется на месте. Для первого знакомства с колоколом лучше начать новую кампанию.
  
 ## Проверки 0.43
 
@@ -459,3 +469,24 @@ godot --headless --path game -s head_test.gd
 
 Модели из game/Hoods.glb загружаются после Regalia. Файл Hoods.blend содержит 21 модель. Для пересборки из корня проекта выполните `blender -b --factory-startup --python-exit-code 1 -P hoods.py`. Пересборка заменяет оба файла, предварительно сохраните ручные правки. Проверка посадки и возврата причёски выполняется командой `godot --headless --path game -s hood_test.gd`.
 # dccag_3d
+
+## Сборка версии 0.44.0
+
+В рабочей копии понадобятся Git LFS, Python 3 и Go 1.24. Запустите команды из корня проекта в Bash. Для запуска на Linux из исходников без папки `runtime` команда `godot` должна быть в PATH.
+
+```bash
+git lfs pull --include='game/*.glb'
+bash build.sh
+(cd source && go test ./...)
+mkdir -p ../build-windows
+(cd source && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w" -o ../../build-windows/dccag-core.exe .)
+```
+
+Для портативной сборки положите официальные исполняемые файлы Godot 4.7.2 в `../runtime-linux/godot` и `../runtime-windows/godot.exe`. В каждом каталоге должны быть файлы `GODOT-LICENSE.txt` и `GO-LICENSES.txt` с лицензиями движка, Go и зависимостей для соответствующей системы.
+
+```bash
+python3 release.py --play-only --platform linux --runtime ../runtime-linux
+python3 release.py --play-only --platform windows --runtime ../runtime-windows --core ../build-windows/dccag-core.exe
+```
+
+Архивы появятся в родительском каталоге. В каждом есть только ядро целевой системы.
