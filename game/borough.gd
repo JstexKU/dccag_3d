@@ -92,25 +92,7 @@ func pose(a,p,dt):
   root.rotation.y=lerp_angle(root.rotation.y,yaw,minf(1,dt*14))
   a.phase+=minf(distance/a.size,dt*3.3)*TAU/(4.*gait[0])
  a.amount=move_toward(a.amount,1.0 if distance>.0001 else 0.0,dt*8)
- var u=a.amount
- a.Spine.rotation=Vector3(gait[2]*u+.016*sin(game.t*2.+a.phase),.105*sin(a.phase)*u,gait[3]*cos(a.phase)*u)
- a.Head.rotation.x=-.048*u+.019*sin(game.t*2.7+a.phase)
- a.Head.rotation.y=-a.Spine.rotation.y*.7
- for side in ["L","R"]:
-  var phase=a.phase+(PI if side=="R" else 0.0)
-  var v=fposmod(phase,TAU)/PI
-  # The foot travels backwards during contact, then lifts and swings forward.
-  var reach=(1.-2.*v if v<1 else -1.+2.*smoothstep(1,2,v))*gait[0]*u
-  var lift=gait[1]*pow(maxf(0,-sin(phase)),2)*u
-  var drop=.715-lift-.055*pow(cos(phase),2)*u
-  var knee=2*acos(clampf(Vector2(drop,reach).length()/.72,0,1))
-  a["Thigh"+side].rotation=Vector3(-atan2(reach,drop)-knee*.5,0,0)
-  a["Knee"+side].rotation=Vector3(knee,0,0)
-  a["Sleeve"+side].rotation.y=0.
-  a["Sleeve"+side].rotation.z=-.16 if side=="L" else .16
-  a["Sleeve"+side].rotation.x=reach*1.25-.18
-  a["Elbow"+side].rotation.x=-.23-.14*u-.19*maxf(0.,-reach*3.)
- root.position.y=.035-.055*pow(cos(a.phase),2)*u
+ HeroMotion.walk(a)
 
 func frame(target,trail,offset,dt,party):
  for i in actors.size():
@@ -150,6 +132,7 @@ var layout={}
 var beasts=[]
 var pigments=preload("res://appearance.gd").new()
 var millinery=JSON.parse_string(FileAccess.get_file_as_string("res://millinery.json"))
+const HeroMotion=preload("res://hero_motion.gd")
 const Physique=preload("res://physique.gd")
 const Wardrobe=preload("res://wardrobe.gd")
 var enamels={}
@@ -375,12 +358,16 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
   put(a["Elbow"+side],"rock_bracer"+str(int(sex)) if stone else "vambrace")
   put(a["Thigh"+side],"trouser")
  a.weapon=weapon
- a.wristL.rotation.z=.91 if weapon in ["axe","spell","hammer","mace"] else (.53 if weapon=="bow" else .73)
- a.wristL.rotation.y=-1.24 if weapon=="bow" else 0.
- a.wristR.rotation.z=-.78 if weapon in ["claw","knives","fist"] else -.09
+ a.rhythm=HeroMotion.RHYTHM[race]
+ a.shield=job in ["tank","paladin"]
+ var roll=.91 if weapon in ["axe","spell","hammer","mace"] else (.53 if weapon=="bow" else .73)
+ a.gripL=Vector3(.83,-1.24 if weapon=="bow" else 0.,roll)
+ a.gripR=Vector3(.81,0.,-.78 if weapon in ["claw","knives","fist"] else -.09)
+ a.wristL.rotation=a.gripL
+ a.wristR.rotation=a.gripR
  a.main.visible=weapon!="" and gear[0]>=0
  if a.main.visible:put(a.main,"item_"+weapon,gear[0])
- a.off.visible=a.main.visible and (job in ["tank","paladin"] or weapon in ["claw","knives","fist"])
+ a.off.visible=a.main.visible and (a.shield or weapon in ["claw","knives","fist"])
  if a.off.visible:put(a.off,"item_"+(weapon if weapon in ["knives","claw","fist"] else "shield"),gear[0])
  Wardrobe.outfit(self,a,race,job,gear,details)
  Wardrobe.tailor(self,a,race,sex,style,gear,details,picks)
@@ -632,22 +619,28 @@ func update_world(dt):
   a.Pack.rotation.x=-.07-.065*absf(beat)
   a.Pack.rotation.z=beat*.064
   a.Hat.rotation.x=0. if a.soft_hood else .022*beat+.009*sway
+  if i<5:
+   var awake=scene_id=="gate" or game.s.party[i].hp>0
+   var blink=HeroMotion.blink(game.t,i) if awake and not a.stone.visible else 0.
+   if blink>0. and scene_id=="arena" and game.is_attacker(true,i):
+    var u=game.progress()
+    blink*=1.-smoothstep(0.,.18,u)*(1.-smoothstep(.65,.97,u))
+   if blink!=a.blink:
+    for eye in a.eyes:eye.set_shader_parameter("blink",blink)
+    a.blink=blink
+   if scene_id in ["town","map","gate"] and awake:
+    HeroMotion.idle(a,game.t,i,1.-walk)
+  elif scene_id=="town":
+   # Keep citizen gestures from daily.gd, including working and greeting.
+   a.Spine.rotation.x+=.016*sin(game.t*2.+a.phase)
+   a.Head.rotation.x+=.019*sin(game.t*2.7+a.phase)
   if scene_id in ["town","map","gate"]:
    carry(a,beat,sway)
   var movement=Vector4(game.t*2.8+i*1.31,a.phase,walk,attack)
   for cloth in a.fabric:cloth.set_shader_parameter("motion",movement)
 
 func carry(a,beat,sway):
- if a.weapon=="bow":a.ElbowL.rotation.x-=.19
- var tilt=.28 if a.weapon in ["spell","bow"] else (.86 if a.weapon in ["knives","dagger"] else .54)
- a.wristL.rotation.x=clampf(tilt-.87*(a.SleeveL.rotation.x+a.ElbowL.rotation.x)+.043*beat+.018*sway,.54,1.76)
- var left_tilt=.82 if a.weapon=="knives" else .23
- a.wristR.rotation.x=clampf(left_tilt-.87*(a.SleeveR.rotation.x+a.ElbowR.rotation.x)-.047*beat-.018*sway,.43,1.76)
- a.wristL.rotation.y=(-1.24 if a.weapon=="bow" else 0.)+.075*beat
- a.SleeveL.rotation.x+=.028*sway
- a.SleeveR.rotation.x+=.032*sway
- if a.main.visible:a.SleeveL.rotation.z=-.60 if a.weapon=="bow" else -.39
- if a.off.visible:a.SleeveR.rotation.z=.35
+ HeroMotion.carry(a,beat,sway)
 
 var reliquary
 var spark=StandardMaterial3D.new()
@@ -755,9 +748,8 @@ func refresh_stage(dt):
   dress(a,h.race,h.sex,h["class"],h.skin,outfit,i,game.looks[i],h.wardrobe)
   a.root.visible=h.hp>0 or mode=="arena" or mode=="gate"
   a.root.scale=Vector3(a.width,1,1)*a.size
-  a.wristL.rotation.x=.83
-  a.wristR.rotation.x=.81
-  a.wristL.rotation.y=-1.24 if a.weapon=="bow" else 0.
+  a.wristL.rotation=a.gripL
+  a.wristR.rotation=a.gripR
  for mob in beasts:mob.visible=false
  for shade in fx:shade.visible=false
  marks.clear()
@@ -880,78 +872,19 @@ func refresh_stage(dt):
    for i in 5:
     var h=s.party[i]
     var pt=game.hero_pos(i)
-    var swing=0.0
-    if game.is_attacker(true,i):
-     pt=game.attack_pos(pt)
-     swing=sin(game.progress()*PI)
+    var active=game.is_attacker(true,i)
+    if active:pt=game.attack_pos(pt)
     var target=not game.action.is_empty() and game.action.a.get("victim",-1)==i
     var u=game.progress()
-    var recoil=sin(PI*clampf((u-.39)/.42,0,1)) if target else 0
+    var recoil=sin(PI*clampf((u-.39)/.42,0,1)) if target else 0.
     var result=game.action.a.get("outcome","hit") if target else ""
     pt+=Vector2(-51,16)*recoil if result=="dodge" else Vector2(-13,0)*recoil
-    var active=game.is_attacker(true,i)
-    var style=game.action.a.style if active else ""
-    var strike=smoothstep(.22,.48,u)*(1-smoothstep(.54,.91,u)) if active else 0
-    place(actors[i],pt,1.41,swing,.94)
     var a=actors[i]
+    place(a,pt,1.41,0.,.94)
+    var style=game.action.a.style if active else ""
     var critical=game.action.get("a",{}).get("critical",false)
-    a.Spine.rotation.x=(-.51 if critical else -.31)*recoil+.15*strike
-    if result=="dodge":
-     a.root.rotation.y+=.74*recoil
-     a.root.rotation.z=-.22*recoil
-     a.KneeR.rotation.x+=.66*recoil
-    elif result in ["block","guarded"]:
-     a.root.position.y-=.12*recoil
-     a.Spine.rotation.y-=.43*recoil
-     a.ElbowR.rotation.x-=.62*recoil
-    if critical and active:a.root.rotation.z+=.17*sin(TAU*u)
-    if result in ["block","guarded"]:a.SleeveR.rotation.x-=1.1*recoil
-    if style in ["hammer","axe"]:
-     a.SleeveL.rotation.x=-.3-2.23*swing+1.67*strike
-     a.wristL.rotation.x=1.04+.72*strike
-     a.ElbowL.rotation.x=-.58+.51*strike
-     a.SleeveL.rotation.x+=.47*strike
-    elif style=="bow":
-     a.SleeveL.rotation.x=-.3-1.05*swing
-     a.SleeveR.rotation.x=-.22-.68*swing
-     a.ElbowR.rotation.x=-.4-1.27*swing+.85*strike
-     a.wristL.rotation.x=1.54
-    elif style in ["knives","claw","fist","thrust"]:
-     a.SleeveL.rotation.x=-.28-1.05*strike
-     a.SleeveR.rotation.x=-.25-1.3*sin(PI*clampf((u-.34)/.5,0,1))
-     a.Spine.rotation.y+=.62*strike
-    elif style in ["spell","heal","song"]:
-     a.SleeveR.rotation.x=-.3-1.73*swing
-     a.wristL.rotation.x=1.02+.63*swing
-     a.ElbowL.rotation.x+=.37*swing
-    elif style=="guard":
-     a.SleeveR.rotation.x=-.34-1.21*strike
-     a.SleeveL.rotation.x=-.41-.72*strike
-     a.ElbowR.rotation.x=-.64-.79*strike
-     a.root.position.y-=.15*strike
-    elif active:
-     a.Spine.rotation.y+=1.02*strike-.44*swing
-     a.SleeveL.rotation.z=-.36-.29*sin(TAU*u)
-    if not active or style not in ["blade","axe","hammer"]:a.SleeveL.rotation.z=-.16
-    # Keep the grip connected. Open the shoulder and bring the shield forward.
-    if a.main.visible:
-     a.SleeveL.rotation.z=minf(a.SleeveL.rotation.z,-.41)
-     a.SleeveL.rotation.y=-.38 if a.weapon!="bow" else -.26
-     if a.weapon=="bow":
-      a.SleeveL.rotation.z=-.61
-      a.wristL.rotation.y=-.78
-     elif style in ["hammer","axe"]:
-      a.wristL.rotation.x+=.94*(1.-strike)
-      a.SleeveL.rotation.x=maxf(-1.85,a.SleeveL.rotation.x)
-    if a.off.visible:
-     a.SleeveR.rotation.z=.32
-     a.SleeveR.rotation.y=.32
-     if a.weapon in ["knives","claw","fist"]:
-      a.wristR.rotation.x=clampf(.62-a.SleeveR.rotation.x-a.ElbowR.rotation.x,.81,2.1)
-     if result in ["block","guarded"]:
-      a.SleeveR.rotation.x+=.38*recoil
-      a.ElbowR.rotation.x+=.72*recoil
-      a.wristR.rotation.x+=.52*recoil
+    if h.hp>0:HeroMotion.idle(a,game.t,i,.58)
+    HeroMotion.combat(a,style,u,game.IMPACT,result,recoil,critical)
     if a.specialty and not game.action.is_empty() and u<1.:
      for event in s.get("events",[]):
       if event.Source==-1-i and event.Kind==h.paths[a.specialty-1].Name:

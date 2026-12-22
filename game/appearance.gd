@@ -84,6 +84,8 @@ func individual(actor,id,race,picks,liner):
  var hood=actor.soft_hood and actor.Hat.visible
  var custom=face+style+motif>0 or hood
  var kind=TYPES.find(race)+1
+ actor.eyes=[]
+ actor.blink=0.
  var nodes=[actor.Head]
  if race in ["beastman","dragonkin"]:nodes.append(actor.tail)
  if race=="olongr":nodes.append_array([actor.stone,actor.guardL,actor.guardR,actor.cuirass_kneeL,actor.cuirass_kneeR,actor.ElbowL,actor.ElbowR])
@@ -99,7 +101,9 @@ func individual(actor,id,race,picks,liner):
    var ink=motif if marked else 0
    if not head and ink==0:continue
    var mat=node.get_active_material(i).duplicate()
-   if head:mat.set_shader_parameter("lineage",float(kind))
+   if head:
+    mat.set_shader_parameter("lineage",float(kind))
+    if src.resource_name.begins_with("gaze_") and race!="olongr":actor.eyes.append(mat)
    if head and hood:mat.set_shader_parameter("under_hood",true)
    if custom:mat.set_shader_parameter("features",Vector4(kind if head else -kind,face,-style if liner else style,ink))
    node.set_surface_override_material(i,mat)

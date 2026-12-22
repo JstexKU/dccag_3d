@@ -112,7 +112,9 @@ func run():
  if show:
   review.f.close()
   review.free()
- if not show and not dump:bestiary()
+ if not show and not dump:
+  choreography(a,h)
+  bestiary()
  print("Motion PASS · ",poses," poses · ",angles," angles")
  quit()
 
@@ -142,3 +144,43 @@ func bestiary():
  game.action={}
  game.s.enemies=enemies
  print("Bestiary PASS · 38 attacks × 3 phases")
+
+func choreography(a,h):
+ # The same game time must reproduce the pose and the same blink after a pause.
+ game.action={}
+ h.race="elf"
+ game.t=1.5
+ scene.update_world(0.)
+ assert(a.blink>.95 and not a.eyes.is_empty())
+ for eye in a.eyes:assert(eye.get_shader_parameter("blink")==a.blink)
+ var head=a.Head.global_transform
+ var wrist=a.wristL.global_transform
+ scene.update_world(0.)
+ assert(a.Head.global_transform.is_equal_approx(head))
+ assert(a.wristL.global_transform.is_equal_approx(wrist))
+ game.t=2.2
+ scene.update_world(0.)
+ assert(a.blink==0. and not a.Head.global_transform.is_equal_approx(head))
+ assert(scene.HeroMotion.blink(1.5,1)==0.)
+
+ var draws=0
+ for race in scene.RACES:
+  for sex in 2:
+   for form in range(1,5):
+    var kit=scene.Wardrobe.sample("ranger",form,0,0)
+    scene.dress(a,race,sex,"ranger",kit.skin,kit.kit,0,null,kit.parts)
+    var ready
+    for u in [0.,.25,.44,1.]:
+     a.wristL.rotation=a.gripL
+     a.wristR.rotation=a.gripR
+     scene.place(a,game.hero_pos(0),1.41,0.,.94)
+     scene.HeroMotion.combat(a,"bow",u,game.IMPACT,"",0.,false)
+     var fingers=a.main.to_local(a.wristR.global_position)
+     if u==0.:ready=a.main.global_transform
+     if u==1.:assert(a.main.global_transform.is_equal_approx(ready))
+     if u==.25:
+      # The string runs parallel to Y, .27 behind the bow's grip.
+      assert(absf(fingers.x)<.001 and absf(fingers.z+.27)<.001 and absf(fingers.y)<.3,race)
+      draws+=1
+     if u==.44:assert(fingers.distance_to(scene.HeroMotion.STRING_GRIP)>.10)
+ print("Choreography PASS · pause, blink, ",draws," bow grips, release and recovery")
