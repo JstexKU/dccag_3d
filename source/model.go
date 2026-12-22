@@ -66,6 +66,7 @@ type Model struct {
 	MapWidth         int
 	MapHeight        int
 	Grid             [][]Tile
+	Surveyed         []bool
 	Explored         [][]bool
 	Packs            map[Point]*MonsterPack
 	VisitedFloors    map[int]*FloorState // Кэш посещённых этажей подземелья

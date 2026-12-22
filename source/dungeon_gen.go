@@ -77,6 +77,7 @@ func (m *Model) saveCurrentFloorState() {
 		Grid:    gridCopy,
 		columns: m.columns, Crossing: m.Crossing,
 		Explored:  exploredCopy,
+		Surveyed:  append([]bool(nil), m.Surveyed...),
 		Packs:     packsCopy,
 		ExitPos:   exitPos,
 		StairsPos: stairsPos,
@@ -87,6 +88,7 @@ func (m *Model) saveCurrentFloorState() {
 func (m *Model) restoreFloorState(st *FloorState) {
 	m.columns = st.columns
 	m.Crossing = st.Crossing
+	m.Surveyed = append([]bool(nil), st.Surveyed...)
 	m.MapWidth = st.Width
 	m.MapHeight = st.Height
 
@@ -114,6 +116,7 @@ func (m *Model) initDungeonForFloor(floor int) {
 	// 1. Если этаж уже посещался — загружаем его сохранённое состояние
 	if saved, exists := m.VisitedFloors[floor]; exists && saved != nil {
 		m.restoreFloorState(saved)
+		m.placeCrypts()
 		// Если отряд возвращается на этаж — безопасно ставим его на свободный пол около выхода
 		if saved.ExitPos.X > 0 && saved.ExitPos.Y > 0 {
 			placed := false
@@ -166,6 +169,7 @@ func (m *Model) generateDungeon() {
 }
 
 func (m *Model) generateDungeonWithRNG(random *rand.Rand) {
+	m.Surveyed = make([]bool, m.MapWidth*m.MapHeight)
 	m.columns = make(map[Point]bool)
 	m.Packs = make(map[Point]*MonsterPack)
 	m.Combat = nil
@@ -578,19 +582,43 @@ func (m *Model) generateDungeonWithRNG(random *rand.Rand) {
 	}
 	m.buildApproach(exitPos)
 	m.completeObjectives()
+	m.placeCrypts()
 }
 
 func (m *Model) revealFog() {
+	m.importSurvey()
 	radius := 6
 	for y := m.PartyPos.Y - radius; y <= m.PartyPos.Y+radius; y++ {
 		for x := m.PartyPos.X - radius; x <= m.PartyPos.X+radius; x++ {
 			if x >= 0 && x < m.MapWidth && y >= 0 && y < m.MapHeight {
-				dx := x - m.PartyPos.X
-				dy := y - m.PartyPos.Y
-				if dx*dx+dy*dy <= radius*radius {
-					m.Explored[y][x] = true
+				// Keep the autopilot's original search radius independent of the
+				// player's chart. A change to steering would alter seeded campaigns.
+				dx, dy := x-m.PartyPos.X, y-m.PartyPos.Y
+				if dx*dx+dy*dy > radius*radius {
+					continue
+				}
+				m.Explored[y][x] = true
+				if !m.clearRay(m.PartyPos, Point{x, y}) {
+					continue
+				}
+				m.Surveyed[y*m.MapWidth+x] = true
+				if m.Grid[y][x] == TileWall {
+					continue
+				}
+				// Draw the masonry lining the visible corridor, never what lies beyond.
+				for _, d := range dungeonBFSDirections {
+					a, b := x+d.X, y+d.Y
+					if a >= 0 && b >= 0 && a < m.MapWidth && b < m.MapHeight && m.Grid[b][a] == TileWall {
+						m.Surveyed[b*m.MapWidth+a] = true
+					}
 				}
 			}
+		}
+	}
+	for i := range m.Crossing.Crypts {
+		u := &m.Crossing.Crypts[i]
+		if u.Door.X != 0 && !u.Found && chebyshev(u.Door, m.PartyPos) <= 3 && m.visibleNow(u.Door) {
+			u.Found = true
 		}
 	}
 }

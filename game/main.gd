@@ -5,6 +5,7 @@ const JADE=Color("9acabc")
 const INK=Color("111414f5")
 const RED=Color("e6544a")
 var vigil=preload("res://vigil.gd").new()
+var atlas=preload("res://atlas.gd").new()
 var hud=preload("res://overlay.gd").new()
 var city_ui=preload("res://city.gd").new()
 var signs=preload("res://signs.gd").new()
@@ -215,6 +216,7 @@ func step(cmd):
  if failure!="":return
  var next=bridge(cmd)
  if next.is_empty():return
+ atlas.advance(s,next,cmd)
  var had_tale=not s.get("tale",{}).is_empty()
  var previous_site=s.get("site",{}).get("kind","")
  var previous_stage=s.get("vigil",{}).get("stage","")
@@ -415,6 +417,7 @@ func draw_numbers():
 
 func _process(delta):
  if district:mix_frame(delta)
+ if atlas.opened:return
  if hud.opened:
   hud.chronicle.advance(self,delta)
   queue_redraw()
@@ -462,6 +465,7 @@ func _process(delta):
    queue_redraw()
    return
   cooldown-=delta
+  if cooldown<=0 and atlas.following:atlas.walk(self)
   if cooldown<=0 and s.town and not s.visit and s.manual and s.goal<0:
    for direction in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN]:
     if prefs_ui.held(direction):
@@ -571,6 +575,7 @@ func talk(n,j):
  cue("heal",-21)
 
 func _input(e):
+ if atlas.handle(self,e):return
  if hud.handle(self,e):return
  if district and city_ui.handle(self,e):return
  if district and not prefs_ui.opened and not paths_ui.opened and signs.handle(self,prefs_ui.translate(e) if signs.opened else e):
@@ -1101,17 +1106,7 @@ func dungeon():
  for mark in district.marks:
   draw_circle(mark[0],13,INK)
   center(mark[1],mark[0].x,mark[0].y+6,18,mark[2],27)
- box(Rect2(1052,81,210,137),Color("657677"),Color("080917d9"))
- for y in 31:
-  for x in 49:
-   var tile=s.survey[y][x]
-   if tile==" ":continue
-   var c=Color("728495") if tile=="." else GOLD
-   if district.SITE_COLORS.has(tile):c=district.SITE_COLORS[tile]
-   if tile=="H":c=Color("ff954c")
-   if tile=="S":c=RED
-   if x==24 and y==15:c=JADE
-   draw_rect(Rect2(1059+x*4,87+y*4,4,4),c)
+ atlas.mini(self)
 
 func cycle_panel():
  return not menu and not start and s.get("journey",{}).get("summary",false)
@@ -1134,6 +1129,9 @@ func _draw():
   if writing_error!="":center(writing_error,640,35,16,RED,1200)
   return
  draw_scene()
+ if atlas.opened:
+  atlas.draw(self)
+  return
  if cycle_panel():
   var j=s.journey
   draw_rect(Rect2(0,0,1280,720),Color("060719ce"))
@@ -2207,7 +2205,7 @@ func title_screen():
  txt("F3   Полевой справочник",70,670,16,GOLD)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.49.0",1190,709,16,GOLD)
+ txt("0.50.0",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service

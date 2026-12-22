@@ -87,11 +87,17 @@ func (m *Model) chargeGround(a *Monster, i int) {
 // Resolve this separately from the main blow, which may miss or be evaded.
 func (m *Model) sweep(a *Monster) {
 	c := m.Combat
+	// A broken wave or an entirely guarded flank costs no ward.
+	protected := false
 	for i, h := range m.Party {
 		if c.Flanks&(1<<i) == 0 || i == c.Marked || !h.fit() {
 			continue
 		}
-		if h.IsGuarding {
+		if !protected && a.Lord != 0 && m.Crossing.Wards > 0 && !h.IsGuarding {
+			m.Crossing.Wards--
+			protected = true
+		}
+		if protected || h.IsGuarding {
 			m.emitBattle(a.ID, -1-i, "shield", 0)
 			continue
 		}

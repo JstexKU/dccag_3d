@@ -55,7 +55,7 @@ func frame(world):
   var boss=d.has("main")
   var main=d.get("main",-1)==i
   var side=bool(int(d.get("flanks",0))&(1<<i))
-  var protected=boss and (g.s.vigil.candle or (d.safe and main) or (side and g.s.party[i].get("guard",false)))
+  var protected=boss and (g.s.vigil.candle or (d.safe and main) or (side and (g.s.party[i].get("guard",false) or g.hud.warded(g,d))))
   plate.visible=(main or side or d.get("aim",-1)==i) and g.s.party[i].hp>0
   if not plate.visible:continue
   var tone=SAFE if protected else (PRIMARY if main else WAVE)

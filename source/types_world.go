@@ -32,6 +32,7 @@ type FloorState struct {
 	Width     int
 	Height    int
 	Grid      [][]Tile
+	Surveyed  []bool
 	Explored  [][]bool
 	Packs     map[Point]*MonsterPack
 	ExitPos   Point

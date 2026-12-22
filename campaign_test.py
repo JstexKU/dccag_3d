@@ -37,6 +37,18 @@ def compare(a,phase,cmds=None):
  close(q)
  print('PASS',phase,flush=True)
  return a
+for action in ['use', 'offer']:
+ step('new42');step('go');step('m');step('up')
+ a=step('up')
+ assert a['near']['kind']=='wall'
+ chart=step('atlas')['rows']
+ assert chart[a['y']-1][a['x']]=='%' and 'V' not in ''.join(chart)
+ a=compare(a,'undercroft door '+action,['offer','use','up','up'])
+ assert a['near']['kind']=='votive'
+ a=compare(a,'votive '+action,[action])
+ assert not a['near'] and a['wards']==int(action=='offer')
+ b=compare(a,'spent votive '+action,['use','offer','atlas'])
+ assert b['rows'][a['y']-1][a['x']]==('i' if action=='offer' else 'v')
 compare(step('new42'),'draft',['edit 0 race','edit 2 class','go']+['tick']*17)
 step('new42');step('city')
 compare(step('walk3'),'walking')

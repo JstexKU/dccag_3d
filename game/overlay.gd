@@ -56,6 +56,9 @@ func row(i):
 func danger(g):
  return g.s.get("danger",{})
 
+func warded(g,d):
+ return g.s.get("wards",0)>0 and d.get("lord",0)>0 and d.get("flanks",0)!=0
+
 func can_order(g):
  var d=danger(g)
  return d.has("main") and g.s.waiting and not d.safe and not g.s.vigil.candle
@@ -166,6 +169,7 @@ func title(g):
  if s.combat:return
  if not s.town:
   var tokens=[]
+  if s.get("wards",0):tokens.append("Дозор ×%d"%s.wards)
   if s.shroud:tokens.append("Покров ×%d"%s.shroud)
   if s.vigil.candle:tokens.append("Чёрная свеча")
   if s.city.elixir==g.biome()+1:tokens.append("Настой −25%")
@@ -243,7 +247,7 @@ func party(g):
   if on:hover_hero=i
   var active=(h.active and s.combat) or (g.start and g.edit_mode and i==g.slot)
   var hit=d.has("main") and (int(d.main)==i or int(d.flanks)&(1<<i)) and not g.s.vigil.candle
-  var risk=hit and not (d.safe and d.main==i) and not (d.main!=i and h.get("guard",false))
+  var risk=hit and not (d.safe and d.main==i) and not (d.main!=i and (h.get("guard",false) or warded(g,d)))
   var accent=EMBER if risk else (LIGHT if active or on else LINE)
   if active or on or risk:
    g.draw_rect(r,Color(accent,.10))
@@ -338,6 +342,9 @@ func threat(g):
   if d.broken:line="Волна сорвана   ·   Удар остаётся";tone=MINT
   elif not d.flanks:line="Только прямой удар"
  if g.s.vigil.candle:line="Свеча поглотит удар и волну";tone=MINT
+ elif warded(g,d):
+  line="Огонь дозора гасит волну   ·   "+("Цель в укрытии" if d.safe else "Удар остаётся")
+  tone=MINT if d.safe else EMBER
  elif d.safe:
   line="Цель в укрытии" if not d.flanks else ("Цель в укрытии   ·   Срыв волны %d/%d"%[d.hits,d.need] if rite else "Цель в укрытии    ·    Волна остаётся")
   tone=MINT
@@ -394,7 +401,11 @@ func status(g):
   elif s.manual:text="1–9   К зданию       ·       F   Обзор       ·       N   Время суток"
   else:text="Отряд готовится к походу     ·     M   Взять управление"
  else:
-  if s.manual:text="Стрелки   Идти       ·       C   Привал       ·       X   У лестницы"
+  if s.get("near") and g.writing_error=="":
+   g.atlas.choices(g)
+   return
+  if g.atlas.following:text="По отмеченному пути   ·   Esc   Остановиться"
+  elif s.manual:text="Стрелки   Идти       ·       C   Привал       ·       X   У лестницы"
   else:text="M   Взять управление"
  if not s.combat and s.result!="" and not (s.visit and g.trading):text=s.result
  if g.writing_error!="":text=g.writing_error

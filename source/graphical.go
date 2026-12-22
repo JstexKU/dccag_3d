@@ -39,6 +39,10 @@ func main() {
 				}
 				loaded = e
 				m = e.World
+				m.placeCrypts()
+				if len(m.Surveyed) == 0 {
+					m.revealFog()
+				}
 				goal = e.Goal
 				rations = e.Food
 				nextPackID = e.Next
@@ -63,6 +67,10 @@ func main() {
 		}
 		if k == "chronicle" {
 			enc.Encode(m.chronicleView())
+			continue
+		}
+		if k == "atlas" {
+			enc.Encode(m.atlas())
 			continue
 		}
 		if k == "codex" {
@@ -148,6 +156,8 @@ func main() {
 				result = m.chooseApproach(k)
 			case k == "m":
 				m.handover()
+			case k == "use" || k == "offer":
+				result = m.interact(k == "offer")
 			case k == "rescue":
 				result = m.rescue()
 			case k == "cover":
@@ -222,8 +232,8 @@ func main() {
 		for y := p.Y - 15; y <= p.Y+15; y++ {
 			var row strings.Builder
 			for x := p.X - 24; x <= p.X+24; x++ {
-				if y >= 0 && y < m.MapHeight && x >= 0 && x < m.MapWidth && m.Explored[y][x] && m.Grid[y][x] != TileWall {
-					row.WriteRune(rune(m.Grid[y][x]))
+				if ch := m.mapMark(Point{x, y}); ch != '#' && ch != '|' {
+					row.WriteRune(ch)
 				} else {
 					row.WriteByte(' ')
 				}
@@ -236,12 +246,9 @@ func main() {
 			row := ""
 			for x := p.X - 12; x <= p.X+12; x++ {
 				ch := " "
-				if y >= 0 && y < m.MapHeight && x >= 0 && x < m.MapWidth && m.Explored[y][x] {
-					ch = string(m.Grid[y][x])
-					if m.columns[Point{x, y}] {
-						ch = "|"
-					}
-					if a := m.Packs[Point{x, y}]; a != nil && a.LivingCount() > 0 {
+				if y >= 0 && y < m.MapHeight && x >= 0 && x < m.MapWidth && m.Surveyed[y*m.MapWidth+x] {
+					ch = string(m.mapMark(Point{x, y}))
+					if a := m.Packs[Point{x, y}]; ch == "!" {
 						ch = "!"
 						for _, enemy := range a.Members {
 							if !enemy.IsDead && enemy.HP > 0 {
@@ -298,6 +305,8 @@ func main() {
 		}
 		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
 		reply["vigil"] = m.vigilInfo()
+		reply["near"] = m.surroundings()
+		reply["wards"] = m.Crossing.Wards
 		reply["site"] = m.siteView()
 		reply["tale"] = m.taleView()
 		reply["promise"] = m.promise()

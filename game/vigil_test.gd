@@ -34,6 +34,7 @@ func run():
  await test_city()
  await test_hud()
  await test_lords()
+ await test_gates()
  begin()
  game.demo_key(KEY_M)
  game._process(18.)
@@ -441,3 +442,55 @@ func test_lords():
  game.demo_key(KEY_F11)
  assert(not ui.opened and ui.gallery.render_target_update_mode==SubViewport.UPDATE_DISABLED)
  print("Lords PASS · eleven models, black bell, rescue, ascension, fall, upgraded seal and gallery")
+
+func test_gates():
+ game.start=true
+ game.landing=false
+ game.menu=true
+ game.step("new42")
+ game.demo_key(KEY_F2)
+ game.demo_key(KEY_M)
+ game._process(.01)
+ var atlas=game.atlas
+ var start=atlas.position_of(game)
+ click(atlas.MINI.get_center())
+ var now=game.t
+ game._process(30)
+ assert(atlas.opened and game.t==now)
+ var door=start+Vector2i.UP*3
+ assert(atlas.cell(door)=="%" and atlas.cell(door+Vector2i.UP*2)==" ")
+ click(atlas.point(door))
+ assert(atlas.route.size()==2)
+ var cell=atlas.point(door)
+ atlas.zoom_at(cell,1)
+ assert(atlas.point(door).distance_to(cell)<.01)
+ game.demo_key(KEY_ENTER)
+ assert(not atlas.opened and atlas.following and atlas.route.size()==1)
+ atlas.walk(game)
+ assert(game.s.near.kind=="wall" and not atlas.route and not atlas.following)
+ game.demo_key(KEY_Q)
+ assert(game.s.near.kind=="wall")
+ click(atlas.choice(0).get_center())
+ game._process(.1)
+ assert(not game.s.near and game.district.sanctum.fragments.visible)
+ game.demo_key(KEY_UP)
+ game.demo_key(KEY_UP)
+ game._process(.04)
+ assert(game.s.near.kind=="votive")
+ game.demo_key(KEY_Q)
+ game._process(.04)
+ assert(game.s.wards==1 and not game.s.near)
+ game.demo_key(KEY_G)
+ assert(atlas.opened and atlas.cell(door+Vector2i.UP*2)=="i")
+ game.demo_key(KEY_G)
+ game.preview=0
+ game.show_arena=true
+ for b in 11:
+  game.preview=b
+  game._process(.04)
+  assert(game.district.kit.has("dominion"+str(b)))
+ game.preview=-1
+ game.show_arena=false
+ game._process(.03)
+ await process_frame
+ print("Gates PASS · paused atlas, waypoint, breach, ward and eleven arenas")

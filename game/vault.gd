@@ -11,7 +11,7 @@ var first=0
 
 func open(mode,grid,x,z):
  if mode!="map":return abs(x)<8 and z>(-2 if x<4 else -3)
- return z>=-7 and z<=7 and grid[z+7][x+12] not in [" ","#","|"]
+ return z>=-7 and z<=7 and grid[z+7][x+12] not in [" ","#","|","%"]
 
 func exposure(mode,grid,x,z):
  var mask=0

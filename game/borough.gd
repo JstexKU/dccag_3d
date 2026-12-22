@@ -426,6 +426,7 @@ func surface(b,col):
   cache[idx]=mat
  return cache[idx]
 
+var sanctum=preload("res://sanctum.gd").new()
 var vault=preload("res://vault.gd").new()
 var used=0
 var light_count=0
@@ -439,6 +440,7 @@ func tile(key,p,scale3=Vector3.ONE,mat=null):
  obj.scale=scale3
  obj.rotation=Vector3.ZERO
  obj.material_override=mat
+ obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
  return obj
 
 func shine(p,c,r=5.0):
@@ -452,8 +454,9 @@ func shine(p,c,r=5.0):
 
 const SITE_COLORS={"K":Color("63efd2"),"T":Color("cbe969"),"_":Color("ff687b")}
 
-func build(b,mode,grid,origin):
+func build(b,mode,grid,origin,lord=false):
  used=0
+ sanctum.begin()
  vault.begin()
  for l in lamps:l.shadow_enabled=false
  light_count=0
@@ -466,6 +469,9 @@ func build(b,mode,grid,origin):
    if ch==" ":continue
    var k=absi(hash(Vector2i(x+int(origin.x),z+int(origin.y))))%113
    var wall=ch=="#" if mode=="map" else z<=(-2 if x<4 else -3) or abs(x)>=8
+   if ch=="%":
+    sanctum.fracture(self,p,vault.exposure(mode,grid,x,z),z>=0,b)
+    continue
    if ch=="|":
     tile("floor",p,Vector3.ONE,surface(b,0))
     tile("pillar"+str(b),p,Vector3(.91,.42 if z>=0 else .96,.91))
@@ -481,6 +487,7 @@ func build(b,mode,grid,origin):
     if z==1 and x in [3,-4]:tile("chest" if x==3 else "stairs",p)
    if mode=="map" and SITE_COLORS.has(ch):
     shine(p+Vector3.UP*1.6,SITE_COLORS[ch],3.1)
+   if ch in ["V","i","v"]:sanctum.brazier(self,p,ch)
    if ch=="H":
     tile("hearth",p)
     vault.hearth(self,p,k)
@@ -490,9 +497,10 @@ func build(b,mode,grid,origin):
    elif ch=="K":tile("chest",p)
    if ch in ["$","T",">","<","~","_","o","§","?","*"]:
     tile({"$":"chest","T":"chest",">":"stairs","<":"stairs","o":"barrel"}.get(ch,"shrine"),p)
-   if mode!="map" and abs(x) in [2,5] and z==-1:
+   if not lord and mode!="map" and abs(x) in [2,5] and z==-1:
     tile("pillar"+str(b),p)
     shine(p+Vector3(0,2.45,.9),color)
+ if lord:sanctum.throne(self,b)
  if mode!="map":
   shine(Vector3(-5,2.7,1),Color("a7dafa"),9)
   shine(Vector3(-2,3,-.6),Color("ffb365"),8)
@@ -874,17 +882,19 @@ func refresh_stage(dt):
   return
  var origin=Vector2(s.x,s.y)
  if not outdoors:
-  var signature=mode+str(b)
+  var lord=mode=="arena" and (gallery or s.vigil.stage=="hunt")
+  var signature=mode+str(b)+("lord" if lord else "")
   if mode=="map":signature+=str(origin)+str(s.grid.hash())
   if signature!=stage:
    stage=signature
    if mode=="sample":
     var sample=game.bridge("sample "+str(b+1))
     build(b,"map",sample.grid,Vector2(sample.x,sample.y))
-   else:build(b,mode,s.grid,origin if mode=="map" else Vector2.ZERO)
+   else:build(b,mode,s.grid,origin if mode=="map" else Vector2.ZERO,lord)
   sun.light_energy=.53
   camera.environment.ambient_light_energy=.34
   vault.pulse(self,game.t)
+  sanctum.pulse(self,mode,game.t,origin)
  var aim=Vector3.ZERO
  var angle=Vector3(3.2,15,12)
  camera.size=11.2
@@ -1018,9 +1028,9 @@ func refresh_stage(dt):
  for y in 15:
   for x in 25:
    var ch=s.grid[y][x]
-   if ch in [" ",".","#","|"]:continue
+   if ch in [" ",".","#","|","v","i","V"]:continue
    var pos=Vector3((x-12)*2,.1,(y-7)*2)
-   var icon={"H":"C","K":"◆","S":"!","$":"◆","T":"!","<":"↑",">":"↓","o":"","_":"✦","~":"≈"}.get(ch,ch)
+   var icon={"%":"ϟ","H":"C","K":"◆","S":"!","$":"◆","T":"!","<":"↑",">":"↓","o":"","_":"✦","~":"≈"}.get(ch,ch)
    if ch=="!":
     var mob=s.sightings.get(str(y*25+x))
     if not mob:continue
