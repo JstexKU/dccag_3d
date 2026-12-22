@@ -11,14 +11,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET: 76d93706c125dac8e60d83883b26754680ddf7bf
+      TARGET: ca2069f752f8733c213e69a8a710ff6b1a2f9eec
       RELEASE: v0.45.0
       ENGINE: 4.7.2-stable
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2
       - name: Check release sources and fetch playable LFS assets
         run: |
           git diff --exit-code "$TARGET" HEAD -- game source run.sh run.bat build.sh release.py PLAY.md
@@ -62,4 +62,4 @@ jobs:
         run: |
           test "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = true
           test "$(gh release view "$RELEASE" --json targetCommitish --jq .targetCommitish)" = "$TARGET"
-          gh release upload "$RELEASE" ../DCCAG-Gates-0.45.0-*-x86_64.zip ../SHA256SUMS.txt
+          gh release upload "$RELEASE" --clobber ../DCCAG-Gates-0.45.0-*-x86_64.zip ../SHA256SUMS.txt

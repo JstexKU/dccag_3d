@@ -125,8 +125,13 @@ func test_signs():
  game.start=true
  game.landing=false
  game.menu=true
- game.step("new42")
+ game.menu_action(5)
+ game.seed_text="42"
+ game.demo_key(KEY_ENTER)
+ assert(game.start and not game.menu and game.s.seed==42)
  game.demo_key(KEY_F2)
+ assert(not game.start and not game.s.town)
+ game.demo_key(KEY_2)
  for i in 100:
   game.step("tick")
   if game.at_site():break

@@ -133,9 +133,9 @@ func draw(g):
 func gift_hint(g,h):
  for row_data in data.races:
   if row_data.id!=h.race:continue
-  g.box(Rect2(534,595,532,53),EDGE,NIGHT)
-  g.center("F3    ·    "+row_data.gift.Name+"    /    Первое попадание",800,615,15,g.GOLD,510)
-  g.center(row_data.gift.Effect,800,637,15,g.IVORY,510)
+  g.box(Rect2(39,482,477,93),EDGE,NIGHT)
+  g.center("F3    ·    "+row_data.gift.Name+"    /    Первое попадание",277,517,17,g.GOLD,459)
+  g.center(row_data.gift.Effect,277,551,16,g.IVORY,459)
 
 func burst(g,p,kind,age):
  if not TONES.has(kind) or age<0. or age>.62:return
