@@ -2,6 +2,16 @@
 
 Для игры из исходников нужны Git LFS, Go 1.24 или новее и Godot 4.7.2. Для тестов нужен Python 3. Архивы [готовых сборок](https://github.com/JstexKU/dccag_3d/releases) уже содержат движок и ядро.
 
+## Раздельные рабочие копии
+
+Папка `~/nvme/DCCAG_CODEX` может содержать три соседних каталога.
+
+- `DCCAG/` — Blender, рендеры и рабочие материалы художника.
+- `dccag_3d/` — работа над моделями в ветке `feature/3d-models`.
+- `dccag_ai/` — игра, проверки и изменения автопилота.
+
+Сборки игры и тесты запускайте в `dccag_ai`. Для интерактивного тестирования отдельная переменная XDG_DATA_HOME в команде запуска ниже изолирует игровой профиль от второй копии.
+
 ## Первая рабочая копия
 
 Установите недостающие зависимости. В Arch обновление системы и установку пакетов можно выполнить вместе.
@@ -13,21 +23,21 @@ sudo pacman -Syu --needed git git-lfs github-cli go python godot
 Команды ниже рассчитаны на пустую или ещё не созданную папку. Git остановится, если она уже содержит файлы. Скачиваем игровые модели отдельно от исходников Blender.
 
 ```bash
-mkdir -p "$HOME/nvme"
-GIT_LFS_SKIP_SMUDGE=1 gh repo clone JstexKU/dccag_3d "$HOME/nvme/DCCAG_CODEX" -- --branch feature/human-autopilot-0.51.1 --depth 1
+mkdir -p "$HOME/nvme/DCCAG_CODEX"
+GIT_LFS_SKIP_SMUDGE=1 gh repo clone JstexKU/dccag_3d "$HOME/nvme/DCCAG_CODEX/dccag_ai" -- --branch feature/human-autopilot-0.51.1 --depth 1
 ```
 
 В рабочей копии выполните следующие команды.
 
 ```bash
-cd "$HOME/nvme/DCCAG_CODEX"
+cd "$HOME/nvme/DCCAG_CODEX/dccag_ai"
 git lfs install --local
 git lfs pull --include='game/*.glb'
 git lfs ls-files --include='game/*.glb'
 godot --version
 go version
 bash build.sh
-bash run.sh
+XDG_DATA_HOME="$HOME/.local/share/dccag-ai-tests" bash run.sh
 ```
 
 У десяти файлов GLB должна быть звёздочка. Для редактирования исходников Blender загрузите их отдельно через `git lfs pull --include='*.blend'`. Если в системе другая версия Godot, можно использовать официальный исполняемый файл Godot 4.7.2 для Linux, поместив его под именем `runtime/godot`. Локальная пересборка ядра может изменить отслеживаемый файл `game/dccag-core`, особенно при другой версии Go. Релиз собран с Go 1.24.13.
@@ -35,7 +45,7 @@ bash run.sh
 ## Локальные проверки
 
 ```bash
-cd "$HOME/nvme/DCCAG_CODEX"
+cd "$HOME/nvme/DCCAG_CODEX/dccag_ai"
 (cd source && go test ./... && go vet ./...)
 python3 -B campaign_test.py
 bash run.sh --headless --script res://vigil_test.gd
@@ -46,6 +56,17 @@ python3 -B pilot_benchmark.py --jobs 4
 
 Для более длинного прогона используйте `python3 -B pilot_benchmark.py --jobs 4 --count 200`. Число после `--jobs` задаёт количество параллельных процессов. Для проверки графики запустите `bash run.sh` без флага `--headless`. Сверьте название видеокарты в выводе Godot.
 
+## Как увидеть новые модели
+
+Из папки `dccag_ai` выполните `bash model_refs.sh`. Скрипт читает ветку `feature/3d-models` на GitHub и в соседней папке `dccag_3d`. Другой путь можно передать первым аргументом. Он обновляет только локальные ссылки в копии игры, не переключает ветки, не копирует незаписанные файлы, не меняет папку моделей и ничего не публикует.
+
+- `git log -5 --oneline models/published` показывает последние коммиты с GitHub.
+- `git log -5 --oneline models/workstation` показывает локальные коммиты художника.
+- `git diff --stat models/published models/workstation -- game` показывает, чем отличаются версии игровых файлов.
+- `git show models/workstation:game/anatomy/design.gd` открывает файл из последнего локального коммита ветки моделей.
+
+Строки статуса показывают и незаписанные изменения в текущей рабочей папке художника. В облачной сессии доступны только опубликованные коммиты. Чтобы передать готовую работу в облако, агент моделей может отправить выбранные коммиты в `feature/3d-models` обычным push. Сырые материалы Blender, временные файлы и токены для этого не нужны. Перед включением в игру проверьте совместимость изменений в отдельной ветке.
+
 ## Codex CLI
 
-Запускайте `codex -C "$HOME/nvme/DCCAG_CODEX"` после локальной авторизации. В новом сеансе укажите задачу и попросите прочитать этот файл и PLAY.md. Вход в GitHub через gh и вход в Codex выполняются отдельно. Секреты и файлы авторизации в проект не входят.
+Запускайте `codex -C "$HOME/nvme/DCCAG_CODEX/dccag_ai"` после локальной авторизации. В новом сеансе укажите задачу и попросите прочитать этот файл и PLAY.md. Вход в GitHub через gh и вход в Codex выполняются отдельно. Секреты и файлы авторизации в проект не входят.
