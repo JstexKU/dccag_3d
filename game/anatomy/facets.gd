@@ -7,9 +7,13 @@ var colours=PackedColorArray()
 var indices=PackedInt32Array()
 var uv=PackedVector2Array()
 var zone=Vector2.ZERO
+var centered_quads=false
 
 func face(a:Vector3,b:Vector3,c:Vector3,tint:Color,out:Vector3,d=null):
+ # Both diagonals contribute on warped, mirrored rings around the eyes
+ # and shoulders. The original profiles retain their flat triangle normals.
  var normal=(b-a).cross(c-a)
+ if centered_quads and d!=null:normal=(c-a).cross(d-b)
  if normal.length_squared()<1e-14:return
  normal=normal.normalized()
  var flip=normal.dot(out)<0.
@@ -117,3 +121,20 @@ func finish():
  uv.clear()
  zone=Vector2.ZERO
  return mesh
+
+# Only blend within one anatomical surface. Keep part boundaries and intentional
+# creases hard even where the positions of two independent meshes coincide.
+func soften(first:int,strength:float):
+ var sums={}
+ for i in range(first,vertices.size()):
+  var v=vertices[i]
+  sums[v]=sums.get(v,Vector3.ZERO)+normals[i]
+ for i in range(first,vertices.size()):
+  var n=normals[i]
+  var average=sums[vertices[i]].normalized()
+  normals[i]=n.lerp(average,smoothstep(.45,.87,n.dot(average))*strength).normalized()
+
+# A ribbon of corresponding samples, for open contours such as lips and hems.
+func ribbon(a,b,color,out=Vector3.BACK):
+ for i in range(1,a.size()):
+  face(a[i-1],a[i],b[i],color[i] if color is Array else color,out,b[i-1])

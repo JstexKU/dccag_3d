@@ -34,6 +34,9 @@ func _init(design):
  socket=.52 if dragon else (.49 if beast else .478)
 
 func head():
+ if p.race=="human":
+  preload("res://anatomy/human_face.gd").new(self,p).build()
+  return finish()
  var j=p.jaw
  var q=.078 if dragon else (.045 if beast else 0.)
  # Narrow chin, angle of mandible, zygomatic arch, orbital recess, brow and vault.
@@ -225,6 +228,11 @@ func marks(s):
   else:lock(a,a+Vector3(s*.021,-.039,-.005),a+Vector3(s*.03,-.104+.019*i,-.041),.016,col)
 
 func crown(covered=false):
+ if p.race=="human":
+  var style=preload("res://anatomy/human_hair.gd").new(self,p)
+  if not covered:style.build()
+  if p.beard in [2,3] or (p.beard==0 and p.age>0):style.beard()
+  return null if vertices.is_empty() else finish()
  if dragon or demon:horns(covered)
  if dragon or stone:
   spires(covered)
@@ -342,14 +350,10 @@ func locks(covered):
   var u=(i-3)/3.
   var a=w*u
   var drift=.179 if cut in [3,10,14] else (.008 if cut==9 else -.155+.05*u)
-  if p.race=="human" and p.ear==1:drift=-drift
   var low=.705-.062*u*u+.091*sin(4*i+1)+recess-fringe
   if cut==3 or short:low+=.063
   if cut==4 or cut==14:low-=.094*u
   var crest=.225 if cut==7 else (.018 if cut==1 else .064)
-  if p.race=="human":
-   if p.ear==2:crest+=.126
-   if p.ear==3:low+=.159
   var root=Vector3(a*.61-drift*.88,.962+crest*(1.-u*u),-.251)
   var mid=Vector3(a*.828-drift*.453,.963-.158*u*u+crest+.023*sin(i*4.),.153-.119*u*u)
   var next=Vector3(a*.96+drift*.135,.852-.111*u*u,.404-.165*u*u+.029*sin(4*i))

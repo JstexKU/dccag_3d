@@ -56,6 +56,78 @@ func studies():
  print("Studies PASS · 14 figures · ",variants," crowns · ",peak," triangles max")
  return true
 
+func human_studies():
+ for sex in 2:
+  var p=Export.study(0,sex)
+  var sculpt=Figure.new(p)
+  var model=sculpt.model()
+  Export.articulation(model,sculpt)
+  for s in [-1,1]:
+   var open=sculpt.hand(s).surface_get_arrays(0)
+   var points=open[Mesh.ARRAY_VERTEX]
+   var starts=sculpt.finger_starts.duplicate()
+   var grip=sculpt.hand(s,true).surface_get_arrays(0)
+   var curled=grip[Mesh.ARRAY_VERTEX]
+   assert(starts.size()==6 and starts==sculpt.finger_starts and starts[5]==points.size())
+   assert(curled.size()==points.size())
+   for i in starts[0]:assert(points[i]==curled[i])
+   for digit in 5:
+    var change=0.
+    var outside=0.
+    for i in range(starts[digit],starts[digit+1]):
+     assert(points[i].is_finite() and curled[i].is_finite())
+     change=maxf(change,points[i].distance_to(curled[i]))
+     outside=maxf(outside,points[i].x*s)
+    assert(change>.112)
+    # In a palm-forward A-pose the thumb lies on the outer side.
+    if digit==4:assert(outside>p.palm*.703)
+   # A zero relative normal would be encoded as a unit vector by ArrayMesh.
+   # All vertices outside the moving digit must retain their absolute normals.
+   var wrist=model.find_child("WristL" if s<0 else "WristR",true,false).mesh
+   assert(wrist.blend_shape_mode==Mesh.BLEND_SHAPE_MODE_NORMALIZED)
+   var targets=wrist.surface_get_blend_shape_arrays(0)
+   assert(targets.size()==5)
+   for digit in 5:
+    for i in points.size():
+     var expected=grip if i>=starts[digit] and i<starts[digit+1] else open
+     assert(targets[digit][Mesh.ARRAY_VERTEX][i].is_equal_approx(expected[Mesh.ARRAY_VERTEX][i]))
+     assert(targets[digit][Mesh.ARRAY_NORMAL][i].distance_to(expected[Mesh.ARRAY_NORMAL][i])<.0002)
+   var foot=sculpt.foot(s).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+   var heel=false
+   var ball=false
+   for v in foot:
+    assert(v.y>=-.2361 and v.is_finite())
+    if v.y<-.234:
+     if v.z<-.06:heel=true
+     if v.z>.376:ball=true
+   assert(heel and ball)
+  model.free()
+  var shapes={}
+  for k in 16:
+   var picks=p.v.duplicate()
+   picks[13]=k
+   picks[14]=1
+   var style=Figure.Portrait.new(Design.new("human",sex,picks))
+   var crown=style.crown()
+   var code=hash(crown.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]) if crown else 0
+   assert(not shapes.has(code) and not style.crown(true))
+   shapes[code]=true
+  for age in 3:
+   var picks=p.v.duplicate()
+   picks[9]=age
+   picks[14]=[3,2,0][age]
+   var portrait=Figure.Portrait.new(Design.new("human",sex,picks))
+   var head=portrait.head().surface_get_arrays(0)
+   var moving=0
+   for uv in head[Mesh.ARRAY_TEX_UV]:
+    if uv.x>.5:
+     moving+=1
+     assert(uv.y>.4 and uv.y<.56)
+   assert(moving>0)
+   assert((portrait.crown(true)!=null)==(sex==0))
+ print("Human studies PASS · 32 hairstyles · 4 grips · toe and heel contacts · eyelids · beards")
+ return true
+
 func workshop():
  game.demo_key(KEY_ENTER)
  assert(game.edit_mode)
@@ -124,6 +196,14 @@ func fitting():
    for j in 4:kit[j]=-1
    scene.dress(a,p.race,sex,"warrior",simple.skin,kit,0,p.v,simple.parts)
    assert(not a.body.visible and not a.main.visible and a.KneeL.mesh.get_surface_count()==2)
+   if p.race=="human":
+    for hand in [a.wristL,a.wristR]:
+     assert(hand.get_active_material(0).shader==Figure.Studio)
+     assert(hand.mesh.get_aabb().size.length()<.302)
+    var armed=kit.duplicate()
+    armed[0]=0
+    scene.dress(a,p.race,sex,"warrior",simple.skin,armed,0,p.v,simple.parts)
+    assert(a.main.visible and a.wristL.get_active_material(0).shader!=Figure.Studio)
    scene.dress(a,p.race,sex,"warrior",simple.skin,simple.kit,0,[1,3,2],simple.parts)
    assert(a.body.visible and not a.anatomy and a.gorget.scale==Vector3.ONE)
    assert(a.KneeL.get_active_material(0).shader!=Figure.Studio)
@@ -132,7 +212,7 @@ func fitting():
 
 func run():
  scene=game.district
- if not studies() or not workshop() or not fitting():
+ if not studies() or not human_studies() or not workshop() or not fitting():
   quit(1)
   return
  print("Anatomy PASS")

@@ -21,6 +21,7 @@ var forearm
 var length
 var breadth
 var socket
+var human
 
 func _init(design):
  p=design
@@ -42,6 +43,14 @@ func _init(design):
  elbow=(length+.202)*.514
  forearm=(length+.202)-elbow
  socket=p.pelvis*.512
+ if p.race=="human":
+  shoulder=p.heads-(1.468 if p.female else 1.419)
+  length=shoulder-hip
+  elbow=(length+.382)*.513
+  forearm=(length+.382)-elbow
+  breadth*=.961 if p.female else 1.021
+  socket*=1.039 if p.female else 1.
+  human=preload("res://anatomy/human_body.gd").new(self)
 
 static func joint(parent,label,at,mesh):
  var node=MeshInstance3D.new()
@@ -73,7 +82,7 @@ func model(closed=false,covered=false):
   var lower=joint(upper,"Elbow"+side,Vector3.DOWN*elbow,bracer(s))
   lower.rotation.x=-.072
   var wrist=joint(lower,"Wrist"+side,Vector3.DOWN*forearm,hand(s,closed))
-  wrist.rotation.y=-s*.493
+  wrist.rotation.y=-s*(.811 if human else .493)
   var thigh=joint(actor,"Thigh"+side,Vector3(s*socket,hip,0),leg(s))
   thigh.rotation.z=s*.046
   var shin=joint(thigh,"Knee"+side,Vector3.DOWN*(hip-knee),shinbone(s))
@@ -82,6 +91,7 @@ func model(closed=false,covered=false):
  return actor
 
 func torso():
+ if human:return human.torso()
  var l=length
  var a=p.pelvis
  var b=p.waist
@@ -147,6 +157,7 @@ func plate(s,y,r,tint):
   Vector3(x*.728,y-r*.393,r*.835)],Vector3(x*1.285,y-.05,r*.245),tint,n)
 
 func arm(s):
+ if human:return human.upper_arm(s)
  var u=p.arm
  var b=elbow
  var d=u*1.194
@@ -165,6 +176,7 @@ func arm(s):
  return finish()
 
 func bracer(s):
+ if human:return human.forearm(s)
  var u=p.arm
  var f=forearm
  var wrist=p.palm*.389
@@ -182,6 +194,7 @@ func bracer(s):
 var finger_starts=[]
 func hand(s,closed=false):
  finger_starts.clear()
+ if human:return human.hand(s,closed,finger_starts)
  var a=p.palm
  var length_ratio=1.167 if p.race=="elf" else (.794 if dwarf else 1.)
  var palm=a*1.004*length_ratio
@@ -231,6 +244,7 @@ func ink_colour():
  return shade.darkened(.521) if dragon or demon or beast else light
 
 func leg(s):
+ if human:return human.thigh(s)
  var u=socket
  var l=hip-knee
  loft([[-l-.072,u*.509,u*.579],[-l,u*.644,u*.688],[-l*.832,u*.74,u*.857],
@@ -243,6 +257,7 @@ func leg(s):
  return finish()
 
 func shinbone(s):
+ if human:return human.shin(s)
  var u=p.foot*.556
  var l=knee-.236
  loft([[-l-.066,u*.599,u*.6],[-l,u*.696,u*.712],[-l*.816,u*.63,u*.669,-.016],
@@ -256,6 +271,7 @@ func shinbone(s):
  return finish()
 
 func foot(s):
+ if human:return human.foot(s)
  var w=p.foot
  var length_ratio=.932 if dwarf else (1.071 if p.race=="elf" else 1.)
  var tip=.592*length_ratio

@@ -1,0 +1,383 @@
+extends "res://anatomy/facets.gd"
+# In head lengths, local to the same joints as the other six races.
+var hip
+var elbow
+var forearm_length
+var socket
+var knee_height
+var p
+var female
+var skin
+var joint_tone
+var jersey
+var leggings
+var piping
+var welts
+var l
+var shoulder
+
+func _init(figure):
+ centered_quads=true
+ hip=figure.hip
+ elbow=figure.elbow
+ forearm_length=figure.forearm
+ socket=figure.socket
+ knee_height=figure.knee
+ p=figure.p
+ l=figure.length
+ female=p.female
+ shoulder=figure.breadth
+ skin=p.skin
+ joint_tone=skin.lerp(p.shade,.24)
+ jersey=Color("435265").srgb_to_linear()
+ leggings=Color("303d51").srgb_to_linear()
+ piping=Color("b49a74").srgb_to_linear()
+ welts=Color("263344").srgb_to_linear()
+
+func torso():
+ var a=p.pelvis*(1.094 if female else 1.029)
+ var b=p.waist*(.971 if female else 1.01)
+ var chest=shoulder*(.93 if female else .983)
+ var d=(.429 if female else .485)*lerpf(1.,p.mass,.824)
+ var neck=(.18 if female else .219)*lerpf(1.,p.muscle,.564)*lerpf(1.,p.mass,.41)
+ var pecs=(.168 if female else .085)*p.muscle
+ var waist_depth=d*(.773 if female else .812)*lerpf(1.,p.mass,1.336)
+ # Y, breadth, anterior/posterior reach, centre of sternum or sacrum.
+ # The neckline follows the clavicles. The last rows form the trapezius.
+ var rows=[
+  [-.223,a*.54,d*.502,d*.493,-.038],
+  [-.093,a*.889,d*.758,d*.889,-.036],
+  [.052*l,a,d*.891,d*1.076,-.041],
+  [.119*l,lerpf(a,b,.203),d*.893,d*.907,-.014],
+  [.195*l,lerpf(a,b,.519),waist_depth*1.139,d*.836,.006],
+  [.206*l,lerpf(a,b,.59),waist_depth*1.125,d*.821,.006],
+  [.235*l,lerpf(a,b,.726),waist_depth*1.083,d*.789,.006],
+  [.244*l,lerpf(a,b,.764),waist_depth*1.043,d*.772,.006],
+  [.334*l,b,waist_depth,waist_depth*.928,.018],
+  [.437*l,lerpf(b,chest,.157),waist_depth*1.016,d*.849,.004],
+  [.528*l,lerpf(b,chest,.431),d*.924,d*.904,-.014],
+  [.599*l,chest*.871,d*.992,d*.966,-.008],
+  [.65*l,chest*.935,d*1.01+pecs*.693,d*1.001,-.008],
+  [.735*l,chest,d*1.035+pecs,d*1.031,-.01],
+  [.826*l,chest,d*1.011+pecs*.584,d*.943,-.021],
+  [.899*l,shoulder*.974,d*.926+pecs*.178,d*.833,-.027],
+  [.946*l,shoulder*.973,d*.857,d*.755,-.033],
+  [.959*l,shoulder*.971,d*.846,d*.731,-.033],
+  [l+.003,shoulder*.946,d*.753,d*.689,-.03],
+  [l+.086,shoulder*.846,d*.674,d*.646,-.032],
+  [l+.141,shoulder*.584,d*.542,d*.606,-.027],
+  [l+.198,neck*1.38,neck*1.116,neck*1.229,-.026],
+  [l+.323,neck*1.029,neck*1.045,neck*1.087,-.024],
+  [l+.483,neck,neck*1.017,neck*1.132,-.013],
+  [p.heads-hip-.762,neck*1.093,neck*1.123,neck*1.233,-.021]]
+ var prev=[]
+ var old=Vector3.ZERO
+ var first=vertices.size()
+ for i in rows.size():
+  var row=rows[i]
+  var ring=[]
+  var mid=Vector3(0,row[0],row[4])
+  for k in 24:
+   var theta=k*TAU/24
+   var u=sin(theta)
+   var v=cos(theta)
+   var x=signf(u)*pow(absf(u),.923)*row[1]
+   var y=row[0]
+   var z=signf(v)*pow(absf(v),.851)*(row[2] if v>0 else row[3])+row[4]
+   var side=absf(u)
+   var ridge=sin(PI*side)
+   if v<0:
+    # Paired shoulder blades and the lumbar curve flank the spine.
+    var back=smoothstep(.471,.712,y/l)*(1.-smoothstep(.856,.974,y/l))
+    z-=ridge*(back*.121*p.muscle+.027*maxf(0.,1.-y*.97))*absf(v)
+    z+=.053*exp(-side*9.)*smoothstep(.163,.443,y/l)
+    if i<4:z-=.064*ridge
+    if i in [13,14,15]:y+=.114*absf(.596-side)
+   else:
+    # Sternum, lower rib margin and the planes of the external obliques.
+    if i>=11 and i<=15:
+     var relief=[.012,.077,.102,.069,.021][i-11]
+     z+=relief*(ridge-.375)*p.muscle
+     if i in [11,12]:y+=.17*absf(.481-side)
+    if i>=8 and i<=11:
+     z+=.056*p.muscle*sin(side*TAU)*v
+     z+=.018*float(i%2)*v*v
+     y-=.053*v*v
+    if i in [15,16,17,18,19]:
+     y+=side*side*[.066,.084,.085,.043,.013][i-15]
+     y-=v*v*[.079,.155,.155,.093,.017][i-15]
+     if i==18:z+=.006*ridge
+     if i==19:z+=.105*ridge+.019*v*v
+    if i in [20,21,22,23]:
+     z+=.024*pow(maxf(0.,cos((side-.239*(i-19))*4.)),2.)
+     if i==20:y+=.057*ridge
+   if i>=3 and i<=8:y-=.042*v*absf(v)
+   if i>=16 and i<=20:
+    # Continue the straps over the acromion, leaving the neck bare.
+    x*=1.+[.016,.031,.069,.151,.319][i-16]
+    if i in [19,20]:y+=.026*side
+    if i==20:y+=.038*(1.-side)
+   if i>=21 and i<=22:y+=.065*(1.-.49*side)
+   ring.append(Vector3(x,y,z))
+  if i==0:cap(ring,mid,leggings,Vector3.DOWN)
+  else:
+   var tint=leggings if i<=4 else (welts if i<=7 else jersey)
+   if i in [5,7]:tint=piping
+   for k in 24:
+    var j=mini(12,ceili(absf(k-12.5)))
+    var panel=mini(j,13-j)
+    var color=tint
+    if i>=8 and i<=15 and panel in [5,6]:color=jersey.darkened(.176)
+    if i==16:color=welts
+    if i==17:color=piping
+    if i>=18:
+     color=skin
+     if i<=20 and panel in [3,4]:color=jersey if panel==3 else welts
+     if i==20 and panel>=5:color=jersey
+    if i in [16,17] and panel==6:color=skin
+    var u=prev[k-1]
+    var v=prev[k]
+    var out=(u+v+ring[k]+ring[k-1])*.25-(old+mid)*.5
+    face(u,v,ring[k],color,out,ring[k-1])
+  old=mid
+  prev=ring
+ cap(prev,old,skin,Vector3.UP)
+ soften(first,.485)
+ return finish()
+
+# Sections follow the muscle bellies as they shift around the bone. Each row
+# has a lateral drift in addition to the anterior / posterior offset.
+func volume(s,rows,colors,n=12,square=.951,strength=.661):
+ var start=vertices.size()
+ for r in rows:
+  if r.size()==5:r[4]*=s
+ loft(rows,colors,n,square)
+ soften(start,strength)
+
+func upper_arm(s):
+ var u=p.arm
+ var b=elbow
+ var d=u*(1.21 if female else 1.322)
+ volume(s,[[-b-.102,u*.556,u*.591,-.011],[-b,u*.776,u*.781,-.018,.006],
+  [-b*.889,u*.828,u*.805,.003,.008],[-b*.775,u*.818,u*.937,.025,-.008],
+  [-b*.64,u*.939,u*1.121,.039,-.021],[-b*.504,u*1.011,u*1.187,.027,-.023],
+  [-b*.384,u*1.069,u*1.069,-.009,-.018],[-b*.291,u*1.056,u*1.009,-.012,-.008],
+  [-b*.196,d*.921,d*.867,-.009,.006],[-.098,d,d*.976,-.016,.005],
+  [.048,d*.983,d*.965,-.021,-.012],[.147,d*.848,d*.778,-.028,-.06],
+  [.189,d*.524,d*.512,-.028,-.124],[.2,d*.226,d*.274,-.026,-.168]],
+  [joint_tone,joint_tone,joint_tone,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin])
+ # In the A-pose the medial deltoid slopes down from the clavicle.
+ for i in vertices.size():
+  var v=vertices[i]
+  var k=smoothstep(-.242,.107,v.y)
+  v.y-=k*(maxf(-.097,v.x*s)*.438+.019)
+  v.x-=s*.029*k
+  vertices[i]=v
+  var normal=normals[i]
+  normal.x+=s*k*.438*normal.y
+  normals[i]=normal.normalized()
+ return finish()
+
+func forearm(s):
+ var u=p.arm
+ var b=forearm_length
+ var r=p.palm*.329
+ volume(s,[[-b-.056,r*.931,r*.793,.003],[-b*.99,r*.995,r*.872,.004],
+  [-b*.927,r*1.032,r*.881,.001],[-b*.85,r*1.049,r*.947,.0,.004],
+  [-b*.672,u*.698,u*.67,-.002,.01],[-b*.526,u*.829,u*.798,.007,.015],
+  [-b*.38,u*.956,u*.927,.016,.018],[-b*.277,u*1.003,u*.979,.017,.021],
+  [-b*.154,u*.981,u*.939,.009,.017],[-b*.069,u*.794,u*.789,-.006,.006],
+  [-.022,u*.749,u*.752,-.019],[.046,u*.677,u*.666,-.026],[.115,u*.534,u*.626,-.026]],
+  [skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,joint_tone,joint_tone,joint_tone],12,.886)
+ return finish()
+
+func thigh(s):
+ var u=socket
+ var l1=hip-knee_height
+ var quad=u*(1.056 if female else 1.017)*lerpf(1.,p.muscle,.38)
+ var knee=p.foot*.484*lerpf(1.,p.mass,.419)
+ # Short fitted pants stop above the quadriceps taper.
+ volume(s,[[-l1-.072,knee*.686,knee*.743,.021,-.049],
+  [-l1,knee,knee*1.068,.011,-.051],
+  [-l1*.93,knee*1.094,knee*1.157,.006,-.047],
+  [-l1*.853,knee*1.127,knee*1.176,.019,-.039],
+  [-l1*.741,quad*.75,quad*.851,.048,-.015],
+  [-l1*.588,quad*.875,quad*1.041,.051,.003],
+  [-l1*.444,quad*.96,quad*1.102,.031,.003],
+  [-l1*.398,quad*.979,quad*1.142,.018,.002],
+  [-l1*.389,quad,quad*1.17,.017,.002],
+  [-l1*.373,quad*1.006,quad*1.186,.01,.004],
+  [-l1*.242,quad*1.084,quad*1.258,-.013,.002],
+  [-l1*.114,quad*1.11,quad*1.334,-.057,-.005],
+  [.006,quad*1.046,quad*1.248,-.077,-.012],
+  [.167,quad*.823,quad*.975,-.068,-.024],[.244,quad*.651,quad*.889,-.05,-.042]],
+  [joint_tone,joint_tone,skin,skin,skin,skin,skin,skin,piping,welts,leggings,leggings,leggings,leggings,leggings],14)
+ return finish()
+
+func shin(s):
+ var u=p.foot*.504*lerpf(1.,p.mass,.428)
+ var calf=u*1.169*lerpf(1.,p.muscle,.674)
+ var b=knee_height-.236
+ var r=p.foot*.309
+ volume(s,[[-b-.074,r*.845,r*.941,-.012],[-b-.009,r*1.049,r*1.073,-.026],
+  [-b*.941,r,r*1.096,-.027,.001],[-b*.856,r*.927,r*1.097,-.04,.001],
+  [-b*.74,r*1.099,r*1.286,-.054,-.003],[-b*.633,calf*.742,calf*.832,-.077,.003],
+  [-b*.506,calf*.948,calf*1.021,-.091,.011],[-b*.393,calf,calf*1.09,-.092,.014],
+  [-b*.298,calf*.967,calf*1.013,-.089,.008],[-b*.205,calf*.824,calf*.903,-.066,-.016],
+  [-b*.147,u*.891,u*.93,-.027,-.037],[-b*.076,u*.947,u*.976,.001,-.044],
+  [-.048,u*.976,u*1.068,.022,-.051],[.051,u*.971,u*.974,.019,-.051],[.121,u*.761,u*.802,.017,-.052]],
+  [skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,joint_tone,joint_tone,joint_tone,skin],12,.861)
+ var start=vertices.size()
+ var x=s*-.051
+ loft([[-.169,u*.176,u*.075,u*.81,x],[-.087,u*.471,u*.201,u*.934,x],
+  [.024,u*.54,u*.212,u*.979,x],[.121,u*.344,u*.152,u*.894,x]],skin.lerp(joint_tone,.718),8,.836)
+ soften(start,.796)
+ return finish()
+
+# The nail bed lies along the distal phalanx. Carry the local frame with
+# the finger, including the thumbnail as it rotates across the palm.
+func nail(tip,dir,normal,r):
+ var up=(normal-dir*dir.dot(normal)).normalized()
+ var across=up.cross(dir).normalized()
+ var bed=skin.lerp(Color("f0c1ad").srgb_to_linear(),.423)
+ var edge=bed.lerp(p.light,.451)
+ var prev=[]
+ for pair in [[1.521,.321,.768],[1.296,.563,.79],[.504,.602,.74],[.286,.464,.673]]:
+  var mid=tip-dir*r*pair[0]+up*r*pair[2]
+  var half_width=across*r*pair[1]
+  var side=mid-up*r*.144
+  var line=[side-half_width,mid+up*.061*r,side+half_width]
+  if prev:ribbon(prev,line,edge if pair[0]<.4 else bed,up)
+  prev=line
+
+func hand(s,closed,starts):
+ # Positive X is the figure’s left. Point the thumb outwards in the palm-forward rest pose.
+ s=-s
+ var a=p.palm*(.974 if female else .981)
+ var h=a*(1.042 if female else 1.014)
+ var flush=skin.lerp(Color("b35c4a").srgb_to_linear(),.125)
+ var pad=skin.lerp(p.light,.147)
+ var first=vertices.size()
+ # The palmar and dorsal arches are a single shell. Place a transverse
+ # sample on each metacarpal and one between each pair of fingers.
+ var prev=[]
+ var old=Vector3.ZERO
+ var columns=[-1.,-.928,-.722,-.479,-.211,.046,.292,.514,.73,.912,1.]
+ for row in [[1.018,.409,.116],[.943,.463,.181],[.812,.486,.212],[.665,.468,.206],
+   [.511,.481,.212],[.368,.461,.224],[.226,.387,.232],[.091,.337,.234],[-.092,.303,.237]]:
+  var t=row[0]
+  var mid=Vector3(0,-h*t,0)
+  var loop=[]
+  for k in 20:
+   var i=mini(k,20-k)
+   var u=columns[i]
+   var x=row[1]*u
+   var y=-h*t+a*(.407*x*x+.06*x)*smoothstep(.549,.954,t)
+   var z=row[2]*pow(maxf(0.,1.-pow(absf(u),3.)),.463)
+   if k<10:
+    var thumb_pad=exp(-pow((t-.433)/.211,2.)-pow((u+.583)/.442,2.))
+    var pinky_pad=exp(-pow((t-.507)/.288,2.)-pow((u-.621)/.37,2.))
+    z+=.115*thumb_pad+.079*pinky_pad-.048*sin(PI*t)*(1.-absf(u))
+   else:
+    var knuckle=maxf(0.,1.-absf(t-.901)*4.643)
+    z=-z
+    if i in [2,4,6,8]:
+     z-=.066*knuckle+.019*maxf(0.,sin(PI*t))
+     y-=.039*a*knuckle
+   z+=x*x*.241*smoothstep(.206,.796,t)
+   loop.append(Vector3(s*x*a,y,z*a))
+  if prev.is_empty():cap(loop,mid,flush,Vector3.DOWN)
+  else:link(prev,loop,(old+mid)*.5,skin)
+  prev=loop
+  old=mid
+ cap(prev,old,skin,Vector3.UP)
+ soften(first,.829)
+ # Each contiguous range is one independent finger morph, including its nail.
+ for i in 4:
+  var r=a*[.118,.121,.113,.095][i]
+  var x=a*s*[-.348,-.1,.143,.349][i]
+  var y=-h*[.925,.948,.91,.838][i]
+  var root=Vector3(x,y,a*[.025,.001,.005,.041][i])
+  starts.append(vertices.size())
+  var reach=a*[.943,1.026,.974,.764][i]*(1.025 if female else 1.)
+  var bend=[.751+i*.067,2.079+i*.031,3.396] if closed else [.038+i*.037,.177+i*.069,.304+i*.114]
+  var path=[root]
+  for k in 3:
+   var dir=Vector3(s*(i-1.42)*(.017 if closed else .066),-cos(bend[k]),sin(bend[k])).normalized()
+   path.append(path[-1]+dir*reach*[.463,.302,.235][k])
+  var a1=path[1]
+  var b=path[2]
+  var c=path[3]
+  var line=[root,root.lerp(a1,.41),root.lerp(a1,.791),a1,a1.lerp(b,.336),a1.lerp(b,.753),
+   b,b.lerp(c,.531),b.lerp(c,.824),c]
+  var radii=[r*1.11,r*1.008,r*.906,r*1.011,r*.924,r*.844,r*.896,r*.832,r*.738,r*.482]
+  sweep(line,radii,[skin,skin,skin,flush,flush,skin,flush,skin,skin,pad],.946,8,Vector3.RIGHT)
+  soften(starts[-1],.712)
+  var normal=Vector3(0,-sin(bend[2]),-cos(bend[2]))
+  nail(c,(c-b).normalized(),normal,r)
+ starts.append(vertices.size())
+ var base=Vector3(-s*a*.255,-h*.414,a*.074)
+ var proximal=Vector3(-s*a*.414,-h*.594,a*(.367 if closed else .194))
+ var distal=Vector3(-s*a*(.34 if closed else .625),-h*(.802 if closed else .764),a*(.746 if closed else .324))
+ var end=Vector3(s*a*(-.004 if closed else -.796),-h*(.966 if closed else 1.061),a*(.814 if closed else .389))
+ var seg=[base,base.lerp(proximal,.62),proximal,proximal.lerp(distal,.587),distal,
+  distal.lerp(end,.472),distal.lerp(end,.844),end]
+ var r=a*.151
+ sweep(seg,[r*1.323,r*1.377,r*1.19,r*.961,r*1.056,r*.948,r*.812,r*.514],skin,.926,8,Vector3.RIGHT)
+ soften(starts[-1],.782)
+ nail(end,(end-distal).normalized(),Vector3(-s*.36,0,1.) if closed else Vector3(-s*.906,0,-.418),r*1.106)
+ starts.append(vertices.size())
+ return finish()
+
+# Heel to metatarsal heads in transverse sections. Lift the inside of the
+# sole only at the arch. The ball and heel retain broad ground contacts.
+func foot(s):
+ var w=p.foot
+ var prev=[]
+ var old=Vector3.ZERO
+ var first=vertices.size()
+ var metatarsals=[
+  [-.256,.092,-.088,-.183,.0],[-.229,.234,-.057,-.211,.0],
+  [-.178,.301,.014,-.235,.0],[-.101,.36,.069,-.236,.0],
+  [-.026,.373,.122,-.236,.0],[.048,.348,.106,-.228,.008],
+  [.136,.331,.062,-.213,.014],[.222,.355,.004,-.219,.01],
+  [.342,.43,-.047,-.232,-.008],[.441,.479,-.062,-.236,-.014],
+  [.513,.494,-.084,-.235,-.016],[.586,.424,-.131,-.217,-.024]]
+ for row in metatarsals:
+  var z=row[0]
+  var mid=Vector3(s*row[4],(row[2]+row[3])*.5,z)
+  var ring=[]
+  for k in 14:
+   var t=k*TAU/14
+   var u=sin(t)
+   var v=cos(t)
+   var x=row[1]*w*signf(u)*pow(absf(u),.849)
+   var y=mid.y+(row[2]-mid.y)*signf(v)*pow(absf(v),.84 if v>0 else .569)
+   var arch=exp(-pow((z-.191)/.127,2.))
+   y+=.076*arch*maxf(.215-u,.0)
+   if v>0:y-=.038*u*smoothstep(.055,.339,z)
+   ring.append(Vector3(s*x+mid.x,maxf(y,-.236),z))
+  if prev.is_empty():cap(ring,mid,skin,Vector3.FORWARD)
+  else:link(prev,ring,(mid+old)*.5,skin)
+  old=mid
+  prev=ring
+ cap(prev,old,skin,Vector3.BACK)
+ soften(first,.782)
+ for e in [-1,1]:
+  first=vertices.size()
+  oval(Vector3(s*e*w*.274,-.016-.028*e,-.047),Vector3(.038,.054,.064),joint_tone,7)
+  soften(first,.741)
+ for i in 5:
+  var r=w*[.136,.104,.094,.084,.076][i]
+  var x=w*s*[-.374,-.132,.069,.254,.415][i]
+  var y=-.232+r*.92
+  var a=Vector3(x*.93,y+.022,.461-.014*i)
+  var b=Vector3(x,y+.02,.568-.014*i)
+  var c=Vector3(x+s*(i-1)*.005,y,.771-.023*i-.006*i*i)
+  first=vertices.size()
+  sweep([a,b,b.lerp(c,.256)+Vector3.UP*.009,b.lerp(c,.52),b.lerp(c,.827),c],
+   [r*1.23,r*1.049,r,r*.936,r*.848,r*.491],skin,.962,8,Vector3.UP)
+  for j in range(first,vertices.size()):vertices[j].y=maxf(vertices[j].y,-.236)
+  soften(first,.739)
+  nail(c,(c-b).normalized(),Vector3.UP,r*1.11)
+ return finish()

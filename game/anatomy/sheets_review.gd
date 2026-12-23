@@ -77,7 +77,8 @@ func details(i,sex,tag):
  Figure.joint(leg,"Calf",Vector3.UP*sculpt.knee,sculpt.shinbone(1))
  Figure.joint(leg,"Foot",Vector3.UP*.236,sculpt.foot(1))
  Figure.illuminate(leg)
- for k in 4:await shot(Vector3(0,sculpt.hip*.5,.087),sculpt.hip+.47,ANGLES[k],tag+"leg"+str(k))
+ var center=sculpt.hip*.5+(.116 if p.race=="human" else 0.)
+ for k in 4:await shot(Vector3(0,center,.087),sculpt.hip+.47,ANGLES[k],tag+"leg"+str(k))
  leg.free()
 
 func modules(i):

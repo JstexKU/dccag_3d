@@ -31,13 +31,14 @@ func _initialize():
    print("Exported ",path)
  quit()
 
-# Author relative morph targets on the export only. Independent fingers can
-# share a single draw call. The game uses its cheaper grip socket for weapons.
+# ArrayMesh encodes normals as unit vectors, even when given a zero delta.
+# Store full target poses and let the glTF exporter subtract the base. This
+# keeps the resting fingers and unblinking parts of the face unchanged.
 static func morph(node,targets):
  var mesh=ArrayMesh.new()
  var base=node.mesh.surface_get_arrays(0)
  var shapes:Array[Array]=[]
- mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_RELATIVE
+ mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
  for key in targets:
   mesh.add_blend_shape(key)
   var shape=[]
@@ -54,38 +55,28 @@ static func articulation(model,sculpt):
   var node=model.find_child("WristL" if s<0 else "WristR",true,false)
   var opened=node.mesh.surface_get_arrays(0)
   var closed=sculpt.hand(s,true).surface_get_arrays(0)
-  var n=opened[Mesh.ARRAY_VERTEX].size()
-  assert(n==closed[Mesh.ARRAY_VERTEX].size())
+  assert(opened[Mesh.ARRAY_VERTEX].size()==closed[Mesh.ARRAY_VERTEX].size())
   var shapes={}
   for k in 5:
-   var delta=PackedVector3Array()
-   var normal=PackedVector3Array()
-   delta.resize(n)
-   normal.resize(n)
+   var pose=opened[Mesh.ARRAY_VERTEX].duplicate()
+   var normals=opened[Mesh.ARRAY_NORMAL].duplicate()
    for i in range(sculpt.finger_starts[k],sculpt.finger_starts[k+1]):
-    delta[i]=closed[Mesh.ARRAY_VERTEX][i]-opened[Mesh.ARRAY_VERTEX][i]
-    normal[i]=closed[Mesh.ARRAY_NORMAL][i]-opened[Mesh.ARRAY_NORMAL][i]
-   shapes[["Index","Middle","Ring","Little","Thumb"][k]]=[delta,normal]
+    pose[i]=closed[Mesh.ARRAY_VERTEX][i]
+    normals[i]=closed[Mesh.ARRAY_NORMAL][i]
+   shapes[["Index","Middle","Ring","Little","Thumb"][k]]=[pose,normals]
   morph(node,shapes)
  var head=model.get_node("Spine/Head")
  var base=head.mesh.surface_get_arrays(0)
- var points=base[Mesh.ARRAY_VERTEX]
- var delta=PackedVector3Array()
- var normal=PackedVector3Array()
- delta.resize(points.size())
- normal.resize(points.size())
- for i in points.size():
+ var blink=base[Mesh.ARRAY_VERTEX].duplicate()
+ for i in blink.size():
   var uv=base[Mesh.ARRAY_TEX_UV][i]
-  if uv.x>.5:delta[i]=Vector3.UP*(uv.y-points[i].y)*.97
- morph(head,{"Blink":[delta,normal]})
+  if uv.x>.5:blink[i].y=lerpf(blink[i].y,uv.y,.97)
+ morph(head,{"Blink":[blink,base[Mesh.ARRAY_NORMAL]]})
  if not sculpt.p.is_tail:return
  var tail=model.get_node("Spine/Tail")
- points=tail.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
- delta=PackedVector3Array()
- normal=PackedVector3Array()
- delta.resize(points.size())
- normal.resize(points.size())
- for i in points.size():
-  var t=smoothstep(.367,2.638,-points[i].z)
-  delta[i]=Vector3(-1.36*t,.371*t,-.134*t)
- morph(tail,{"Sweep":[delta,normal]})
+ base=tail.mesh.surface_get_arrays(0)
+ var sweep=base[Mesh.ARRAY_VERTEX].duplicate()
+ for i in sweep.size():
+  var t=smoothstep(.367,2.638,-sweep[i].z)
+  sweep[i]+=Vector3(-1.36*t,.371*t,-.134*t)
+ morph(tail,{"Sweep":[sweep,base[Mesh.ARRAY_NORMAL]]})

@@ -74,6 +74,13 @@ static func fit(a,race,sex,picks):
    var side="L" if s<0 else "R"
    surface(a["Sleeve"+side],[[sculpt.arm(s),scale_at(.324,.286/sculpt.elbow,.324)]],surface_mat)
    surface(a["Elbow"+side],[[sculpt.bracer(s),scale_at(.313,.274/sculpt.forearm,.313)]],surface_mat)
+   if race=="human" and not a.main.visible:
+    # Fit the bare, relaxed palm in the wrist's rest frame. The wrist also
+    # carries the weapon, so its transform is never part of this adjustment.
+    var rest=Basis.from_euler(a["grip"+side]).inverse()
+    var palm=rest*Basis(Vector3.UP,-s*1.148)*minf(.268,unit)
+    var align=Transform3D(palm,rest*Vector3(0,.002,-.025))
+    surface(a["wrist"+side],[[sculpt.hand(s),align]],surface_mat)
  for s in [-1,1]:
   var side="L" if s<0 else "R"
   if not a["shin"+side].visible:
