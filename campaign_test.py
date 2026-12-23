@@ -37,6 +37,34 @@ def compare(a,phase,cmds=None):
  close(q)
  print('PASS',phase,flush=True)
  return a
+for seed,mark,mode in [(42,2,'bind'),(71,1,'free'),(4,3,'free'),(19,4,'bind'),(42,2,'leave')]:
+ step('new'+str(seed))
+ a=step('go')
+ assert a['hunt']['stage']=='offer' and a['hunt']['mark']==mark
+ a=compare(a,'curse '+str(seed),['hunt swear','tick'])
+ for _ in range(310):
+  a=step('tick')
+  if a['hunt'].get('stage')=='prison':break
+ assert a['hunt']['stage']=='prison'
+ a=compare(a,'prison '+mode,['tick','hunt '+mode])
+ if mode=='leave':
+  assert not a['hunt'] and a['vigil']['ash']==2
+  continue
+ assert a['enemies'][0]['hunter']==mark
+ a=compare(step('tick'),'hunter '+str(mark),['tick']*4)
+ for _ in range(180):
+  a=step('tick')
+  if a['hunt'].get('stage')=='reward':break
+ assert a['hunt']['stage']=='reward'
+ a=compare(a,'coronet '+mode,['tick','hunt wear 0' if seed!=4 else 'hunt melt'])
+ assert not a['hunt']
+ if seed==4:
+  assert a['vigil']['hearts']==2
+ else:
+  piece=a['party'][0]['wardrobe'][1]
+  assert piece['crown']==mark and piece['bound']==(mode=='bind')
+ b=compare(a,'carry '+str(mark),['hunt melt','bag list'])
+ assert any(row['legend'] and row['lock'] for row in b['rows'])==(seed!=4)
 for action in ['use', 'offer']:
  step('new42');step('go');step('m');step('up')
  a=step('up')

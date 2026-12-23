@@ -32,6 +32,7 @@ const (
 )
 
 type Model struct {
+	Hunt               BlackHunt
 	Regalia            regalia
 	Chronicle          Chronicle
 	City               CityLedger

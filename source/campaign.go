@@ -115,7 +115,7 @@ func (e *expedition) restore() (err error) {
 			return invalid
 		}
 	}
-	if m.Regalia.Seal < 0 || m.Regalia.Seal > biomeCount || m.Regalia.Seal > 0 && m.Regalia.Crowns[m.Regalia.Seal-1] <= 0 || !m.validChronicle() {
+	if m.Regalia.Seal < 0 || m.Regalia.Seal > biomeCount || m.Regalia.Seal > 0 && m.Regalia.Crowns[m.Regalia.Seal-1] <= 0 || !m.validChronicle() || !m.validHunt() {
 		return invalid
 	}
 	m.entryGold = e.Entry
@@ -127,6 +127,9 @@ func (e *expedition) restore() (err error) {
 	for pos, p := range m.Packs {
 		p.visualID = e.PackIDs[pos]
 		for i, mob := range p.Members {
+			if mob.Hunter != 0 && (m.Hunt.Stage != showdown || mob.Hunter != m.Hunt.Mark || i != 0 || mob.ID != 1 || pos != m.PartyPos) {
+				return invalid
+			}
 			mob.PoisonBy = ref(m.Party, e.Poison[pos][i])
 		}
 	}

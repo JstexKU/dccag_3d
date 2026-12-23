@@ -57,6 +57,9 @@ type coronation struct {
 }
 
 func (a *Monster) title(lang Language) string {
+	if a.Hunter > 0 {
+		return curses[a.Hunter-1].Hunter
+	}
 	if a.Lord != 0 {
 		return lords[a.Lord-1].Name
 	}

@@ -128,6 +128,8 @@ func main() {
 				m.Journey.Summary = false
 			case m.Journey.Summary:
 				result = "Enter · продолжить"
+			case m.Hunt.pending() || strings.HasPrefix(k, "hunt "):
+				result = m.chooseHunt(k, seed)
 			case m.Chronicle.Offer != nil && k != "m":
 				result = m.decideEncounter(k)
 			case !drafting && strings.HasPrefix(k, "seal "):
@@ -217,10 +219,15 @@ func main() {
 		}
 		m.ensureIDs()
 		if loaded == nil && !drafting && (k == "tick" || k == "left" || k == "right" || k == "up" || k == "down") {
-			m.meet(seed)
+			if m.Hunt.Stage == "" {
+				m.meet(seed)
+			}
 		}
 		if !drafting && loaded == nil {
 			m.applyPlans()
+		}
+		if m.State == StateDefeat && m.Hunt.Stage != "" {
+			m.quitHunt()
 		}
 		if m.State == StateDefeat && m.Vigil.Stage != "" {
 			m.endVigil()
@@ -274,7 +281,7 @@ func main() {
 			round = c.Round
 			for _, a := range c.Pack.Members {
 				if !a.IsDead && a.HP > 0 {
-					mobs = append(mobs, J{"combo": comboFor(m.pendingHero(), a), "state": monsterState(a), "aspect": a.Affix, "level": a.Level, "type": a.form(), "lord": a.Lord, "black": a.Lord != 0 && c.Rite.Black, "fallen": c.Rite.Fallen, "second": a.Lord != 0 && c.Rite.Second, "style": mobStyle(a), "id": a.ID, "name": a.title(m.Lang), "hp": a.HP, "max": a.MaxHP, "target": a == m.pickTarget()})
+					mobs = append(mobs, J{"combo": comboFor(m.pendingHero(), a), "state": monsterState(a), "aspect": a.Affix, "level": a.Level, "type": a.form(), "hunter": a.Hunter, "lord": a.Lord, "black": a.Lord != 0 && c.Rite.Black, "fallen": c.Rite.Fallen, "second": a.Lord != 0 && c.Rite.Second, "style": mobStyle(a), "id": a.ID, "name": a.title(m.Lang), "hp": a.HP, "max": a.MaxHP, "target": a == m.pickTarget()})
 				}
 			}
 		}
@@ -304,6 +311,7 @@ func main() {
 			service = J{"before": m.entryGold, "rows": m.receipts, "leaving": m.TownLeaving, "summary": m.autoSummary()}
 		}
 		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
+		reply["hunt"] = m.huntView(seed)
 		reply["vigil"] = m.vigilInfo()
 		reply["near"] = m.surroundings()
 		reply["wards"] = m.Crossing.Wards

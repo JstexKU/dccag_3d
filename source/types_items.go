@@ -151,6 +151,8 @@ var Suffixes = []SuffixDef{
 }
 
 type EquipItem struct {
+	Crown        int
+	Bound        bool
 	Paid         int
 	Instance     int
 	Protected    bool
@@ -186,6 +188,16 @@ func (e *EquipItem) TotalStat() int {
 }
 
 func (e *EquipItem) DisplayName(lang Language) string {
+	if e.Crown > 0 && e.Crown <= len(curses) {
+		name := curses[e.Crown-1].Crown
+		if e.Bound {
+			name += " · тёмный"
+		}
+		if e.UpgradeLevel > 0 {
+			name += " " + e.UpgradeLevelStr()
+		}
+		return name
+	}
 	var parts []string
 	if e.Prefix != nil {
 		parts = append(parts, T(lang, e.Prefix.Key))

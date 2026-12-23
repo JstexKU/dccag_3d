@@ -5,6 +5,7 @@ const JADE=Color("9acabc")
 const INK=Color("111414f5")
 const RED=Color("e6544a")
 var vigil=preload("res://vigil.gd").new()
+var hunt=preload("res://hunt.gd").new()
 var atlas=preload("res://atlas.gd").new()
 var hud=preload("res://overlay.gd").new()
 var city_ui=preload("res://city.gd").new()
@@ -216,6 +217,7 @@ func step(cmd):
  if failure!="":return
  var next=bridge(cmd)
  if next.is_empty():return
+ var previous_hunt=hunt.stage(self)
  atlas.advance(s,next,cmd)
  var had_tale=not s.get("tale",{}).is_empty()
  var previous_site=s.get("site",{}).get("kind","")
@@ -304,6 +306,7 @@ func step(cmd):
   shift_time=t+.45/speed
   returning=true
  s=next
+ hunt.after_step(self,previous_hunt,cmd)
  city_ui.after_step(self,cmd)
  var site_changed=previous_site!=s.site.get("kind","") or had_tale!=at_tale()
  if (at_bell() and previous_stage!=s.vigil.stage) or ((at_tale() or at_site()) and site_changed):vigil.open(self)
@@ -316,7 +319,7 @@ func step(cmd):
   note_until=Time.get_ticks_msec()+3200
  if persistent and active_run and not cmd.begins_with("new"):
   pending_ticks+=1
-  if boundary or site_changed or previous_stage!=s.vigil.stage or cmd!="tick" or s.dead or s.visit or s.combat or pending_ticks>=12:save_progress()
+  if boundary or site_changed or previous_hunt!=hunt.stage(self) or previous_stage!=s.vigil.stage or cmd!="tick" or s.dead or s.visit or s.combat or pending_ticks>=12:save_progress()
  change_score()
  if camping():
   cooldown=.72
@@ -418,6 +421,11 @@ func draw_numbers():
 func _process(delta):
  if district:mix_frame(delta)
  if atlas.opened:return
+ if district and hunt.showing(self):
+  t+=delta
+  district.update_world(0.)
+  queue_redraw()
+  return
  if hud.opened:
   hud.chronicle.advance(self,delta)
   queue_redraw()
@@ -575,6 +583,7 @@ func talk(n,j):
  cue("heal",-21)
 
 func _input(e):
+ if hunt.handle(self,e):return
  if atlas.handle(self,e):return
  if hud.handle(self,e):return
  if district and city_ui.handle(self,e):return
@@ -951,7 +960,7 @@ func draw_pack(lineup):
    hud.lord_plate(self,h,p,plate,at)
    continue
   if h.aspect in TINT:glow(at-Vector2(0,40),63,Color(TINT[h.aspect],.41))
-  var color=TINT.get(h.aspect,IVORY)
+  var color=hunt.tint(self) if h.get("hunter",0)>0 and s.hunt else TINT.get(h.aspect,IVORY)
   var title=h.name.replace(" (ЭЛИТА)"," ✦")
   var label=str(int(h.id))+"  "+title+(" "+SIGNS[h.aspect] if h.aspect in ASPECT else "")
   var width=plate.size.x
@@ -1106,12 +1115,16 @@ func dungeon():
  for mark in district.marks:
   draw_circle(mark[0],13,INK)
   center(mark[1],mark[0].x,mark[0].y+6,18,mark[2],27)
+ hunt.teaser(self)
  atlas.mini(self)
 
 func cycle_panel():
  return not menu and not start and s.get("journey",{}).get("summary",false)
 
 func _draw():
+ if district and hunt.showing(self):
+  hunt.draw(self)
+  return
  if city_ui.opened:
   city_ui.draw(self)
   return
@@ -1183,6 +1196,7 @@ func draw_scene():
  if not start:
   city_ui.hud(self)
   hud.draw(self)
+  if s.combat and not hud.opened and not hud.chronicle.opened:hunt.battle(self)
   if (paused or s.dead) and not journal:draw_pause()
   return
  hud.muster(self)
@@ -2023,6 +2037,7 @@ func resume_game():
  edit_mode=false
  paused=false
  s=next
+ hunt.after_step(self,"","resume")
  withdrawal=int(s.danger.main) if s.danger.get("safe",false) else -1
  returning=false
  shift_time=-8.
@@ -2205,7 +2220,7 @@ func title_screen():
  txt("F3   Полевой справочник",70,670,16,GOLD)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.50.0",1190,709,16,GOLD)
+ txt("0.51.0",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service
@@ -2610,7 +2625,7 @@ func draw_inventory():
   var row=pack_rows[pack_pos]
   txt("НАДЕТО",590,171,14,JADE)
   txt(pack_trial.wear,590,197,17,IVORY,636)
-  txt("ВЫБРАНО     "+row.magic,590,229,14,GOLD)
+  txt("ЛЕГЕНДА    "+row.legend if row.get("legend","") else "ВЫБРАНО     "+row.magic,590,229,14,GOLD,641)
   txt(row.title,590,255,17,IVORY,636)
   angle_image(orientation,Vector2(748,409),2.16)
   pack_button(Rect2(605,549,56,36),"←","left")

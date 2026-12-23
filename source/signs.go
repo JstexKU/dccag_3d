@@ -167,6 +167,7 @@ func (m *Model) signedHit(h *Hero, a *Monster, dmg int, kind string) int {
 	}
 	dmg = m.omenAttack(h, a, dmg, originalKind, combo)
 	dmg += m.awaken(h, a)
+	dmg = m.huntDamage(h, a, dmg, originalKind)
 	dmg = m.injure(a, m.sealAttack(a, dmg, originalKind, combo))
 	if dmg > 0 {
 		m.strikeWard(a, h, combo)

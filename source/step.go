@@ -226,6 +226,7 @@ func (m *Model) breakLoop() {
 // descend переводит отряд на следующий этаж. normalKey — ключ записи в журнале
 // (для каждого 10-го этажа вместо него пишется запись о боссе); пустой ключ — без записи.
 func (m *Model) descend(normalKey string) {
+	m.quitHunt()
 	m.saveCurrentFloorState()
 	m.Floor++
 	m.Vigil.Seen = false

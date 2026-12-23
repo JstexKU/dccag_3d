@@ -72,6 +72,7 @@ const (
 )
 
 type Monster struct {
+	Hunter          int
 	Lord            int
 	Dulled, Carpace bool
 	Exposed         int

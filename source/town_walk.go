@@ -123,6 +123,7 @@ func (m *Model) nextWorthPhase(from TownPhase) TownPhase {
 // enterTown — отряд приходит в город из подземелья (выход, отступление, бегство).
 // Этаж запоминается, итог вылазки учитывается, тренировочный выход возвращает этаж прогресса.
 func (m *Model) enterTown(reason RetreatReason) {
+	m.quitHunt()
 	m.leaveEncounter()
 	m.bankSpoils()
 	m.Shroud = 0

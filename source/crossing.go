@@ -11,6 +11,7 @@ const (
 
 // The approach is isolated from random passages and has a single join to the main floor.
 type Crossing struct {
+	HuntPaid                      bool
 	Crypts                        [4]undercroft
 	Wards                         int
 	Fork, Seal, Fire, Cache, Join Point

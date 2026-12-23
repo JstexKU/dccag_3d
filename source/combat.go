@@ -106,6 +106,9 @@ func (m *Model) startCombat(pos Point, pack *MonsterPack) {
 			h.IsStealthed = false
 			h.IsCharged = false
 			h.IsAura = false
+			if h.Head != nil && h.Head.Crown > 0 && h.Head.Bound {
+				m.curseStress(h)
+			}
 			initRoll := m.randomSource().Intn(20) + 1 + h.TotalSpeed() + relicSpeed + m.Legacy.TanneryLevel - speedPenalty - frost
 			combat.TurnQueue = append(combat.TurnQueue, TurnOrderEntry{
 				Type: CombatantHero, HeroRef: h, Initiative: initRoll,

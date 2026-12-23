@@ -330,6 +330,8 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  var covered=gear[1]>=0 and (job!="civil" or index%3==0)
  var form=clampi(int(gear[5]),1,4) if gear.size()>=8 else 1
  var style=millinery[job][form-1] if millinery.has(job) else ""
+ var legendary=details.size()==4 and details[1].get("crown",0)>0
+ if legendary:style="circlet"
  var liner=covered and race in ["dragonkin","dwarf","human"] and style not in ["circlet","tiara","crown","wrap","ribbon","mask"]
  put(a.Head,("helmed_" if liner else "face_")+id)
  put(a.body,"base_"+id)
@@ -379,6 +381,7 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  if a.off.visible:put(a.off,"item_"+(weapon if weapon in ["knives","claw","fist"] else "shield"),gear[0])
  Wardrobe.outfit(self,a,race,job,gear,details)
  Wardrobe.tailor(self,a,race,sex,style,gear,details,picks)
+ if legendary:crowns.wear(self,a,race,details[1])
  pigments.apply(a,id,race,picks)
  for node in a.solids:
   if not node.mesh:continue
@@ -426,6 +429,7 @@ func surface(b,col):
   cache[idx]=mat
  return cache[idx]
 
+var crowns=preload("res://hunt_crowns.gd").new()
 var sanctum=preload("res://sanctum.gd").new()
 var vault=preload("res://vault.gd").new()
 var used=0
@@ -716,6 +720,8 @@ func refresh_stage(dt):
  if game.camping() or (gallery and game.camp_preview):mode="rest"
  var b=game.preview if gallery else (0 if s.town else game.biome())
  if game.city_ui.opened:mode="exhibit"
+ if game.hunt.showing(game):mode="court"
+ crowns.hide()
  var outdoors=mode in ["town","gate"]
  if mode=="town" and s.visit:mode="hall"+str(int(s.phase))
  var inside=mode.begins_with("hall")
@@ -786,7 +792,12 @@ func refresh_stage(dt):
   var outfit=h.gear+h.forms
   if game.start and game.edit_mode and game.hide_hat and game.slot==i:outfit[1]=-1
   var outfit_colors=game.city_ui.pigments if mode=="exhibit" else game.looks[i]
-  dress(a,h.race,h.sex,h["class"],h.skin,outfit,i,outfit_colors,h.wardrobe)
+  var attire=h.wardrobe
+  if mode=="court" and s.hunt.stage=="reward" and game.hunt.wearer==i:
+   attire=h.wardrobe.duplicate(true)
+   attire[1]={"crown":s.hunt.mark,"bound":s.hunt.bound,"category":"light","material":"iron","upgrade":0}
+   outfit[1]=0
+  dress(a,h.race,h.sex,h["class"],h.skin,outfit,i,outfit_colors,attire)
   a.root.visible=h.hp>0 or mode=="arena" or mode=="gate"
   a.root.scale=Vector3(a.width,1,1)*a.size
   a.wristL.rotation=a.gripL
@@ -799,6 +810,9 @@ func refresh_stage(dt):
  sun.light_energy=1.6 if outdoors else .84
  sun.light_color=Color("ffdfac") if outdoors else Color(game.AMBIENT[b]).lerp(Color.WHITE,.43)
  camera.environment.ambient_light_energy=.63 if outdoors else .46
+ if mode=="court":
+  crowns.tableau(self,game,b)
+  return
  if mode=="exhibit":
   actors[0].root.visible=true
   night_hall.exhibit(self,game.city_ui,changed)
@@ -972,6 +986,7 @@ func refresh_stage(dt):
      if h.get("lord",0)>0 and not attack:angle_to_party=-.42
      creature(i,h,ground(at),angle_to_party,.57 if line.size()>6 else (.77 if line.size()>3 else .92),u if attack else 0.0,hurt,fall)
      var body=beasts[i]
+     if h.get("hunter",0)>0 and fall<.5:crowns.haunt(self,body,int(h.hunter),s.hunt.get("bound",false),false)
      if hurt>0 and (game.action.a.get("critical",false) or game.action.get("finish",false)):
       body.rotation.z-=.26*hurt
       body.position.y+=.21*hurt

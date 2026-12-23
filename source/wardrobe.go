@@ -11,6 +11,10 @@ func wardrobe(h *Hero) []J {
 			continue
 		}
 		d := out[i]
+		if it.Crown != 0 {
+			d["crown"] = it.Crown
+			d["bound"] = it.Bound
+		}
 		d["material"] = strings.TrimPrefix(it.Material.Key, "mat.")
 		d["category"] = it.Category
 		d["upgrade"] = it.UpgradeLevel

@@ -28,7 +28,7 @@ func (m *Model) executeCombatTurn() {
 		m.clearCombatStatuses()
 		m.Combat = nil
 		m.revealFog()
-		if !m.isPartyWiped() {
+		if !m.isPartyWiped() && !m.huntWin() {
 			m.vigilWin()
 		}
 		return
@@ -898,6 +898,7 @@ func (m *Model) executeCombatTurn() {
 
 		inDmg = m.regionHit(mob, victim, inDmg)
 		inDmg = m.slowStrike(mob, victim, inDmg)
+		inDmg = m.curseBlow(victim, inDmg)
 		inDmg = m.shareHit(victim, m.sealDefend(victim, inDmg))
 		actualHero := victim
 		guarded := false
@@ -936,6 +937,7 @@ func (m *Model) executeCombatTurn() {
 		}
 
 		// Эффекты аспекта монстра: яд, холод, вампиризм
+		m.hunterHit(mob, actualHero, dealtDmg)
 		m.applyAffixOnHit(mob, actualHero, dealtDmg)
 
 		// Драконит: огненное возмездие

@@ -27,6 +27,51 @@ func click(p):
  e.position=p
  game._input(e)
 
+func test_hunt():
+ game.start=true
+ game.landing=false
+ game.menu=true
+ game.step("new42")
+ game.demo_key(KEY_F2)
+ game._process(.01)
+ assert(game.hunt.available(game))
+ click(game.hunt.BUTTON.get_center())
+ var steps=game.s.steps
+ game._process(6.)
+ assert(game.hunt.showing(game) and game.s.steps==steps)
+ game.demo_key(KEY_ESCAPE)
+ assert(not game.hunt.reading)
+ game.demo_key(KEY_3)
+ game.demo_key(KEY_ENTER)
+ assert(game.hunt.stage(game)=="trail")
+ for i in 310:
+  game.t+=1.25
+  game.step("tick")
+  if game.hunt.stage(game)=="prison":break
+ assert(game.hunt.stage(game)=="prison")
+ click(game.hunt.rect(game,1).get_center())
+ game.t+=1.4
+ game.step("tick")
+ game._process(.01)
+ assert(game.district.crowns.floating.visible and game.s.enemies[0].hunter==2)
+ for i in 150:
+  game.t+=1.25
+  game.step("tick")
+  if game.hunt.stage(game)=="reward":break
+ assert(game.hunt.stage(game)=="reward" and game.hunt.showing(game))
+ game.demo_key(KEY_RIGHT)
+ game._process(.03)
+ var i=game.hunt.wearer
+ assert(i==1 and game.district.actors[i].headgear.begins_with("mill_regalia_"))
+ assert(not game.s.party[i].wardrobe[1].get("crown",0))
+ game.demo_key(KEY_ENTER)
+ game._process(.03)
+ var hat=game.s.party[i].wardrobe[1]
+ assert(not game.s.hunt and hat.crown==2 and hat.bound)
+ assert(game.bridge("bag list").rows.any(func(row):return row.legend and row.lock))
+ await process_frame
+ print("Hunt PASS")
+
 func run():
  assert(not game.persistent)
  test_signs()
@@ -35,6 +80,7 @@ func run():
  await test_hud()
  await test_lords()
  await test_gates()
+ await test_hunt()
  begin()
  game.demo_key(KEY_M)
  game._process(18.)
