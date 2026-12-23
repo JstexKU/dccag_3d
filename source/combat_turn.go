@@ -100,8 +100,6 @@ func (m *Model) executeCombatTurn() {
 			m.Combat.Cmd = ManualCmd{}
 			m.Combat.PotionMenu = false
 		}
-		forceSkill := cmd.Kind == CmdSkill
-		useSkills := cmd.Kind != CmdStrike
 
 		// Расовая пассивка: регенерация маны эльфа
 		raceMod := GetRaceModifiers(h.Race)
@@ -131,6 +129,16 @@ func (m *Model) executeCombatTurn() {
 			return
 		}
 
+		var targetMob *Monster
+		if m.adaptive() {
+			targetMob = m.attackPlan(h)
+			cmd = m.partyAction(h, targetMob)
+		} else {
+			targetMob = m.pickTarget()
+		}
+		forceSkill := cmd.Kind == CmdSkill
+		useSkills := cmd.Kind != CmdStrike
+
 		switch cmd.Kind {
 		case CmdRescue:
 			h.MP -= escapeCost
@@ -154,8 +162,6 @@ func (m *Model) executeCombatTurn() {
 		mpBefore := h.MP
 
 		skillCost := m.skillPrice(h)
-
-		targetMob := m.pickTarget()
 
 		// ==================== БОЛЬШИЕ И СРЕДНИЕ УМЕНИЯ (10 КЛАССОВ) ====================
 
@@ -188,19 +194,14 @@ func (m *Model) executeCombatTurn() {
 
 		// 2. ПАЛАДИН
 		if useSkills && h.Class == ClassPaladin {
-			var woundedAlly *Hero
-			for _, ally := range m.Party {
-				if !ally.IsDead && !ally.IsDowned && float64(ally.HP)/float64(ally.MaxHP) <= 0.45 {
-					woundedAlly = ally
-					break
-				}
-			}
+			woundedAlly := m.triage(h)
 
 			if woundedAlly != nil && h.MP >= skillCost {
 				h.MP -= skillCost
 				healAmt := 14 + (m.Floor * 2) + (h.TotalDef() / 2)
 				woundedAlly.HP = min(woundedAlly.MaxHP, woundedAlly.HP+healAmt)
 				m.hpEvent(woundedAlly, "heal")
+				m.noteHealing(h, woundedAlly)
 				woundedAlly.Stress = max(0, woundedAlly.Stress-10)
 				h.Feats.HealsGiven += healAmt
 				verb := TVerb(m.Lang, h.Gender, "perform")
@@ -368,6 +369,7 @@ func (m *Model) executeCombatTurn() {
 				reviveHP := max(12, downedAlly.MaxHP/4)
 				downedAlly.HP = reviveHP
 				m.hpEvent(downedAlly, "revive")
+				m.tell(h, "Подъём", downedAlly.DisplayName(m.Lang)+", вставай! Я рядом.", "Возвращаю товарища в строй, пока не поздно.")
 				downedAlly.Stress = max(0, downedAlly.Stress-20)
 				h.AddRevive()
 				m.checkAndAwardTitle(h)
@@ -385,13 +387,7 @@ func (m *Model) executeCombatTurn() {
 				return
 			}
 
-			var criticalAlly *Hero
-			for _, ally := range m.Party {
-				if !ally.IsDead && !ally.IsDowned && float64(ally.HP)/float64(ally.MaxHP) <= 0.45 {
-					criticalAlly = ally
-					break
-				}
-			}
+			criticalAlly := m.triage(h)
 
 			if criticalAlly != nil && h.MP >= skillCost && h.Affliction != AfflictionSelfish {
 				h.MP -= skillCost
@@ -401,6 +397,7 @@ func (m *Model) executeCombatTurn() {
 				}
 				criticalAlly.HP = min(criticalAlly.MaxHP, criticalAlly.HP+hAmt)
 				m.hpEvent(criticalAlly, "heal")
+				m.noteHealing(h, criticalAlly)
 				criticalAlly.Stress = max(0, criticalAlly.Stress-10)
 				h.Feats.HealsGiven += hAmt
 				verb := TVerb(m.Lang, h.Gender, "heal")
@@ -539,7 +536,7 @@ func (m *Model) executeCombatTurn() {
 				m.addEvent(logAccent, "combat.log.mage_lightning", hName, chainDmg)
 				return
 			} else {
-				if eliteMob := m.Combat.Pack.GetHighestHPFocus(); eliteMob != nil && !m.ManualMode {
+				if eliteMob := m.Combat.Pack.GetHighestHPFocus(); eliteMob != nil && !m.ManualMode && !m.adaptive() {
 					targetMob = eliteMob
 				}
 			}

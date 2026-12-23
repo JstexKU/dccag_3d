@@ -32,6 +32,9 @@ func (m *Model) pilot(k string) J {
 	var i, dir int
 	n, _ := fmt.Sscanf(k, "pilot %s %d %d", &op, &i, &dir)
 	if m.State == StatePlaying {
+		if op == "instinct" && n == 2 && (i == 0 || i == 1) {
+			t.ClassicPilot = i == 0
+		}
 		if op == "profile" && n == 2 && i >= 0 && i < 3 {
 			p := profile(i)
 			for j := 0; j < tacticsCount; j++ {
@@ -53,6 +56,7 @@ func (m *Model) pilot(k string) J {
 	}
 	active := -1
 	combat := *t
+	combat.ClassicPilot = false
 	combat.Reserve, combat.PurchaseLimit, combat.AllowReplace = 0, 0, false
 	for j := 0; j < 3; j++ {
 		if combat == profile(j) {
@@ -77,7 +81,7 @@ func (m *Model) pilot(k string) J {
 	rows = append(rows, J{"label": "Резерв золота", "value": fmt.Sprint(t.Reserve), "hint": "Автопилот сохраняет эту сумму в городе и у странствующего торговца. Ручные покупки свободны."},
 		J{"label": "Платных покупок в городе", "value": cap, "hint": "За одно возвращение в город. Продажи и бесплатные услуги не учитываются. Ноль снимает лимит."},
 		J{"label": "Заменять контракт без подтверждения", "value": []string{"Нет", "Да"}[boolToInt(t.AllowReplace)], "hint": "Если выключено, подтвердите другой контракт повторным нажатием Enter в гильдии."})
-	return J{"rows": rows, "history": m.Decisions, "profile": active, "spent": m.AutoPurchases, "free": max(0, m.Gold-t.Reserve)}
+	return J{"rows": rows, "history": m.Decisions, "notes": m.FieldNotes, "crossing": m.approachInfo(), "voice": m.fieldVoice(), "instinct": !t.ClassicPilot, "profile": active, "spent": m.AutoPurchases, "free": max(0, m.Gold-t.Reserve)}
 }
 
 func (m *Model) decision(phase int, title, why string, delta, balance int, skip bool) {

@@ -86,8 +86,10 @@ func open(g):
 func option_rect(i):
  return Rect2(674,245+i*93,517,82)
 
-func choose(g,i):
- if black and g.at_bell() and g.s.vigil.stage=="bell" and i==1:
+func choose(g,i,timed=false):
+ if timed and g.at_site():
+  g.step("tick")
+ elif black and g.at_bell() and g.s.vigil.stage=="bell" and i==1:
   g.step("bell black")
  else:
   g.step(("tale " if g.at_tale() else ("site " if g.at_site() else "bell "))+str(i+1))
@@ -108,7 +110,7 @@ func frame(g,dt):
   remaining-=dt
   if remaining<=0:
    black=false
-   choose(g,int(g.s.tale.auto if g.at_tale() else (g.s.site.auto if g.at_site() else g.s.vigil.auto))-1)
+   choose(g,int(g.s.tale.auto if g.at_tale() else (g.s.site.auto if g.at_site() else g.s.vigil.auto))-1,true)
  g.queue_redraw()
 
 func offer(g,j):
@@ -239,7 +241,8 @@ func draw(g):
   g.center(g.note,630,35,17,HONEY,1096)
  g.box(Rect2(44,534,532,76),COPPER,NIGHT)
  if encounter:
-  g.center(g.s.result if g.s.result!="" else info.advice,310,564,16,RUST if g.s.result!="" else PALE,500)
+  var advice=site.get("plan",info.advice) if not held else info.advice
+  g.center(g.s.result if g.s.result!="" else advice,310,564,16,RUST if g.s.result!="" else PALE,500)
   g.center("Пепел  %d     ·     Сумка  %d / %d     ·     F3  Знаки"%( [v.ash,v.used,v.cap] ),310,590,15,HONEY,497)
  elif won:
   g.center("F11   Владыки    ·    Выбрать печать в столице",310,564,16,PALE,500)

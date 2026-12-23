@@ -216,9 +216,35 @@ a=compare(a,'boss warning',['rescue'])
 assert a['danger']['safe'] and a['danger']['main']==target
 a=compare(a,'rescued ally',['m']+['tick']*12)
 assert any(e['Kind']=='evade' for e in a['history'])
+# Party decisions, one paid rescue, and the same journal after recovery.
+step("new42")
+assert step("pilot instinct 1")["instinct"]
+a=step("go")
+a=compare(a,"planned approach",["tick"]*3)
+assert a["voice"]["kind"]=="Маршрут"
+for _ in range(250):
+ a=step("tick")
+ if a["vigil"]["stage"]=="bell":break
+a=step("bell black")
+for _ in range(20):
+ a=step("tick")
+ if a["danger"].get("name"):break
+a=compare(a,"pilot before rescue",["tick"])
+for _ in range(15):
+ if a["danger"].get("safe"):break
+ a=step("tick")
+assert a["danger"]["safe"] and a["voice"]["kind"]=="Отвод"
+a=compare(a,"pilot journal",["pilot show","m","m","tick"])
+for _ in range(150):
+ if a["vigil"]["stage"]=="spoils":break
+ a=step("tick")
+assert a["vigil"]["etched"] and a["vigil"]["stage"]=="spoils"
+assert any(d["Kind"]=="Отвод" for d in step("pilot show")["notes"])
 # The flawless challenge remembers a fall even after a revive and reload.
 for protect in [False, True]:
  step('new42')
+ # Replay both legacy Black Bell outcomes, including the unprotected fall.
+ assert not step('pilot instinct 0')['instinct']
  step('go')
  for _ in range(250):
   a=step('tick')

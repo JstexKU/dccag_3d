@@ -46,8 +46,10 @@ func (m *Model) siteView() J {
 		v["slot"] = slices.Index(m.Party, h)
 		v["name"], v["cost"], v["hp"] = h.DisplayName(m.Lang), cost, h.HP
 	}
-	if m.Site == "cache" && m.bagFull() {
-		v["auto"] = 2
+	choice, line := m.sitePlan()
+	v["auto"] = choice
+	if m.adaptive() {
+		v["plan"] = line
 	}
 	return v
 }
@@ -64,7 +66,19 @@ func (m *Model) chooseSite(cmd string) string {
 		return ""
 	}
 	if cmd == "tick" && !m.ManualMode {
-		cmd = fmt.Sprintf("site %d", m.siteView()["auto"])
+		choice, line := m.sitePlan()
+		cmd = fmt.Sprintf("site %d", choice)
+		why := "Жертва не нужна. Молитва снимает до 12 стресса."
+		switch m.Site {
+		case "cache":
+			why = []string{"", "В рюкзаке есть место для добычи.", "Нет места для вещей. Пепел не занимает ячейку.", "Вода восстановит до 20% здоровья и маны."}[choice]
+		case "trap":
+			why = "Обезвреживаем ловушку без риска для отряда."
+			if choice == 2 {
+				why = "Есть специалист и запас здоровья. Шанс успеха 60%."
+			}
+		}
+		m.tell(m.speaker(3), "Находка", line, why)
 	}
 	if cmd != "site 1" && cmd != "site 2" && cmd != "site 3" {
 		return ""

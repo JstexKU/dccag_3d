@@ -3,6 +3,7 @@ package main
 // Tactics — настройки поведения автопилота. Значения по умолчанию
 // совпадают с константами, которые раньше были зашиты в код.
 type Tactics struct {
+	ClassicPilot    bool `json:"classic_pilot"`
 	Reserve         int
 	PurchaseLimit   int
 	AllowReplace    bool

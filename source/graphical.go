@@ -312,6 +312,7 @@ func main() {
 		}
 		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
 		reply["hunt"] = m.huntView(seed)
+		reply["voice"] = m.fieldVoice()
 		reply["vigil"] = m.vigilInfo()
 		reply["near"] = m.surroundings()
 		reply["wards"] = m.Crossing.Wards

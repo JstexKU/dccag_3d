@@ -42,6 +42,8 @@ type Model struct {
 	Vigil              Vigil
 	Crossing           Crossing
 	Decisions          []Decision
+	FieldNotes         []FieldNote
+	PilotCamp          int
 	AutoPurchases      int
 	rejected           bool
 	confirmQuest       int

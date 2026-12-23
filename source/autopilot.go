@@ -225,6 +225,7 @@ func (m *Model) findNextStep() Point {
 
 	// 1. Отступление к выходу при критическом уроне/стрессе/полной сумке
 	if retreat && !forceDeeper {
+		m.returnCall(retreatReason)
 		step, found := findPath(true, func(p Point, t Tile) bool {
 			return m.Explored[p.Y][p.X] && t == TileExit
 		})
@@ -248,6 +249,13 @@ func (m *Model) findNextStep() Point {
 			return m.Explored[p.Y][p.X] && t == TileFountain
 		})
 		if found {
+			m.tell(m.speaker(0), "Источник", "К воде! Там залечим раны.", "Видим источник и путь к нему в обход врагов.")
+			return step
+		}
+	}
+
+	if m.adaptive() && !forceDeeper && !retreat && !bagFull && !seekingFountain && m.Hunt.Stage == "" && m.Vigil.Stage == "" {
+		if step, ok := m.nearbyErrand(searchDirs); ok {
 			return step
 		}
 	}

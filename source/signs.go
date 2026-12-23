@@ -160,6 +160,11 @@ func (m *Model) signedHit(h *Hero, a *Monster, dmg int, kind string) int {
 		a.Dulled = true
 	}
 	if combo != "" {
+		if combo == "blast" {
+			m.tell(h, "Взрыв", "Отойдите! Поджигаю яд!", "Цель — "+a.title(m.Lang)+". Огонь взрывает яд.")
+		} else {
+			m.tell(h, "Раскол", "Лёд трещит. Бью по трещине!", "Цель — "+a.title(m.Lang)+". Дробящий удар разбивает лёд.")
+		}
 		kind = combo
 		if b == BiomeAbyss {
 			c.EclipseRound = c.Round

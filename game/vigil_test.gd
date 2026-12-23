@@ -72,6 +72,38 @@ func test_hunt():
  await process_frame
  print("Hunt PASS")
 
+func test_pilot():
+ begin()
+ game.step("bell black")
+ for i in 30:
+  game.t+=1.3
+  game.step("tick")
+  if game.s.danger.get("safe",false):break
+ assert(game.s.danger.safe and game.s.voice.kind=="Отвод")
+ assert(game.action.a.style=="guard")
+ var n=game.s.sequence
+ game.demo_key(KEY_T)
+ assert(game.pilot_open and game.pilot_data.instinct and game.field_notes)
+ var log_size=game.pilot_entries().size()
+ assert(log_size>0 and game.pilot_entries().back().Kind=="Отвод")
+ game._process(9.)
+ assert(game.s.sequence==n)
+ game.demo_key(KEY_TAB)
+ assert(not game.field_notes)
+ await process_frame
+ click(Vector2(753,50))
+ assert(game.field_notes)
+ game.demo_key(KEY_I)
+ assert(not game.pilot_data.instinct and not game.s.voice)
+ click(Vector2(430,55))
+ assert(game.pilot_data.instinct and game.pilot_entries().size()==log_size)
+ game.demo_key(KEY_ESCAPE)
+ game.demo_key(KEY_M)
+ assert(game.s.manual and not game.s.voice)
+ game.demo_key(KEY_M)
+ assert(game.s.sequence==n)
+ print("Squad PASS · rescue, journal, classic mode and handover")
+
 func run():
  assert(not game.persistent)
  test_signs()
@@ -81,6 +113,7 @@ func run():
  await test_lords()
  await test_gates()
  await test_hunt()
+ await test_pilot()
  begin()
  game.demo_key(KEY_M)
  game._process(18.)

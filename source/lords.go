@@ -187,6 +187,9 @@ func (m *Model) strikeWard(a *Monster, h *Hero, combo string) {
 	if i < 0 {
 		return
 	}
+	if c.Rite.Hands == 0 && m.Crossing.Wards == 0 {
+		m.tell(h, "Срыв волны", "Вместе! Бейте владыку!", fmt.Sprintf("Для срыва нужны удары разных героев (%d) или комбо.", c.Rite.needed()))
+	}
 	c.Rite.Hands |= 1 << i
 	if combo != "" || bits.OnesCount(c.Rite.Hands) >= c.Rite.needed() {
 		c.Flanks = 0

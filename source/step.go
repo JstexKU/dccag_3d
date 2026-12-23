@@ -90,6 +90,7 @@ func (m *Model) stepRetreat() bool {
 		m.Stats.TotalSteps <= 0 {
 		return false
 	}
+	m.returnCall(reason)
 	m.enterTown(reason)
 	return true
 }
@@ -118,12 +119,20 @@ func (m *Model) partyNeedsRest() bool {
 // stepCamp — ставим привал, если он нужен и вокруг тихо.
 func (m *Model) stepCamp() bool {
 	if !m.partyNeedsRest() ||
-		m.Stats.TotalSteps%30 != 0 ||
 		m.evaluateRetreat() != RetreatNone ||
 		m.isMonsterNearby() {
 		return false
 	}
 
+	if m.adaptive() {
+		if !m.restOpportunity() {
+			return false
+		}
+		m.tell(m.speaker(0), "Привал", "Здесь тихо. Переведём дух.", "Нужно восстановиться. Поблизости нет видимых врагов.")
+	} else if m.Stats.TotalSteps%30 != 0 {
+		return false
+	}
+	m.PilotCamp = m.Stats.TotalSteps
 	m.RestTurnsLeft = m.randomSource().Intn(5) + 4 // 4..8 шагов
 	biome := getBiome(m.Floor)
 	variant := m.randomSource().Intn(4) + 1

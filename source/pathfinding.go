@@ -41,15 +41,29 @@ var dungeonBFSDirections = [...]Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
 // first step for each discovered cell avoids a separate parent-chain walk.
 // Emergency routes intentionally ignore fog, trap and monster restrictions.
 func (m *Model) firstDungeonStep(dirs []Point, normal, avoidMonsters bool, target func(Point, Tile) bool) (Point, bool) {
+	return m.dungeonStepWithin(dirs, normal, avoidMonsters, 0, target)
+}
+
+// A bounded errand must have a known route. Never send the party into
+// unexplored rooms, across a trap or down the stairs for a side objective.
+func (m *Model) dungeonStepWithin(dirs []Point, normal, avoidMonsters bool, limit int, target func(Point, Tile) bool) (Point, bool) {
 	w := m.beginBFS()
 	width, height := m.MapWidth, m.MapHeight
 	start := w.queue[0]
+	depth, boundary := 0, 1
 	for head := 0; head < len(w.queue); head++ {
+		if limit > 0 && head == boundary {
+			depth++
+			boundary = len(w.queue)
+		}
 		idx := w.queue[head]
 		x, y := idx%width, idx/width
 		if idx != start && target(Point{x, y}, m.Grid[y][x]) {
 			first := w.first[idx]
 			return Point{first % width, first / width}, true
+		}
+		if limit > 0 && depth >= limit {
+			continue
 		}
 		for _, d := range dirs {
 			nx, ny := x+d.X, y+d.Y
@@ -58,6 +72,9 @@ func (m *Model) firstDungeonStep(dirs []Point, normal, avoidMonsters bool, targe
 			}
 			next := ny*width + nx
 			if w.seen[next] == w.epoch || m.Grid[ny][nx] == TileWall {
+				continue
+			}
+			if limit > 0 && (!m.Explored[ny][nx] || m.Grid[ny][nx] == TileTrappedChest || m.Grid[ny][nx] == TileStairs) {
 				continue
 			}
 			if normal {

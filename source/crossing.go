@@ -17,6 +17,7 @@ type Crossing struct {
 	Fork, Seal, Fire, Cache, Join Point
 	Offset                        int
 	Selected                      int
+	PilotChoice                   int
 	Passed, Found                 bool
 }
 
@@ -103,17 +104,30 @@ func (m *Model) crossTile(p Point) {
 		m.addEvent(logHeal, "wing.secret")
 		if !m.ManualMode && m.partyNeedsRest() {
 			m.RestTurnsLeft = 6
+			m.PilotCamp = m.Stats.TotalSteps
 		}
 	}
 }
 func (m *Model) safeWay() bool {
 	c := m.Crossing
+	if c.Selected == 0 && m.adaptive() {
+		if c.PilotChoice != 0 && m.PartyPos != c.Fork {
+			return c.PilotChoice == 2
+		}
+		safe, _, _, _ := m.expeditionRoute()
+		return safe
+	}
 	return c.Selected == 2 || (c.Selected == 0 && (m.Tactics.SkipTraps || m.Tactics.RetreatHPPct >= 35))
 }
 func (m *Model) approachStep() (Point, bool) {
 	c, p := m.Crossing, m.PartyPos
 	if c.Fork.X == 0 || c.Passed || p.X > c.Join.X {
 		return p, false
+	}
+	if m.adaptive() && c.Selected == 0 && p == c.Fork {
+		safe, role, line, why := m.expeditionRoute()
+		m.Crossing.PilotChoice = 1 + boolToInt(safe)
+		m.tell(m.speaker(role), "Маршрут", line, why)
 	}
 	// Follow a sequence of orthogonal legs. Side rooms stay optional in manual mode.
 	target := c.Join

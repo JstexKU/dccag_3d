@@ -325,6 +325,8 @@ func step(cmd):
   cooldown=.72
   return
  cooldown=(0.86 if s.combat else ((1.65 if s.visit else (.245 if s.manual else .17)) if s.town else 0.29))/speed
+ if s.get("voice") and s.voice.age==0 and cmd=="tick":
+  cooldown+=(.44 if s.combat else .23)/speed
 
 
 const IMPACT=.47
@@ -1372,7 +1374,7 @@ func choreograph(next,cmd):
  var allies=[]
  for ev in next.get("events",[]):
   if ev.Target>=0 and ev.Amount<0:wounds[int(ev.Target)]=ev.Kind
-  if ev.Target<0 and ev.Amount>0 and ev.Kind in ["heal","revive"]:allies.append(hero_pos(-1-int(ev.Target))-Vector2(0,48))
+  if ev.Target<0 and ev.Amount>0 and ev.Kind in ["heal","revive","potion"]:allies.append(hero_pos(-1-int(ev.Target))-Vector2(0,48))
  if a and a.hero:
   origin=hero_pos(int(a.id))
   if s.enemies:
@@ -1381,7 +1383,9 @@ func choreograph(next,cmd):
     if wounds.has(int(old.id)) or a.get("enemy",-1)==old.id:targets.append(foe_pos(j)-Vector2(0,45))
   if targets.is_empty():
    if not allies.is_empty():a.style="heal";targets=allies
-   elif cmd in ["d","cover","rescue"]:a.style="guard";targets.append(origin-Vector2(0,48))
+   elif cmd in ["d","cover","rescue"] or next.get("events",[]).any(func(ev):return ev.Kind in ["guard","rescue"]):
+    a.style="guard"
+    targets.append(origin-Vector2(0,48))
  elif a and s.enemies:
   for j in s.enemies.size():
    if s.enemies[j].id==a.id:origin=foe_pos(j)
@@ -2220,7 +2224,7 @@ func title_screen():
  txt("F3   Полевой справочник",70,670,16,GOLD)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.51.0",1190,709,16,GOLD)
+ txt("0.51.1",1190,709,16,GOLD)
 
 func service_panel():
  var receipt=s.service
@@ -2673,6 +2677,7 @@ var pilot_open=false
 var pilot_data={}
 var pilot_index=0
 var pilot_scroll=0
+var field_notes=true
 var pilot_hits=[]
 const PROFILES=["Осторожный","Обычный","Рискованный"]
 
@@ -2681,16 +2686,28 @@ func pilot_request(cmd):
  if pilot_data.is_empty():
   pilot_open=false
   return
- if cmd!="show":save_progress()
+ if cmd!="show":
+  s.crossing=pilot_data.crossing
+  s.voice=pilot_data.voice
+  save_progress()
  queue_redraw()
+
+func pilot_entries():
+ var entries=pilot_data.notes if field_notes else pilot_data.history
+ return entries if entries else []
 
 func pilot_press(op):
  match op:
   "close":
    pilot_open=false
    pilot_hits.clear()
+  "field","town":
+   field_notes=op=="field"
+   pilot_scroll=0
+  "instinct":
+   pilot_request("instinct "+("0" if pilot_data.instinct else "1"))
   "older","newer":
-   var count=pilot_data.history.size() if pilot_data.history else 0
+   var count=pilot_entries().size()
    pilot_scroll=clampi(pilot_scroll+(1 if op=="older" else -1),0,maxi(count-6,0))
   "up","down":pilot_index=posmod(pilot_index+(1 if op=="down" else -1),12)
   _:
@@ -2706,6 +2723,7 @@ func pilot_input(e):
   var service_click=click and s.town and s.visit and not s.manual and Rect2(902,489,359,43).has_point(e.position)
   if (key!=KEY_T or e.echo) and not (service_click and e.button_index==1):return false
   pilot_open=true
+  field_notes=not s.town
   pilot_scroll=0
   pilot_request("show")
   return true
@@ -2720,6 +2738,8 @@ func pilot_input(e):
  if e.echo and not key in [KEY_UP,KEY_DOWN,KEY_PAGEUP,KEY_PAGEDOWN] and not (pilot_index in [9,10] and key in [KEY_LEFT,KEY_RIGHT]):return true
  match key:
   KEY_T,KEY_ESCAPE:pilot_press("close")
+  KEY_TAB:pilot_press("town" if field_notes else "field")
+  KEY_I:pilot_press("instinct")
   KEY_1,KEY_2,KEY_3:pilot_press("profile "+str(key-KEY_1))
   KEY_UP,KEY_DOWN:pilot_press("up" if key==KEY_UP else "down")
   KEY_LEFT,KEY_RIGHT:pilot_press("adjust %d %d"%[pilot_index,1 if key==KEY_RIGHT else -1])
@@ -2737,7 +2757,7 @@ func draw_pilot():
  box(Rect2(20,16,1240,688),GOLD)
  txt("Тактика отряда",44,62,27,GOLD)
  var mode=int(pilot_data.profile)
- txt(PROFILES[mode] if mode>=0 else "Своя тактика",337,60,17,JADE)
+ pilot_button(Rect2(355,32,277,38),"I   "+("Живой отряд" if pilot_data.instinct else "Классический автопилот"),"instinct",pilot_data.instinct)
  pilot_button(Rect2(1086,32,151,38),"Esc   Закрыть","close")
  for i in 3:pilot_button(Rect2(44+199*i,84,190,37),str(i+1)+"   "+PROFILES[i],"profile "+str(i),mode==i)
  for i in 12:
@@ -2753,15 +2773,33 @@ func draw_pilot():
  draw_multiline_string(font,Vector2(48,620),pilot_data.rows[pilot_index].hint,HORIZONTAL_ALIGNMENT_LEFT,579,16,3,JADE)
  txt("↑ ↓   Строка      ← →   Изменить      ·      Игра на паузе",48,681,15,IVORY,580)
  draw_line(Vector2(653,40),Vector2(653,682),Color("645038"))
- txt("История решений",678,62,23,GOLD)
- txt("Казна  %d    ·    Сверх резерва  %d    ·    Покупок  %d"%[s.gold,pilot_data.free,pilot_data.spent],678,108,16,JADE,555)
- var entries=pilot_data.history if pilot_data.history else []
- if not entries:center("Здесь появятся решения автопилота",949,375,18,IVORY,550)
+ pilot_button(Rect2(678,32,191,38),"Вылазка","field",field_notes)
+ pilot_button(Rect2(879,32,191,38),"Город","town",not field_notes)
+ if field_notes:
+  var stance=PROFILES[mode] if mode>=0 else "Своя тактика"
+  txt(stance+"   ·   "+("Решения отряда" if pilot_data.instinct else "Записи приостановлены"),678,108,16,JADE,390)
+ else:
+  txt("Казна  %d    ·    Резерв  %d    ·    Покупок  %d"%[s.gold,int(pilot_data.rows[9].value),pilot_data.spent],678,108,16,JADE,390)
+ txt("Tab   Раздел",1070,108,15,IVORY,160,HORIZONTAL_ALIGNMENT_RIGHT)
+ var entries=pilot_entries()
+ if not entries:
+  center("Здесь появятся решения отряда" if field_notes else "Здесь появятся решения в городе",956,348,18,IVORY,552)
+  if field_notes:
+   center("В бою герои могут отвести раненого, передать зелье",956,392,16,JADE,552)
+   center("или вместе сорвать удар владыки.",956,417,16,JADE,552)
+   center("I   Сменить поведение автопилота",956,482,16,GOLD,552)
  for j in mini(6,entries.size()-pilot_scroll):
   var row=entries[entries.size()-1-pilot_scroll-j]
   var y=132+84*j
-  var title=LABELS[int(row.Phase)] if row.Phase<9 else "Странствующий торговец"
   draw_line(Vector2(677,y),Vector2(1237,y),Color("40384b"))
+  if field_notes:
+   var moment="Раунд %d"%row.Round if row.Round>0 else "Шаг %d"%row.Step
+   txt(row.Name+"   /   "+row.Kind,680,y+23,16,GOLD,337)
+   txt("Этаж %d   ·   "%row.Floor+moment,1019,y+23,14,IVORY,212,HORIZONTAL_ALIGNMENT_RIGHT)
+   txt("«"+row.Line+"»",680,y+47,17,IVORY,550)
+   txt(row.Why,680,y+70,15,JADE,550)
+   continue
+  var title=LABELS[int(row.Phase)] if row.Phase<9 else "Странствующий торговец"
   txt(title,680,y+22,15,GOLD,300)
   txt("%+d   ·   Остаток %d"%[row.Delta,row.Balance],971,y+22,15,IVORY,260,HORIZONTAL_ALIGNMENT_RIGHT)
   txt(row.Title,680,y+46,16,IVORY,550)

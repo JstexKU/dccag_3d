@@ -73,11 +73,16 @@ func (m *Model) awaitingCommand() bool {
 }
 
 // pickTarget выбирает цель одиночных умений: фокус игрока в ручном режиме,
-// иначе — самый раненый враг, как у автопилота.
+// в автоматическом режиме показывает намерение следующего героя.
 func (m *Model) pickTarget() *Monster {
 	c := m.Combat
 	if m.ManualMode && c.Focus != nil && !c.Focus.IsDead {
 		return c.Focus
+	}
+	if m.adaptive() {
+		if h := m.pendingHero(); h != nil {
+			return m.attackPlan(h)
+		}
 	}
 	return c.Pack.GetLowestHPFocus()
 }

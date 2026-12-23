@@ -368,6 +368,8 @@ func status(g):
  var s=g.s
  if s.dead or g.paused:return
  var text=""
+ var voice=s.get("voice",{})
+ var speak=voice and not s.manual and not g.paused
  if s.combat:
   threat(g)
   if s.waiting:
@@ -378,6 +380,7 @@ func status(g):
    var r=queue[0]
    text=r.name+"    ·    "+r.intent
    if r.key<0:text=r.name+"    ·    Ход героя"
+  if speak and voice.age<=1:text=voice.name+"    ·    «"+voice.line+"»"
   if not g.action.is_empty() and g.action.get("finish",false) and g.progress()>=g.IMPACT:
    text="Последний удар"
    if g.action.get("slain",false):text=g.signs.data.lords[g.biome()].name+"    /    Печать освобождена"
@@ -385,6 +388,7 @@ func status(g):
    for ev in s.events:
     if ev.Kind=="ascend":text="Вторая фаза    /    "+dossier(g).effect;break
     if ev.Kind=="sunder":text="Волна сорвана    /    "+ev.From;break
+    if speak and voice.age<=1 and ev.Kind not in ["candle","evade","crit"]:continue
     if ev.Kind in ["skill","crit","blast","shatter","guard","evade","rescue","candle","heal","block","miss","dodge","guarded","retaliate"]:
      text=ev.From+"    ·    "+g.KINDS.get(ev.Kind,ev.Kind)+"    ·    "+ev.To
  elif s.town:
@@ -406,6 +410,7 @@ func status(g):
    return
   if g.atlas.following:text="По отмеченному пути   ·   Esc   Остановиться"
   elif s.manual:text="Стрелки   Идти       ·       C   Привал       ·       X   У лестницы"
+  elif speak:text=voice.name+"    ·    «"+voice.line+"»"
   else:text="M   Взять управление"
  if not s.combat and s.result!="" and not (s.visit and g.trading):text=s.result
  if g.writing_error!="":text=g.writing_error

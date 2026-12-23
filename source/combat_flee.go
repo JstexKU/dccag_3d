@@ -15,6 +15,7 @@ func (m *Model) shouldForceRetreatFromCombat(reason RetreatReason) bool {
 
 // forceRetreatToTown — экстренное отступление в город со штрафом 20% золота.
 func (m *Model) forceRetreatToTown(reason RetreatReason) {
+	m.returnCall(reason)
 	m.Stats.EmergencyRetreats++
 
 	// Штраф −20% золота за паническое бегство
