@@ -6,7 +6,6 @@ var beast
 var stone
 var dwarf
 var demon
-var elf
 var skin
 var light
 var shade
@@ -23,7 +22,6 @@ func _init(design):
  stone=p.race=="olongr"
  dwarf=p.race=="dwarf"
  demon=p.race=="demonkin"
- elf=p.race=="elf"
  skin=p.skin
  light=p.light
  shade=p.shade
@@ -34,8 +32,8 @@ func _init(design):
  socket=.52 if dragon else (.49 if beast else .478)
 
 func head():
- if p.race=="human":
-  preload("res://anatomy/human_face.gd").new(self,p).build()
+ if p.shared_anatomy:
+  preload("res://anatomy/humanoid_face.gd").new(self,p).build()
   return finish()
  var j=p.jaw
  var q=.078 if dragon else (.045 if beast else 0.)
@@ -65,7 +63,7 @@ func orbit(s,q):
  var b=(.116 if large else (.097 if not p.female else .101))*w/.39
  var h=(.041 if large else (.031 if not p.female else .035))*[1.,1.,.76,1.22][shape]
  var z=.381+q-(.007 if dragon else 0.)
- var slant=(.037 if dragon else (.015 if elf or demon or beast else .004))+[0.,.016,-.009,-.007][shape]
+ var slant=(.037 if dragon else (.015 if demon or beast else .004))+[0.,.016,-.009,-.007][shape]
  var sockets=ink if stone else shade.lerp(ink,.55)
  var white=p.eye.darkened(.32) if large or demon else Color("d8caba").srgb_to_linear()
  var pupil=ink if not stone else p.eye.lightened(.5)
@@ -107,7 +105,7 @@ func orbit(s,q):
 
 func human_features():
  var nose=p.v[11]
- var b=(.099 if dwarf else (.063 if p.female or elf else .074))*[1.,.79,1.29,1.03][nose]
+ var b=(.099 if dwarf else (.063 if p.female else .074))*[1.,.79,1.29,1.03][nose]
  var tip=.5+(.06 if dwarf else 0.)+(.034 if nose==3 else 0.)-(.024 if p.female else 0.)
  loft([[.258,b*.44,.054,.375],[.289,b,.5*(tip-.316),.5*(tip+.316)],
   [.327,b*.741,.5*(tip-.318),.5*(tip+.318)],[.415,b*.565,.092+.024*int(nose==3),.375],
@@ -189,17 +187,14 @@ func ear(s):
   return
  var reach=.118
  var lift=.065
- if elf:
-  reach=[.407,.55,.365,.477][p.ear]
-  lift=[.209,.233,.386,.175][p.ear]
- elif demon:reach=.228;lift=.143
+ if demon:reach=.228;lift=.143
  elif dwarf:reach=.144;lift=.069
- var tip=Vector3(s*(w+reach),.482+lift,-.092-(.2 if elf and p.ear==3 else 0.))
+ var tip=Vector3(s*(w+reach),.482+lift,-.092)
  var root=Vector3(s*w*.831,.356,-.008)
  var lobe=Vector3(s*(w+.039),.31,.044)
  var upper=Vector3(s*w*.872,.549,.049)
- var rim=Vector3(s*(w+reach*.911),.431+lift,.008) if not (elf or demon) else tip.lerp(lobe,.26)
- var loop=[root,lobe,rim,tip,upper] if elf or demon else [root,lobe,Vector3(s*(w+.104),.401,.037),tip,Vector3(s*(w+.054),.573,.018),upper]
+ var rim=Vector3(s*(w+reach*.911),.431+lift,.008) if not demon else tip.lerp(lobe,.26)
+ var loop=[root,lobe,rim,tip,upper] if demon else [root,lobe,Vector3(s*(w+.104),.401,.037),tip,Vector3(s*(w+.054),.573,.018),upper]
  var c=Vector3(s*(w+.042),.447,.086)
  shield(loop,c,skin)
  shield(loop,c-Vector3.BACK*.181,shade,Vector3.FORWARD)
@@ -221,24 +216,24 @@ func marks(s):
    var a=Vector3(s*(.16+.053*i),.723,.369-.026*i)
    lock(a,a+Vector3(s*.057,.058,-.025),a+Vector3(s*.107,.075,-.094),.031 if mark!=2 else .017,hair if stone else shade)
   return
- var col=shade if mark==1 else (skin.lerp(Color("913733").srgb_to_linear(),.59) if not elf else p.eye)
+ var col=shade if mark==1 else skin.lerp(Color("913733").srgb_to_linear(),.59)
  for i in 3:
   var a=Vector3(s*(.137+.048*i),.361+.008*(i%2),.38-.016*i)
   if mark==1:oval(a,Vector3.ONE*(.005+i*.001),col,5)
   else:lock(a,a+Vector3(s*.021,-.039,-.005),a+Vector3(s*.03,-.104+.019*i,-.041),.016,col)
 
 func crown(covered=false):
- if p.race=="human":
-  var style=preload("res://anatomy/human_hair.gd").new(self,p)
+ if p.shared_anatomy:
+  var style=preload("res://anatomy/humanoid_hair.gd").new(self,p)
   if not covered:style.build()
-  if p.beard in [2,3] or (p.beard==0 and p.age>0):style.beard()
+  if p.beard in [2,3] or (p.beard==0 and p.age>0 and not p.elf):style.beard()
   return null if vertices.is_empty() else finish()
  if dragon or demon:horns(covered)
  if dragon or stone:
   spires(covered)
  elif p.cut!=15:
   locks(covered)
- if p.beard!=1 and (dwarf or p.beard!=0 or (not elf and p.age>0)):whiskers()
+ if p.beard!=1 and (dwarf or p.beard!=0 or p.age>0):whiskers()
  if vertices.is_empty():return null
  return finish()
 
@@ -302,7 +297,7 @@ func braid(start,delta,radius):
 
 func locks(covered):
  var cut=p.cut
- var short=cut in [1,3,7,10] or (cut==0 and (beast or (not p.female and not elf)))
+ var short=cut in [1,3,7,10] or (cut==0 and (beast or not p.female))
  var long_hair=(not short and cut not in [2,5,6,11,13]) and not covered
  var length=.212 if short or covered else (1.09 if long_hair else .463)
  var dark=hair.lerp(ink,.255)

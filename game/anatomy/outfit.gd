@@ -52,6 +52,7 @@ static func fit(a,race,sex,picks):
  a.Hat.position=a.Hat.position*1.83+Vector3(0,.067,-.043)
  # Bridge the chin to the collar even when the head turns under a hood.
  var neck=p.skull*(.789 if race in ["dwarf","dragonkin","olongr"] else .649)
+ if p.shared_anatomy:neck=p.head_width*(.55 if p.female else .62)
  face.loft([[-.487,neck*1.216,neck*1.074,-.068],[-.17,neck,neck,-.063],[.189,neck,neck*1.136,-.057]],p.skin,12)
  var head=face.head()
  var crown=face.crown(a.Hat.visible)
@@ -74,7 +75,7 @@ static func fit(a,race,sex,picks):
    var side="L" if s<0 else "R"
    surface(a["Sleeve"+side],[[sculpt.arm(s),scale_at(.324,.286/sculpt.elbow,.324)]],surface_mat)
    surface(a["Elbow"+side],[[sculpt.bracer(s),scale_at(.313,.274/sculpt.forearm,.313)]],surface_mat)
-   if race=="human" and not a.main.visible:
+   if p.shared_anatomy and not a.main.visible:
     # Fit the bare, relaxed palm in the wrist's rest frame. The wrist also
     # carries the weapon, so its transform is never part of this adjustment.
     var rest=Basis.from_euler(a["grip"+side]).inverse()

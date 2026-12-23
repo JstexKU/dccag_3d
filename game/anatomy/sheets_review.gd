@@ -55,8 +55,9 @@ func details(i,sex,tag):
  var sculpt=Figure.new(p)
  stage.size=Vector2i(528,528)
  var face=show_head(p)
+ var focus=.294 if p.shared_anatomy else (.319 if i==2 else .428)
  for k in 4:
-  await shot(Vector3(0,.319 if i==2 else .428,0),2.526,ANGLES[k],tag+"head"+str(k))
+  await shot(Vector3(0,focus,0),2.526,ANGLES[k],tag+"head"+str(k))
  face.free()
  var palm=Figure.joint(stage,"Palm",Vector3.ZERO,sculpt.hand(1))
  palm.material_override=ShaderMaterial.new()
@@ -68,7 +69,7 @@ func details(i,sex,tag):
  var ankle=Figure.joint(stage,"Ankle",Vector3.ZERO,sculpt.foot(1))
  ankle.material_override=ShaderMaterial.new()
  ankle.material_override.shader=Figure.Studio
- for k in 4:await shot(Vector3(0,-.055,.245),1.156,ANGLES[k],tag+"foot"+str(k),.548 if k<2 else .16)
+ for k in 4:await shot(Vector3(0,-.055,.268 if p.elf else .245),1.192 if p.elf else 1.156,ANGLES[k],tag+"foot"+str(k),.548 if k<2 else .16)
  ankle.free()
  stage.size=Vector2i(320,624)
  var leg=Node3D.new()
@@ -77,7 +78,7 @@ func details(i,sex,tag):
  Figure.joint(leg,"Calf",Vector3.UP*sculpt.knee,sculpt.shinbone(1))
  Figure.joint(leg,"Foot",Vector3.UP*.236,sculpt.foot(1))
  Figure.illuminate(leg)
- var center=sculpt.hip*.5+(.116 if p.race=="human" else 0.)
+ var center=sculpt.hip*.5+(.116 if p.shared_anatomy else 0.)
  for k in 4:await shot(Vector3(0,center,.087),sculpt.hip+.47,ANGLES[k],tag+"leg"+str(k))
  leg.free()
 
@@ -93,7 +94,8 @@ func modules(i):
    if male:picks[13]=0
    var q=Design.new(p.race,0 if male else 1,picks)
    var m=show_head(q)
-   await shot(Vector3(0,.51 if i==3 else .42,0),2.861 if i==3 else 2.681,-.78 if label=="style" else -.406,"%d%s%02d"%[i,label,k],.038)
+   var focus=.294 if q.shared_anatomy else (.51 if i==3 else .42)
+   await shot(Vector3(0,focus,0),2.861 if i==3 else 2.681,-.78 if label=="style" else -.406,"%d%s%02d"%[i,label,k],.038)
    m.free()
 
 func run():

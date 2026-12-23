@@ -1,5 +1,5 @@
 extends "res://anatomy/facets.gd"
-# In head lengths, local to the same joints as the other six races.
+# In head lengths, local to the same joints as the other races.
 var hip
 var elbow
 var forearm_length
@@ -40,7 +40,12 @@ func torso():
  var chest=shoulder*(.93 if female else .983)
  var d=(.429 if female else .485)*lerpf(1.,p.mass,.824)
  var neck=(.18 if female else .219)*lerpf(1.,p.muscle,.564)*lerpf(1.,p.mass,.41)
+ if p.elf:
+  d*=.919
+  neck*=.88
+  chest*=.974
  var pecs=(.168 if female else .085)*p.muscle
+ if p.elf:pecs*=.842
  var waist_depth=d*(.773 if female else .812)*lerpf(1.,p.mass,1.336)
  # Y, breadth, anterior/posterior reach, centre of sternum or sacrum.
  # The neckline follows the clavicles. The last rows form the trapezius.
@@ -63,12 +68,12 @@ func torso():
   [.899*l,shoulder*.974,d*.926+pecs*.178,d*.833,-.027],
   [.946*l,shoulder*.973,d*.857,d*.755,-.033],
   [.959*l,shoulder*.971,d*.846,d*.731,-.033],
-  [l+.003,shoulder*.946,d*.753,d*.689,-.03],
-  [l+.086,shoulder*.846,d*.674,d*.646,-.032],
-  [l+.141,shoulder*.584,d*.542,d*.606,-.027],
-  [l+.198,neck*1.38,neck*1.116,neck*1.229,-.026],
-  [l+.323,neck*1.029,neck*1.045,neck*1.087,-.024],
-  [l+.483,neck,neck*1.017,neck*1.132,-.013],
+  [l+.021,shoulder*.92,d*.738,d*.689,-.03],
+  [l+.107,shoulder*.812,d*.636,d*.634,-.032],
+  [l+.181,shoulder*.625,d*.511,d*.587,-.027],
+  [l+.252,neck*1.532,neck*1.104,neck*1.209,-.026],
+  [l+.335,neck*1.017,neck*1.045,neck*1.102,-.024],
+  [l+.474+(.088 if p.elf else 0.),neck,neck*1.017,neck*1.132,-.013],
   [p.heads-hip-.762,neck*1.093,neck*1.123,neck*1.233,-.021]]
  var prev=[]
  var old=Vector3.ZERO
@@ -93,6 +98,12 @@ func torso():
     z+=.053*exp(-side*9.)*smoothstep(.163,.443,y/l)
     if i<4:z-=.064*ridge
     if i in [13,14,15]:y+=.114*absf(.596-side)
+    if i>=15 and i<=20:
+     var blade=exp(-pow((side-.509)/.231,2.))
+     z-=blade*[.012,.025,.031,.042,.032,.011][i-15]*p.muscle
+     y+=side*side*[.0,.019,.018,.024,.021,.0][i-15]
+     y+=[.0,.0,.0,.014,.04,.039][i-15]*(1.-side)
+    if i in [21,22,23]:z+=.023*(1.-smoothstep(0.,.49,side))
    else:
     # Sternum, lower rib margin and the planes of the external obliques.
     if i>=11 and i<=15:
@@ -103,21 +114,27 @@ func torso():
      z+=.056*p.muscle*sin(side*TAU)*v
      z+=.018*float(i%2)*v*v
      y-=.053*v*v
-    if i in [15,16,17,18,19]:
-     y+=side*side*[.066,.084,.085,.043,.013][i-15]
-     y-=v*v*[.079,.155,.155,.093,.017][i-15]
-     if i==18:z+=.006*ridge
-     if i==19:z+=.105*ridge+.019*v*v
+    if i>=15 and i<=20:
+     # The notch between the collar bones sits below the acromion.
+     var notch=exp(-side*6.)
+     y+=side*side*[.049,.081,.082,.046,.017,-.015][i-15]
+     y-=v*v*[.11,.183,.182,.098,.067,.039][i-15]
+     y-=notch*[.0,.04,.041,.045,.072,.036][i-15]
+     z+=ridge*[.0,.012,.013,.002,.081,.009][i-15]*p.muscle
+     z-=notch*[.0,.0,.0,.011,.036,.012][i-15]
     if i in [20,21,22,23]:
-     z+=.024*pow(maxf(0.,cos((side-.239*(i-19))*4.)),2.)
-     if i==20:y+=.057*ridge
+     # A matched pair of neck muscles runs from sternum to mastoid.
+     var cord=exp(-pow((side-[.231,.392,.637,.834][i-20])/.204,2.))
+     z+=.032*cord*p.muscle
+     y+=.041*ridge if i==20 else 0.
    if i>=3 and i<=8:y-=.042*v*absf(v)
    if i>=16 and i<=20:
-    # Continue the straps over the acromion, leaving the neck bare.
-    x*=1.+[.016,.031,.069,.151,.319][i-16]
-    if i in [19,20]:y+=.026*side
-    if i==20:y+=.038*(1.-side)
-   if i>=21 and i<=22:y+=.065*(1.-.49*side)
+    x*=1.+[.016,.031,.074,.148,.315][i-16]
+    if i in [19,20]:y+=.014*side
+    if i==20:y+=.034*(1.-side)-.019*side*side
+    if i==19:y-=.009*side
+   if i==20 and v>0:y+=.018*ridge
+   if i in [21,22]:y+=.02*(1.-.49*side)
    ring.append(Vector3(x,y,z))
   if i==0:cap(ring,mid,leggings,Vector3.DOWN)
   else:
@@ -134,7 +151,9 @@ func torso():
      color=skin
      if i<=20 and panel in [3,4]:color=jersey if panel==3 else welts
      if i==20 and panel>=5:color=jersey
-    if i in [16,17] and panel==6:color=skin
+    if i in [16,17] and panel>=5:color=skin
+    if i==19 and j<=2:color=skin.lerp(p.light,.239)
+    if i==20 and j<=2:color=skin.lerp(joint_tone,.629)
     var u=prev[k-1]
     var v=prev[k]
     var out=(u+v+ring[k]+ring[k-1])*.25-(old+mid)*.5
@@ -142,7 +161,7 @@ func torso():
   old=mid
   prev=ring
  cap(prev,old,skin,Vector3.UP)
- soften(first,.485)
+ soften(first,.759)
  return finish()
 
 # Sections follow the muscle bellies as they shift around the bone. Each row
@@ -157,7 +176,7 @@ func volume(s,rows,colors,n=12,square=.951,strength=.661):
 func upper_arm(s):
  var u=p.arm
  var b=elbow
- var d=u*(1.21 if female else 1.322)
+ var d=u*(1.234 if female else 1.296)
  volume(s,[[-b-.102,u*.556,u*.591,-.011],[-b,u*.776,u*.781,-.018,.006],
   [-b*.889,u*.828,u*.805,.003,.008],[-b*.775,u*.818,u*.937,.025,-.008],
   [-b*.64,u*.939,u*1.121,.039,-.021],[-b*.504,u*1.011,u*1.187,.027,-.023],
@@ -254,7 +273,7 @@ func hand(s,closed,starts):
  # Positive X is the figure’s left. Point the thumb outwards in the palm-forward rest pose.
  s=-s
  var a=p.palm*(.974 if female else .981)
- var h=a*(1.042 if female else 1.014)
+ var h=a*(1.042 if female else 1.014)*(1.127 if p.elf else 1.)
  var flush=skin.lerp(Color("b35c4a").srgb_to_linear(),.125)
  var pad=skin.lerp(p.light,.147)
  var first=vertices.size()
@@ -299,7 +318,7 @@ func hand(s,closed,starts):
   var y=-h*[.925,.948,.91,.838][i]
   var root=Vector3(x,y,a*[.025,.001,.005,.041][i])
   starts.append(vertices.size())
-  var reach=a*[.943,1.026,.974,.764][i]*(1.025 if female else 1.)
+  var reach=a*[.943,1.026,.974,.764][i]*(1.025 if female else 1.)*(1.173 if p.elf else 1.)
   var bend=[.751+i*.067,2.079+i*.031,3.396] if closed else [.038+i*.037,.177+i*.069,.304+i*.114]
   var path=[root]
   for k in 3:
@@ -380,4 +399,8 @@ func foot(s):
   for j in range(first,vertices.size()):vertices[j].y=maxf(vertices[j].y,-.236)
   soften(first,.739)
   nail(c,(c-b).normalized(),Vector3.UP,r*1.11)
+ if p.elf:
+  for i in vertices.size():
+   vertices[i].z*=1.067
+   normals[i]=(normals[i]/Vector3(1.,1.,1.067)).normalized()
  return finish()

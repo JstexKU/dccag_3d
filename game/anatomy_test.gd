@@ -56,9 +56,9 @@ func studies():
  print("Studies PASS · 14 figures · ",variants," crowns · ",peak," triangles max")
  return true
 
-func human_studies():
+func shared_studies(race_index):
  for sex in 2:
-  var p=Export.study(0,sex)
+  var p=Export.study(race_index,sex)
   var sculpt=Figure.new(p)
   var model=sculpt.model()
   Export.articulation(model,sculpt)
@@ -107,7 +107,7 @@ func human_studies():
    var picks=p.v.duplicate()
    picks[13]=k
    picks[14]=1
-   var style=Figure.Portrait.new(Design.new("human",sex,picks))
+   var style=Figure.Portrait.new(Design.new(p.race,sex,picks))
    var crown=style.crown()
    var code=hash(crown.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]) if crown else 0
    assert(not shapes.has(code) and not style.crown(true))
@@ -116,16 +116,32 @@ func human_studies():
    var picks=p.v.duplicate()
    picks[9]=age
    picks[14]=[3,2,0][age]
-   var portrait=Figure.Portrait.new(Design.new("human",sex,picks))
+   var portrait=Figure.Portrait.new(Design.new(p.race,sex,picks))
    var head=portrait.head().surface_get_arrays(0)
    var moving=0
+   var crease={}
    for uv in head[Mesh.ARRAY_TEX_UV]:
     if uv.x>.5:
      moving+=1
+     crease[uv.y]=true
      assert(uv.y>.4 and uv.y<.56)
-   assert(moving>0)
-   assert((portrait.crown(true)!=null)==(sex==0))
- print("Human studies PASS · 32 hairstyles · 4 grips · toe and heel contacts · eyelids · beards")
+   assert(moving>0 and crease.size()>4)
+   assert((portrait.crown(true)!=null)==(sex==0 and (not p.elf or age!=2)))
+  if p.elf:
+   # Ear morphology must never change a selected hairstyle or its part.
+   var cuts={}
+   var ears={}
+   for k in 4:
+    var picks=p.v.duplicate()
+    picks[4]=k
+    var style=Figure.Portrait.new(Design.new(p.race,sex,picks))
+    var head=style.head()
+    var hair=style.crown()
+    cuts[hash(hair.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])]=true
+    ears[hash(head.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])]=true
+    assert(head.get_aabb().size.x>p.head_width*3.)
+   assert(cuts.size()==1 and ears.size()==4)
+ print(Design.RACES[race_index]," studies PASS · 32 hairstyles · 4 grips · toe and heel contacts · eyelids · beards")
  return true
 
 func workshop():
@@ -196,7 +212,7 @@ func fitting():
    for j in 4:kit[j]=-1
    scene.dress(a,p.race,sex,"warrior",simple.skin,kit,0,p.v,simple.parts)
    assert(not a.body.visible and not a.main.visible and a.KneeL.mesh.get_surface_count()==2)
-   if p.race=="human":
+   if p.shared_anatomy:
     for hand in [a.wristL,a.wristR]:
      assert(hand.get_active_material(0).shader==Figure.Studio)
      assert(hand.mesh.get_aabb().size.length()<.302)
@@ -212,7 +228,7 @@ func fitting():
 
 func run():
  scene=game.district
- if not studies() or not human_studies() or not workshop() or not fitting():
+ if not studies() or not shared_studies(0) or not shared_studies(1) or not workshop() or not fitting():
   quit(1)
   return
  print("Anatomy PASS")
