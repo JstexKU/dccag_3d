@@ -28,20 +28,26 @@ func _init(mesh,design):
  nose=p.v[11]
  tip=(.473 if female else .487)+[.0,-.013,.002,.013][nose]
  wing=[1.,.836,1.257,1.03][nose]
- if p.elf:
-  tip-=.014
-  wing*=.909
  orbit=.468 if female else .473
  cheek=(p.mass-1.)*.069+(.012 if p.v[3]==3 else .0)
  jaw=p.mandible
 
 func build():
+ skull()
+ for s in [-1,1]:
+  nostril(s)
+  lips(s)
+  ear(s)
+  eye(s)
+  details(s)
+
+func skull():
  var first=g.vertices.size()
  # Y, half breadth, depth at the front seven meridians, temple, rear pole,
  # height at jaw angle. Each cross-section closes behind the ear.
  var bridge=(tip-.373)*.699+(.026 if nose==3 else 0.)
  var chin=.361 if female else .382
- var brow=(.394 if female else .409)-(.01 if p.elf else 0.)
+ var brow=.394 if female else .409
  var rows=[
   [0.,jaw*(.351 if female else .41),chin-.045,.326,.319,.313,.301,.288,.272,.24,.14,.006],
   [.032,jaw*(.541 if female else .725),chin,chin-.004,chin-.011,chin-.024,chin-.041,chin-.067,.266,.167,.04,.027],
@@ -71,9 +77,8 @@ func build():
   var row=rows[i]
   # Shape the gonial angle and taper smoothly into the zygomatic arch.
   if i>=4 and i<=11:
-   var blend=smoothstep(.087,.412 if p.elf else .371,row[0])
+   var blend=smoothstep(.087,.371,row[0])
    row[1]=lerpf(jaw,w,blend)
-  if p.elf and i<=2:row[1]*=[.717,.84,.945][i]
   var loop=[]
   for k in range(-12,12):
    var j=absi(k)
@@ -89,12 +94,11 @@ func build():
    if i in [12,13,14] and j in [4,5,6,7]:z+=[.007,.014,.006][i-12]
    if i in [4,5,6,7,8,9,10,11,12] and j in [3,4,5,6,7]:
     var arch=sin((j-3)*PI*.25)
-    # Lift the outer cheek for elves. A shallow hollow leads into the jaw.
+    # A shallow hollow leads into the jaw.
     var rise=smoothstep(.24,.41,y)*(1.-smoothstep(.41,.472,y))
-    z+=arch*(rise*(.011 if p.elf else .002)-.005*(1.-rise))
-    x*=1.+rise*arch*(.039 if p.elf else .008)
-    y+=arch*rise*(.014 if p.elf else .004)
-   if p.elf and j in [1,2] and i>=10 and i<=15:z-=.006
+    z+=arch*(rise*.002-.005*(1.-rise))
+    x*=1.+rise*arch*.008
+    y+=arch*rise*.004
    loop.append(Vector3(signi(k)*x,y,z))
   contours.append(loop.slice(12,20))
   if i==0:g.cap(loop,Vector3(0,.003,.271),shade,Vector3.DOWN)
@@ -103,7 +107,7 @@ func build():
     var j=ceili(absf(k-12.5))
     var c=skin
     if i<2:c=c.lerp(shade,.27)
-    if i in [7,8,9,10,11,12] and j in [4,5,6,7]:c=skin.lerp(flush,1.48 if p.v[5]==2 and not p.elf else .45)
+    if i in [7,8,9,10,11,12] and j in [4,5,6,7]:c=skin.lerp(flush,1.48 if p.v[5]==2 else .45)
     if i in [8,9] and j<=2:c=skin.lerp(flush,.57)
     if i in [12,13,14,15]:c=c.lerp(shade,[.117,.337,.396,.141][i-12]*(1.-smoothstep(4.,7.,j)))
     if i in [4,5,6] and j<4:c=skin.lerp(flush,.57)
@@ -120,18 +124,11 @@ func build():
   var v=g.vertices[i]
   var t=smoothstep(.15,.295,absf(v.x))*smoothstep(.15,.32,v.z)
   var cheek_heat=exp(-pow((v.y-.381)/.061,2.))*t
-  var c=g.colours[i].lerp(flush,cheek_heat*(.952 if p.v[5]==2 and not p.elf else .434))
-  if not female and not p.elf:
+  var c=g.colours[i].lerp(flush,cheek_heat*(.952 if p.v[5]==2 else .434))
+  if not female:
    var stubble=(1.-smoothstep(.064,.186+t*.129,v.y))*smoothstep(.017,.244,v.z)
    c=c.lerp(c.darkened(.317).lerp(p.hair,.139),stubble*(.201 if p.beard==1 else .432))
   g.colours[i]=c
- for s in [-1,1]:
-  nostril(s)
-  lips(s)
-  if p.elf:leaf_ear(s)
-  else:ear(s)
-  eye(s)
-  details(s)
 
 # Project surface details onto the same triangles that build the face.
 # The two mirrored halves have opposite diagonals in positive X space.
@@ -174,7 +171,7 @@ func nostril(s):
 
 func lips(s):
  var span=w*(.396 if female else .392)
- var rise=(1.03 if female else .828)*(.928 if p.elf else 1.)
+ var rise=(1.03 if female else .828)
  var lip=skin.lerp(Color("ab4147").srgb_to_linear(),.537 if female else .374)
  var seam=p.ink.lerp(shade,.32)
  var lines=[]
@@ -211,38 +208,12 @@ func ear(s):
  g.sweep([center+n*.029-axis*.034-Vector3.UP*.064,center+n*.041+axis*.024-Vector3.UP*.018,
   center+n*.036+axis*.035+Vector3.UP*.043,center+n*.03-axis*.016+Vector3.UP*.074],[.01,.017,.011,.003],skin,.74,6,n)
 
-# Swept helix, concha and antihelix. Only the distal part changes between
-# ear types. The lobe and the tragus keep their attachment on the temple.
-func leaf_ear(s):
- var root=Vector3(s*(w-.036),.42,-.014)
- var tip=Vector3(s*[.332,.482,.277,.342][p.ear],[.218,.326,.432,.231][p.ear],-[.148,.237,.172,.403][p.ear])
- var n=Vector3(-s*tip.z,0.,absf(tip.x)).normalized()
- var lobe=root+Vector3(.081*s,-.056,.004)
- var c=root+Vector3(.123*s,.037,.011)
- var outline=[root+Vector3(-s*.024,-.064,.043),lobe+Vector3(-s*.032,-.043,.005),
-  lobe+Vector3(.008*s,-.043,.01),lobe+Vector3(.048*s,-.012,.013),
-  root+tip*.502+Vector3(.023*s,-.093,.049),root+tip*.79+Vector3(0,-.055,.009),
-  root+tip,root+tip*.702+Vector3(0,.026,.008),root+tip*.397+Vector3(0,.077,.048),
-  root+Vector3(.083*s,.132,.039),root+Vector3(.012*s,.114,.071),root+Vector3(-s*.043,.038,.06)]
- var start=g.vertices.size()
- var prev=[]
- for pair in [[.87,-.046],[1.,0.],[.924,.022],[.773,.025],[.618,-.006]]:
-  var row=[]
-  for pt in outline:row.append(c.lerp(pt,pair[0])+n*pair[1])
-  if prev.is_empty():g.cap(row,c-n*.088,skin.lerp(shade,.27),-n)
-  else:g.link(prev,row,c-n*.108,skin.lerp(flush,.842))
-  prev=row
- g.cap(prev,c-n*.021,shade.lerp(flush,.37),n)
- g.soften(start,.669)
- g.sweep([lobe+n*.009,c+n*.016-Vector3.UP*.021,c.lerp(outline[8],.413)+n*.016,
-  c.lerp(outline[6],.611)+n*.011],[.011,.019,.013,.002],flush,.727,5,n)
-
 func eye(s):
  var shape=p.v[12]
  var a=w*.388
- var b=w*(.241 if female else .223)*(1.104 if p.elf else 1.)
- var h=(.025 if female else .022)*(1.087 if p.elf else 1.)*[1.,1.,.795,1.192][shape]
- var tilt=(.01 if female else .005)+(.01 if p.elf else 0.)+[0.,.011,-.005,-.009][shape]
+ var b=w*(.241 if female else .223)
+ var h=(.025 if female else .022)*[1.,1.,.795,1.192][shape]
+ var tilt=(.01 if female else .005)+[0.,.011,-.005,-.009][shape]
  var base=Vector3(s*a,orbit,.364-.005*int(shape==2))
  var right=Vector3(b*s,tilt,-.031)
  var dark=p.hair.darkened(.721).lerp(p.ink,.766)
@@ -272,7 +243,7 @@ func eye(s):
  # The limbal ring follows the two lids. Clip it at the aperture, so even
  # the narrowest shape keeps a full-sized iris without a startled stare.
  for j in 3:
-  var r=(.033 if female else .03)*(1.084 if p.elf else 1.)*[1.,.839,.464][j]
+  var r=(.033 if female else .03)*[1.,.839,.464][j]
   var c=base+Vector3(0,.002,.009+.003*j)
   var pts=[]
   for k in 16:
@@ -310,7 +281,7 @@ func eye(s):
  for i in 6:
   var x=[.151,.249,.404,.577,.696,.827][i]*s*w
   var y=orbit+[.068,.072,.084,.093,.09,.069][i]+tilt*.394
-  var d=[.013,.033,.034,.031,.019,.001][i]*(.81 if female else 1.17)*(.844 if p.elf else 1.)
+  var d=[.013,.033,.034,.031,.019,.001][i]*(.81 if female else 1.17)
   rim.append(surface(x,y+d*.52,.014))
   brow.append(surface(x,y-d*.48,.028))
  g.ribbon(brow,rim,dark)

@@ -69,8 +69,7 @@ func lock(path,radii,axis,variation=0,flat=.581):
   if i==path.size()-1:g.cap(ring,q,hue,dir)
  g.soften(first,.434)
 
-func build():
- if cut==15:return
+func scalp():
  var low=cut in [1,7,10]
  var vol=.011 if low else .035
  var prev=[]
@@ -96,6 +95,10 @@ func build():
   prev=ring
  g.cap(prev,Vector3(0,1.036,-.074),color,Vector3.UP)
  g.soften(start,.796)
+
+func build():
+ if cut==15:return
+ scalp()
  for s in [-1,1]:
   temple(s)
  if tied:

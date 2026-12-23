@@ -127,22 +127,41 @@ func shared_studies(race_index):
      assert(uv.y>.4 and uv.y<.56)
    assert(moving>0 and crease.size()>4)
    assert((portrait.crown(true)!=null)==(sex==0 and (not p.elf or age!=2)))
-  if p.elf:
-   # Ear morphology must never change a selected hairstyle or its part.
-   var cuts={}
-   var ears={}
-   for k in 4:
-    var picks=p.v.duplicate()
-    picks[4]=k
-    var style=Figure.Portrait.new(Design.new(p.race,sex,picks))
-    var head=style.head()
-    var hair=style.crown()
-    cuts[hash(hair.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])]=true
-    ears[hash(head.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])]=true
-    assert(head.get_aabb().size.x>p.head_width*3.)
-   assert(cuts.size()==1 and ears.size()==4)
+  if p.elf:elf_ears(p,sex)
  print(Design.RACES[race_index]," studies PASS · 32 hairstyles · 4 grips · toe and heel contacts · eyelids · beards")
  return true
+
+# Ear length, elevation and sweep are separate from jaw and hair controls.
+# Measure the tips in local head units, removing skull breadth from reach.
+func elf_ears(p,sex):
+ var cuts={}
+ var faces={}
+ var tips=[]
+ for k in 4:
+  var picks=p.v.duplicate()
+  picks[4]=k
+  var style=Figure.Portrait.new(Design.new(p.race,sex,picks))
+  var mesh=style.head()
+  var hair=style.crown()
+  cuts[hash(hair.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])]=true
+  var landmarks=PackedVector3Array()
+  var left=Vector3.ZERO
+  var right=Vector3.ZERO
+  for v in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+   assert(v.is_finite())
+   if v.z>.154:landmarks.append(v)
+   if v.x<left.x:left=v
+   if v.x>right.x:right=v
+  faces[hash(landmarks)]=true
+  assert(left.is_equal_approx(right*Vector3(-1.,1.,1.)))
+  assert(right.x>p.head_width+.085 and right.x<p.head_width+.247)
+  assert(right.y>.5 and right.y<.71 and right.z<-.16)
+  tips.append(right)
+ assert(cuts.size()==1 and faces.size()==1)
+ for i in 4:
+  if i!=1:assert(tips[1].x>tips[i].x)
+  if i!=2:assert(tips[2].y>tips[i].y)
+  if i!=3:assert(tips[3].z<tips[i].z)
 
 func workshop():
  game.demo_key(KEY_ENTER)

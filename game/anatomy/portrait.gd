@@ -33,7 +33,8 @@ func _init(design):
 
 func head():
  if p.shared_anatomy:
-  preload("res://anatomy/humanoid_face.gd").new(self,p).build()
+  var face=preload("res://anatomy/elf_face.gd") if p.elf else preload("res://anatomy/humanoid_face.gd")
+  face.new(self,p).build()
   return finish()
  var j=p.jaw
  var q=.078 if dragon else (.045 if beast else 0.)
@@ -224,7 +225,8 @@ func marks(s):
 
 func crown(covered=false):
  if p.shared_anatomy:
-  var style=preload("res://anatomy/humanoid_hair.gd").new(self,p)
+  var hair_type=preload("res://anatomy/elf_hair.gd") if p.elf else preload("res://anatomy/humanoid_hair.gd")
+  var style=hair_type.new(self,p)
   if not covered:style.build()
   if p.beard in [2,3] or (p.beard==0 and p.age>0 and not p.elf):style.beard()
   return null if vertices.is_empty() else finish()

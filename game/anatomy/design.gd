@@ -111,9 +111,12 @@ func _init(r,sex,picks):
  pelvis=p[4]*(1.065 if female else 1.)*lerpf(1.,mass,.82)
  skull=p[6]*(.957 if female else 1.)*[1.,1.086,.953,1.018][v[3]]
  jaw=p[5]*(.88 if female else 1.)*[1.,1.115,.897,1.04][v[3]]*[1.,.87,1.1][v[10]]
- if shared_anatomy:
+ if elf:
+  head_width=skull*(.993 if female else 1.014)
+  mandible=clampf(jaw*(1.365 if female else 1.357),head_width*.616,head_width*.873)
+ elif shared_anatomy:
   head_width=skull*(.905 if female else .933)
-  mandible=clampf(jaw*(1.019 if female else 1.081),.143 if elf else .179,head_width*.916)
+  mandible=clampf(jaw*(1.019 if female else 1.081),.179,head_width*.916)
  arm=p[7]*slim*muscle*lerpf(1.,mass,.7)*(.86 if female else 1.)
  palm=p[8]*(.93 if female else 1.)*lerpf(1.,mass,.32)
  foot=p[9]*(.954 if female else 1.)
