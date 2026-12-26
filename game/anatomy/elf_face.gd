@@ -8,10 +8,10 @@ func skull():
  var brow=.394 if female else .409
  var apex=(.457 if female else .471)+[0.,-.012,.001,.012][nose]
  var radix=.378 if female else .388
- var hump=.014 if nose==3 else 0.
+ var hump=[.002,-.006,-.003,.024][nose]
  var r=lerpf(apex,radix,.298)+hump
  var q=lerpf(apex,radix,.672)+hump*.87
- var n=apex-(.011 if female else .014)
+ var n=apex-(.014 if female else .016)
  var angle=jaw*(.947 if female else 1.02)
  # Height, lateral radius, rise at the hinge, front depths, temple, occiput.
  # The first rings turn under the chin. Posterior arcs blend into the nape
@@ -86,7 +86,8 @@ func skull():
     if j==0:z-=.003*exp(-pow((h-.235)/.026,2.))
     if j==2:z+=.008*exp(-pow((h-.288)/.023,2.))
    loop.append(Vector3(signi(k)*x,h,z))
-  contours.append(loop.slice(12,20))
+  loop=refine_ring(loop)
+  contours.append(loop.slice(24,39))
   var mid=Vector3(0,row[0],(row[3]+row[11])*.5)
   if i==0:g.cap(loop,mid+Vector3.UP*.007,shade,Vector3.DOWN)
   else:g.link(prev,loop,mid,skin)
@@ -109,9 +110,9 @@ func skull():
 # The helix curls out from the temple and tapers back to a single tip.
 # Local X travels along the ear, local Y is vertical, Z faces outward.
 func ear(s):
- var reach=[.143,.197,.144,.101][p.ear]
- var height=[.558,.624,.679,.592][p.ear]
- var depth=[.204,.269,.226,.337][p.ear]
+ var reach=[.154,.223,.158,.104][p.ear]
+ var height=[.542,.602,.693,.575][p.ear]
+ var depth=[.221,.311,.237,.391][p.ear]
  var base=Vector3(s*(w-.027),.435,.065)
  var along=Vector3(s*(reach+.027),0.,-depth-base.z)
  var normal=Vector3(-s*along.z,0.,absf(along.x)).normalized()
@@ -133,10 +134,14 @@ func ear(s):
   var line=[]
   for v in outline:
    var edge=base+along*v[0]+Vector3.UP*v[1]+normal*v[2]
+   var bend=sin(PI*clampf(v[0],0.,1.))
+   edge.y+=bend*[.006,-.013,.018,-.021][p.ear]
+   edge+=normal*bend*.009
    var taper=1.-smoothstep(.334,1.,v[0])
    var d=[-.042,-.005,.014,.013,-.009][level]
    var inset=[.077,0.,.059,.168,.298][level]
    line.append(edge.lerp(center,inset)+normal*d*(.237+.763*taper))
+  line=refine_ring(line)
   if not prev:g.cap(line,center-normal*.088,skin.lerp(shade,.264),-normal)
   else:
    var tint=[skin,skin.lerp(pink,.321),skin,skin.lerp(pink,.614),pink.darkened(.157)][level]
@@ -173,127 +178,6 @@ func nostril(s):
   upper.append(surface(x,y,.005))
   lower.append(surface(x,y-[.001,.007,.01,.007,.001][i],.005))
  g.ribbon(lower,upper,shade.lerp(p.ink,.597))
-
-func lips(s):
- var span=w*(.325 if female else .36)
- var height=.17 if female else .171
- var scale=1.082 if female else .824
- var rose=skin*Color(.892,.314,.423)
- var lip=skin.lerp(rose,.924 if female else .549)
- var seam=p.ink.lerp(lip,.183)
- var tones=[lip.darkened(.116),lip.darkened(.298),seam,lip,lip.lerp(skin,.296),lip.darkened(.17)]
- var prev=[]
- for i in 7:
-  var line=[]
-  for k in 6:
-   var y=[[.024,.03,.029,.019,.009,.006],[.012,.015,.013,.008,.005,.006],
-    [.001,.004,.005,.003,.003,.006],[-.008,-.006,-.004,-.003,-.002,.006],
-    [-.016,-.016,-.014,-.011,-.005,.006],[-.027,-.027,-.024,-.016,-.007,.006],
-    [-.041,-.04,-.035,-.024,-.011,.006]][i][k]
-   var x=[0.,.237,.414,.61,.831,1.][k]
-   var depth=[.0,.011,.014,.008,.016,.015,.0][i]*(1.-x*x)
-   line.append(surface(s*x*span,height+scale*y,.0015+depth))
-  if prev:
-   g.ribbon(prev.slice(0,5),line.slice(0,5),tones[i-1])
-   g.face(prev[4],prev[5],line[4],tones[i-1],Vector3.BACK)
-  prev=line
-
-# Wrap the almond aperture around the orbit. Sample the same curved shell for
-# the white of the eye and the iris so a narrow face cannot bury the pupil.
-func cornea(x,y,t):
- return surface(x,y,.005+.016*(1.-t*t)).z
-
-func eye(s):
- var shape=p.v[12]
- var a=w*(.428 if female else .421)
- var b=w*(.245 if female else .232)
- var h=(.0265 if female else .023)*[1.,.959,.832,1.144][shape]
- var tilt=(.016 if female else .014)+[0.,.007,-.005,-.009][shape]
- var dark=Color("28131f").srgb_to_linear()
- var white=Color("f1e4dc").srgb_to_linear().lerp(skin,.124)
- var upper=[]
- var lower=[]
- var mid=[]
- var lash=[]
- var rim=[]
- var crease=[]
- var cheek_line=[]
- var contour=[]
- var first=g.vertices.size()
- for i in 11:
-  var t=(i-5.)/5.
-  var x=s*(a+b*t)
-  var bell=1.-t*t
-  var y=orbit+t*tilt
-  var z=cornea(x,y,t)
-  var u=h*bell*(1.-t*.23)
-  var d=h*bell*(.693+t*.267)
-  mid.append(Vector3(x,y,z+.003*bell))
-  upper.append(Vector3(x,y+u,z))
-  lower.append(Vector3(x,y-d,z))
-  var weight=(.002+.01*bell+.009*smoothstep(-.5,1.,t))*(1.015 if female else .738)
-  lash.append(Vector3(x,y+u+weight,z+.003+.007*smoothstep(.3,1.,t)))
-  rim.append(Vector3(x,y-d-.003*(1.+t*.72),z+.001))
-  # Fade the crease into the canthi instead of ending in a straight wall.
-  crease.append(surface(x,y+u+weight+.004+.019*bell,.002+.006*bell))
-  contour.append(surface(x,y+u+weight+.006+.026*bell,.001+.004*bell))
-  cheek_line.append(surface(x,y-d-.009-.018*bell,.0004))
- g.ribbon(lower,mid,white)
- g.ribbon(mid,upper,white.darkened(.248))
- var rad=(.036 if female else .033)*[1.,.963,.919,1.023][shape]
- var ink=p.ink.darkened(.641)
- for j in 3:
-  var radius=rad*[1.,.847,.453][j]
-  var top=[]
-  var bot=[]
-  var edge=g.vertices.size()
-  for k in 9:
-   var u=(k-4.)/4.
-   var t=u*radius/b
-   var x=s*(a+b*t)
-   var y=orbit+t*tilt
-   var z=cornea(x,y,t)+.005+.0014*j
-   var dy=radius*sqrt(maxf(.0,1.002-u*u))
-   var arc=h*(1.-t*t)
-   top.append(Vector3(x,y+minf(dy+.005,arc*(1.-t*.23)+.001),z))
-   bot.append(Vector3(x,y+maxf(-dy+.005,-arc*(.693+t*.267)+.001),z))
-  g.ribbon(bot,top,ink)
-  if j==1:
-   for i in range(edge,g.vertices.size()):
-    var v=g.vertices[i]
-    var t=(s*v.x-a)/b
-    var u=clampf((orbit+t*tilt-v.y)/h*.68+.629,0.,1.)
-    g.colours[i]=p.eye.darkened(.928).lerp(p.eye.darkened(.219),u)
- var spark=Vector3(s*a-.009,orbit+.009,0)
- var st=(s*spark.x-a)/b
- spark.z=cornea(spark.x,orbit+st*tilt,st)+.011
- var r=.005 if female else .004
- g.shield([spark+Vector3.UP*r,spark+Vector3.RIGHT*r,spark-Vector3.UP*r,spark-Vector3.RIGHT*r],spark+Vector3.BACK*.001,Color.WHITE)
- var line=g.vertices.size()
- g.ribbon(upper,lash,dark)
- g.ribbon(rim,lower,skin.lerp(dark,.442))
- var lids=g.vertices.size()
- g.ribbon(lash,crease,skin.lerp(shade,.395))
- g.ribbon(crease,contour,skin.lerp(dark,.349))
- g.ribbon(cheek_line,rim,skin.lerp(shade,.132))
- g.soften(lids,.844)
- var end=surface(s*(a+b+w*(.132 if female else .078)),orbit+tilt+(.027 if female else .021),.018)
- g.face(upper[-1],lash[-1],end,dark,Vector3.BACK)
- if female:
-  var flick=surface(s*(a+b+w*.094),orbit+tilt+.03,.021)
-  g.face(lash[-3],lash[-1],flick,dark,Vector3.BACK)
- g.face(upper[-1],end,rim[-1],dark,Vector3.BACK)
- for i in range(first,g.vertices.size()):
-  var v=g.vertices[i]
-  var lead=i>=line and v in lash
-  if i>=lids and not lead and v not in rim and v not in upper:continue
-  var t=(s*v.x-a)/b
-  var at=orbit+t*tilt-.007*(1.-t*t)
-  # UV.x = 2 marks the eyelid margin. It travels over the projecting
-  # cornea at closure, while iris and catchlight stay behind the lash.
-  var offset=.002 if i<line else (.007 if lead else (-.002 if v in upper else .0))
-  g.uv[i]=Vector2(1. if i<line else 2.,at+offset)
- brow(s,tilt,dark)
 
 func brow(s,tilt,dark):
  var lower=[]

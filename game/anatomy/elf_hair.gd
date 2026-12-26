@@ -1,62 +1,13 @@
 extends "res://anatomy/humanoid_hair.gd"
 var armored=false
 
-# Sweep a flattened lock along a spline. Use the scalp normal for the
-# crown and a fixed outward direction for loose lengths below the ears.
-func strand(points,widths,steps,seed,normal=Vector3.ZERO,thickness=.53):
+func prepare_strand(points,normal):
  # Drape the lower lengths over the cape. Adjust the centreline before
  # sweeping the cross sections so the normals follow the fitted curve.
  if armored and cut==8 and points[-1].y<-.55:
   for i in points.size():
    var fall=smoothstep(-.19,.764,-points[i].y)
    points[i].z-=(.447+.24*absf(normal.x))*fall
- var path=[]
- var radii=[]
- for i in steps+1:
-  var u=float(i)/steps*(points.size()-1)
-  var k=mini(floori(u),points.size()-2)
-  var a=maxi(k-1,0)
-  var b=mini(k+2,points.size()-1)
-  path.append(points[k].cubic_interpolate(points[k+1],points[a],points[b],u-k))
-  radii.append(maxf(.001,cubic_interpolate(widths[k],widths[k+1],widths[a],widths[b],u-k)))
- var start=g.vertices.size()
- var old=[]
- var prev=Vector3.ZERO
- var shade=color.darkened(.758)
- var glint=color.lerp(Color.WHITE,.081 if color.r>.35 else .037)
- var hue=color.darkened([.042,.118,.008,.179,.079][seed%5])
- var section=[Vector2(1.,-.052),Vector2(.382,.858),Vector2(-.463,.971),Vector2(-1.,.026),Vector2(.029,-.916)]
- if thickness<=.52:
-  section=[Vector2(1.,-.052),Vector2(.123,.942),Vector2(-1.,.026),Vector2(.029,-.916)]
- var tint={}
- for i in path.size():
-  var q=path[i]
-  var dir=(path[mini(steps,i+1)]-path[maxi(0,i-1)]).normalized()
-  # A single point closes the distal end without a tiny, flat end cap.
-  if i==steps:
-   g.cap(old,q,hue,dir)
-   tint[q]=hue.lerp(shade,.27)
-   break
-  var n=normal
-  if n==Vector3.ZERO:
-   n=(q-Vector3(0,.569,-.069))*Vector3(1.502,1.,1.)
-  var cross_axis=dir.cross(n).normalized()
-  if i and prev.dot(cross_axis)<0.:cross_axis=-cross_axis
-  var up=cross_axis.cross(dir).normalized()
-  var loop=[]
-  for pt in section:loop.append(q+radii[i]*(pt.x*cross_axis+pt.y*thickness*up))
-  var shine_weight=pow(sin(PI*float(i)/steps),.622)
-  for j in loop.size():
-   var edge=[.95,.001,.244,.876,.975][j] if section.size()==5 else [.934,.01,.858,.972][j]
-   var c=hue.lerp(shade,.332*(1.-shine_weight)+edge*.879)
-   tint[loop[j]]=c.lerp(glint,.537*shine_weight*(1.-edge))
-  if i==0:g.cap(loop,q,shade,-dir)
-  else:g.link(old,loop,(q+path[i-1])*.5,hue)
-  old=loop
-  prev=cross_axis
- for i in range(start,g.vertices.size()):
-  g.colours[i]=tint.get(g.vertices[i],shade)
- g.soften(start,.737)
 
 func build():
  if cut not in [3,8]:

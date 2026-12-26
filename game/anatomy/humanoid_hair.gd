@@ -20,9 +20,11 @@ func _init(mesh,design):
  g=mesh
  g.centered_quads=true
  p=design
- w=p.head_width
+ w=p.head_width if p.shared_anatomy else p.skull
  cut=p.cut
  color=p.hair
+ if p.race=="dwarf" and p.beard==1 and p.v[5]!=0:
+  color=color.lerp(Color(["","d9d4c8","914232","cedcef"][p.v[5]]).srgb_to_linear(),.48)
  dark=color.darkened(.378)
  shine=color.lerp(Color("f3ccb1").srgb_to_linear(),.063 if color.r<.15 else .18)
  short=cut in [1,3,7,10] or (cut==0 and not p.female)
@@ -40,7 +42,21 @@ func lock(path,radii,axis,variation=0,flat=.581):
  # distinct parting and a sharp edge. Transport the section along the arc.
  var first=g.vertices.size()
  var hue=color.lerp(shine,[.0,.38,.07,.63,.18][variation%5])
- var section=[Vector2(1.,-.1),Vector2(.508,.719),Vector2(-.171,1.),Vector2(-1.,-.041),Vector2(0.,-.842)]
+ var section=[Vector2(1.,-.1),Vector2(.823,.412),Vector2(.508,.784),Vector2(.216,.913),
+  Vector2(-.171,1.),Vector2(-.662,.611),Vector2(-1.,-.041),Vector2(-.539,-.632),Vector2(0.,-.842),Vector2(.614,-.586)]
+ # Ease the abrupt turns between combing guides. Keep both anchors fixed.
+ var guide=[]
+ var widths=[]
+ for k in path.size():
+  if k:
+   var left=maxi(k-2,0)
+   var right=mini(k+1,path.size()-1)
+   guide.append(path[k-1].cubic_interpolate(path[k],path[left],path[right],.5))
+   widths.append(maxf(.001,cubic_interpolate(radii[k-1],radii[k],radii[left],radii[right],.5)))
+  guide.append(path[k])
+  widths.append(radii[k])
+ path=guide
+ radii=widths
  var prev=[]
  var old=path[0]
  for i in path.size():
@@ -61,13 +77,71 @@ func lock(path,radii,axis,variation=0,flat=.581):
    var tint=hue.lerp(dark,.58*pow(absf(t*2.-1.),2.))
    for j in ring.size():
     var out=(prev[j-1]+prev[j]+ring[j]+ring[j-1])*.25-mid
-    var c=tint.lerp(dark,[.64,.15,.0,.22,.71][j])
-    if j==2:c=c.lerp(shine,.29*sin(PI*t))
+    var c=tint.lerp(dark,[.64,.247,.09,.037,.016,.155,.33,.68,.77,.749][j])
+    if j in [3,4]:c=c.lerp(shine,(.277 if j==3 else .166)*sin(PI*t))
     g.face(prev[j-1],prev[j],ring[j],c,out,ring[j-1])
   old=q
   prev=ring
   if i==path.size()-1:g.cap(ring,q,hue,dir)
- g.soften(first,.434)
+ g.soften(first,.704)
+
+# Sweep a flattened lock along a spline. Use the scalp normal for the
+# crown and a fixed outward direction for loose lengths below the ears.
+func strand(points,widths,steps,seed,normal=Vector3.ZERO,thickness=.53):
+ prepare_strand(points,normal)
+ steps=ceili(steps*1.52)
+ var path=[]
+ var radii=[]
+ for i in steps+1:
+  var u=float(i)/steps*(points.size()-1)
+  var k=mini(floori(u),points.size()-2)
+  var a=maxi(k-1,0)
+  var b=mini(k+2,points.size()-1)
+  path.append(points[k].cubic_interpolate(points[k+1],points[a],points[b],u-k))
+  radii.append(maxf(.001,cubic_interpolate(widths[k],widths[k+1],widths[a],widths[b],u-k)))
+ var start=g.vertices.size()
+ var old=[]
+ var prev=Vector3.ZERO
+ var shade=color.darkened(.758)
+ var glint=color.lerp(Color.WHITE,.081 if color.r>.35 else .037)
+ var hue=color.darkened([.042,.118,.008,.179,.079][seed%5])
+ # Unequal ridges split the highlight along each tapered clump.
+ var section=[Vector2(1.,-.052),Vector2(.798,.525),Vector2(.429,.921),Vector2(.179,.844),
+  Vector2(-.296,1.),Vector2(-.721,.683),Vector2(-1.,.026),Vector2(-.551,-.676),
+  Vector2(.029,-.916),Vector2(.652,-.564)]
+ var shadows=[.95,.392,.021,.312,.156,.403,.876,.957,.975,.961]
+ var tint={}
+ for i in path.size():
+  var q=path[i]
+  var dir=(path[mini(steps,i+1)]-path[maxi(0,i-1)]).normalized()
+  # A single point closes the distal end without a tiny, flat end cap.
+  if i==steps:
+   g.cap(old,q,hue,dir)
+   tint[q]=hue.lerp(shade,.27)
+   break
+  var n=normal
+  if n==Vector3.ZERO:
+   n=(q-Vector3(0,.569,-.069))*Vector3(1.502,1.,1.)
+  var cross_axis=dir.cross(n).normalized()
+  if i and prev.dot(cross_axis)<0.:cross_axis=-cross_axis
+  var up=cross_axis.cross(dir).normalized()
+  var loop=[]
+  for pt in section:loop.append(q+radii[i]*(pt.x*cross_axis+pt.y*thickness*up))
+  var shine_weight=pow(sin(PI*float(i)/steps),.622)
+  for j in loop.size():
+   var edge=shadows[j]
+   var c=hue.lerp(shade,.332*(1.-shine_weight)+edge*.879)
+   tint[loop[j]]=c.lerp(glint,.537*shine_weight*(1.-edge))
+  if i==0:g.cap(loop,q,shade,-dir)
+  else:g.link(old,loop,(q+path[i-1])*.5,hue)
+  old=loop
+  prev=cross_axis
+ for i in range(start,g.vertices.size()):
+  g.colours[i]=tint.get(g.vertices[i],shade)
+ g.soften(start,.737)
+
+func prepare_strand(_points,_normal):
+ pass
 
 func scalp():
  var low=cut in [1,7,10]
@@ -76,8 +150,8 @@ func scalp():
  var start=g.vertices.size()
  for i in 6:
   var ring=[]
-  for j in 24:
-   var a=TAU*j/24
+  for j in 40:
+   var a=TAU*j/40
    var u=sin(a)
    var z=cos(a)
    var fringe=.744+hairline-.102*absf(u)+.034*sin(a*3.)*part
@@ -108,6 +182,7 @@ func build():
   if cut==8:parted()
   elif cut==3 or (cut==0 and not p.female):swept_back()
   else:forelock()
+ if p.race=="human" and cut in [0,11]:loose_ends()
  if cut==7:
   for i in 6:
    var a=Vector3(0,.937-.064*absf(i-2.),.309-.148*i)
@@ -124,6 +199,57 @@ func build():
     lock([Vector3(x*.61,.909,d),Vector3(x,.692,d+.042),Vector3(x*1.092,.394,d),
      Vector3(x*.991,.205,d+.081),Vector3(x*1.163,.006,d+.075),Vector3(x*.828,y,d+.206)],
      [.074,.109,.094,.084,.063,.003],Vector3.RIGHT*s,i,.742)
+
+# A loose crossing wave breaks the combed ridges. Keep the hairline
+# controls independent of the two showcase cuts.
+func loose_ends():
+ var side=part
+ if cut==0 and not p.female:
+  for i in 4:
+   var t=i/3.
+   strand([Vector3(side*.226,1.016,.138),Vector3(side*(.129-.143*t),1.102-.089*t,.304),
+    Vector3(side*(-.153-.107*t),.996-.14*t,.417-.06*t),
+    Vector3(-side*(.258+.066*t),.803-.117*t,.372-.056*t),
+    Vector3(-side*(.168+.178*t),.565+.038*i,.411-.143*t)],
+    [.023,.068,.072,.054,.001],9,i,Vector3(-side*.424,.36,1.),.502)
+  # Carry the part across the front ridges and break the straight fringe.
+  for i in 3:
+   var offset=i*.042
+   strand([Vector3(side*.286,1.005,.089),Vector3(side*.207,1.092-offset,.342),
+    Vector3(side*(.102-offset),.994-offset,.439),
+    Vector3(side*(-.066-offset),.878-offset,.479-offset*.37),
+    Vector3(side*(-.152-offset),.723-offset,.436-offset*.57),
+    Vector3(side*(-.105-offset),.667-offset,.414-offset*.67)],
+    [.018,.038,.049,.036,.024,.002],11,3+i,Vector3(.28*side,.36,1.),.486)
+  for s in [-1,1]:
+   for i in 3:
+    var x=s*w
+    strand([Vector3(x*.894,.722,-.178),Vector3(x*1.03,.493,-.217-i*.058),
+     Vector3(x*.903,.281,-.253-i*.064),Vector3(x*(.782+.084*i),.171-.039*i,-.202-.135*i)],
+     [.034,.086,.061,.001],6,i,Vector3(s,0,-.5),.484)
+ elif cut==11:
+  # Narrow overlapping arcs gather into the braided temple.
+  for i in 3:
+   var dx=i*.064
+   strand([Vector3(.175-dx,.967,.213),Vector3(.122-dx,.871,.406),
+    Vector3(.031-dx,.741+.019*i,.442),Vector3(-.14-dx,.683+.024*i,.392-.039*i),
+    Vector3(-.285-dx*.65,.649+.031*i,.275-.064*i)],
+    [.012,.029,.035,.024,.002],9,2+i,Vector3(-.49,.18,1.),.41)
+  for s in [-1,1]:
+   var x=s*w
+   strand([Vector3(.04,.978,.235),Vector3(x*.54,.884,.367),
+    Vector3(x*.902,.679,.313),Vector3(x*.953,.441,.251),
+    Vector3(x*.812,.26,.282),Vector3(x*.856,.061+.105*s,.315)],
+    [.038,.068,.058,.042,.026,.001],10,2,Vector3(s,.015,.85))
+  for i in 7:
+   var t=i/6.
+   var z=.234-.59*t
+   var x=-w*(1.106-.396*t*t)
+   var y=.682+.178*t
+   var side_y=.06 if i%2 else -.06
+   strand([Vector3(x+.044,y+side_y,z+.06),Vector3(x-.023,y+.39*side_y,z),
+    Vector3(x-.017,y-.19*side_y,z-.052),Vector3(x+.045,y-side_y,z-.126)],
+    [.015,.048,.042,.001],5,i,Vector3(-1,.43,z),.498)
 
 func temple(s):
  var high=cut in [1,7,10] or (cut==14 and s*part<0)
@@ -159,7 +285,7 @@ func nape():
   var c=Vector3(x*1.045,.499+.045*cos(3.2*i),.507*z-.065)
   var reach=.279+.042*sin(i*3.93) if short else -.475+.118*cos(i*3.68)
   if cut==13:reach=.004+.042*sin(i)
-  if cut==1:reach=.354+.182*absf(n.x)
+  if cut==1:reach=.293+.083*absf(n.x)
   var tip=Vector3(x*.888+.051*sin(i*4.97),reach,.473*z-.061)
   if cut==3:tip+=Vector3(n.x*.116,.05+.065*sin(i*2.7),n.z*.151)
   if cut==8:tip+=Vector3(n.x*.111,-.24+.105*sin(i),-.075)
@@ -218,7 +344,7 @@ func parted():
   for i in 5:
    var a=Vector3(-w*part*.156,[.853,.948,.978,.934,.779][i],-.279+i*.158)
    var b=Vector3(x*.406,[.953,1.018,1.04,.986,.892][i],-.261+i*.162)
-   var start=a.lerp(b,.49)+Vector3(-.013,.034,.019)
+   var start=a.lerp(b,.49)+Vector3(0,.009,.006)
    var c=Vector3(x*.903,[.839,.924,.957,.919,.827][i],-.276+i*.149)
    var d=Vector3(x*1.117,.762-.024*i,-.303+i*.132)
    var e=Vector3(x*1.076,.678-.045*i,-.412+i*.152)
@@ -226,7 +352,7 @@ func parted():
    if i<4:
     e+=Vector3(0,.116,-.094*i)
     f.z-=.142*i
-   lock([a,start,b,c,d,e,f],[.022,.071,.104,.121,.11,.077,.003],Vector3.UP,i,.427)
+   lock([a,start,b,c,d,e,f],[.017,.044,.08,.113,.11,.077,.003],Vector3.UP,i,.427)
   for i in 3:
    var d=[.187,-.261,-.439][i]
    var reach=-.418-.112*i-.051*s
@@ -264,7 +390,12 @@ func forelock():
   if fringe or cut in [1,14]:
    root.x+=dx*.817
    root.z+=.057
-   lock([heel,top,peak,root.lerp(peak,.37)+Vector3(.013,.0,.047),root],[.052,.112,.099,.062,.003],Vector3.UP,i,.617)
+   var turn=root.lerp(peak,.37)+Vector3(.013,.0,.047)
+   if cut==1 and i in [0,1,6,7]:
+    # The outer two locks barely turn at the brow on a narrow skull.
+    # Orient the section from the scalp instead of the vertical tangent.
+    strand([heel,top,peak,turn,root],[.046,.089,.073,.038,.002],6,i,Vector3.ZERO,.479)
+   else:lock([heel,top,peak,turn,root],[.052,.112,.099,.062,.003],Vector3.UP,i,.617)
   else:
    var front=root+Vector3(dx*.21,.054+.036*r,.07)
    var tip=peak+Vector3(dx*.726,.093+.029*cos(i*2.),.028-.057*u)
@@ -276,8 +407,8 @@ func gather():
  for i in 9:
   var u=(i-4.)*.25
   var x=w*u
-  var a=Vector3(x*.917,.737-.108*u*u+hairline+.032*sin(2.35*i),.333-.153*u*u)
-  var b=Vector3(x*1.017+.047,.818-.108*u*u+lift+.026*sin(i),.384-.17*u*u)
+  var a=Vector3(x*.917,.709-.108*u*u+hairline*.577+.032*sin(2.35*i),.333-.153*u*u)
+  var b=Vector3(x*1.017+.047,maxf(a.y+.093,.818-.108*u*u+lift+.026*sin(i)),.384-.17*u*u)
   var c=Vector3(x*.887+.061,.995+.066*(1.-u*u)-.122*u*u+lift,.067)
   var d=Vector3(x*.782+.032,1.021-.197*u*u,-.247)
   var e=Vector3(x*.512,.941-.123*u*u,-.444)
@@ -292,7 +423,7 @@ func gather():
   var b=Vector3(x*1.033,.471+.069*absf(sin(t)),z*.486-.067)
   var c=Vector3(x*1.082,lerpf(.544,tie.y,.287),z*.426-.183)
   var d=Vector3(x*.641,lerpf(.565,tie.y,.756),z*.179-.437)
-  lock([a,b,c,d,tie],[.057,.112,.119,.087,.017],Vector3(sin(t),0,z),i,.579)
+  strand([a,b,c,d,tie],[.043,.093,.092,.063,.001],6,i,Vector3(sin(t),0,z),.51)
  if cut==11:
   for i in 3:
    var x=w*(i-1.)

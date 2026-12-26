@@ -9,7 +9,7 @@ var p
 var female
 var skin
 var joint_tone
-var jersey
+const Wear=preload("res://anatomy/underwear.gd")
 var leggings
 var piping
 var welts
@@ -28,13 +28,12 @@ func _init(figure):
  female=p.female
  shoulder=figure.breadth
  skin=p.skin
- joint_tone=skin.lerp(p.shade,.24)
- jersey=Color("435265").srgb_to_linear()
- leggings=Color("303d51").srgb_to_linear()
- piping=Color("b49a74").srgb_to_linear()
- welts=Color("263344").srgb_to_linear()
+ joint_tone=skin.lerp(p.shade,.067 if p.race=="human" else .24)
+ leggings=Wear.CLOTH.srgb_to_linear()
+ piping=Wear.EDGE.srgb_to_linear()
+ welts=Wear.BAND.srgb_to_linear()
 
-func torso():
+func torso(head_frame=null):
  var a=p.pelvis*(1.094 if female else 1.029)
  var b=p.waist*(.971 if female else 1.01)
  var chest=shoulder*(.93 if female else .983)
@@ -44,8 +43,8 @@ func torso():
   d*=.919
   neck*=.88
   chest*=.974
- var pecs=(.168 if female else .085)*p.muscle
- if p.elf:pecs*=.842
+ var pecs=p.bust if female else .085*p.muscle
+ if p.elf and not female:pecs*=.842
  var waist_depth=d*(.773 if female else .812)*lerpf(1.,p.mass,1.336)
  # Y, breadth, anterior/posterior reach, centre of sternum or sacrum.
  # The neckline follows the clavicles. The last rows form the trapezius.
@@ -70,25 +69,20 @@ func torso():
   [.959*l,shoulder*.971,d*.846,d*.731,-.033],
   [l+.021,shoulder*.92,d*.738,d*.689,-.03],
   [l+.107,shoulder*.812,d*.636,d*.634,-.032],
-  [l+.181,shoulder*.625,d*.511,d*.587,-.027],
-  [l+.252,neck*1.532,neck*1.104,neck*1.209,-.026],
-  [l+.335,neck*1.017,neck*1.045,neck*1.102,-.024],
-  [l+.474+(.088 if p.elf else 0.),neck,neck*1.017,neck*1.132,-.013],
-  [p.heads-hip-.762,neck*1.093,neck*1.123,neck*1.233,-.021]]
- if p.elf:
-  # Narrow below the jaw, then spread backwards and out under the occiput.
-  rows[22]=[l+.337,neck*1.04,neck,neck*1.16,-.044]
-  rows[23]=[p.heads-hip-1.026,neck*.974,neck*1.067,neck*1.24,-.018]
-  rows[24]=[p.heads-hip-.765,neck*1.225,neck*1.207,neck*1.54,-.003]
+  [l+.181,shoulder*.625,d*.511,d*.587,-.027]]
+ if female:
+  rows[12][2]+=pecs*.088
+  rows[14][2]+=pecs*.071
  var prev=[]
  var old=Vector3.ZERO
  var first=vertices.size()
+ var sides=48
  for i in rows.size():
   var row=rows[i]
   var ring=[]
   var mid=Vector3(0,row[0],row[4])
-  for k in 24:
-   var theta=k*TAU/24
+  for k in sides:
+   var theta=k*TAU/sides
    var u=sin(theta)
    var v=cos(theta)
    var x=signf(u)*pow(absf(u),.923)*row[1]
@@ -100,7 +94,7 @@ func torso():
     # Paired shoulder blades and the lumbar curve flank the spine.
     var back=smoothstep(.471,.712,y/l)*(1.-smoothstep(.856,.974,y/l))
     z-=ridge*(back*.121*p.muscle+.027*maxf(0.,1.-y*.97))*absf(v)
-    z+=.053*exp(-side*9.)*smoothstep(.163,.443,y/l)
+    z+=.038*exp(-side*7.)*smoothstep(.163,.443,y/l)*(1.-smoothstep(.91,1.06,y/l))
     if i<4:z-=.064*ridge
     if i in [13,14,15]:y+=.114*absf(.596-side)
     if i>=15 and i<=20:
@@ -108,12 +102,15 @@ func torso():
      z-=blade*[.012,.025,.031,.042,.032,.011][i-15]*p.muscle
      y+=side*side*[.0,.019,.018,.024,.021,.0][i-15]
      y+=[.0,.0,.0,.014,.04,.039][i-15]*(1.-side)
-    if i in [21,22,23]:z+=.023*(1.-smoothstep(0.,.49,side))
    else:
     # Sternum, lower rib margin and the planes of the external obliques.
     if i>=11 and i<=15:
      var relief=[.012,.077,.102,.069,.021][i-11]
-     z+=relief*(ridge-.375)*p.muscle
+     if female:
+      # Project the two front panels separately and soften the underbust.
+      z+=relief*(1.34*ridge-.47)*v
+      y-=.047*ridge if i in [12,13] else 0.
+     else:z+=relief*(ridge-.375)*p.muscle
      if i in [11,12]:y+=.17*absf(.481-side)
     if i>=8 and i<=11:
      z+=.056*p.muscle*sin(side*TAU)*v
@@ -127,11 +124,11 @@ func torso():
      y-=notch*[.0,.04,.041,.045,.072,.036][i-15]
      z+=ridge*[.0,.012,.013,.002,.081,.009][i-15]*p.muscle
      z-=notch*[.0,.0,.0,.011,.036,.012][i-15]
-    if i in [20,21,22,23]:
+    if i==20:
      # A matched pair of neck muscles runs from sternum to mastoid.
-     var cord=exp(-pow((side-[.231,.392,.637,.834][i-20])/.204,2.))
+     var cord=exp(-pow((side-.231)/.204,2.))
      z+=.032*cord*p.muscle
-     y+=.041*ridge if i==20 else 0.
+     y+=.041*ridge
    if i>=3 and i<=8:y-=.042*v*absf(v)
    if i>=16 and i<=20:
     x*=1.+[.016,.031,.074,.148,.315][i-16]
@@ -139,34 +136,50 @@ func torso():
     if i==20:y+=.034*(1.-side)-.019*side*side
     if i==19:y-=.009*side
    if i==20 and v>0:y+=.018*ridge
-   if i in [21,22]:y+=.02*(1.-.49*side)
-   ring.append(Vector3(x,y,z))
+   var point=Vector3(x,y,z)
+   if p.race=="human":point=preload("res://anatomy/human_form.gd").torso(p,i,point,side,v)
+   ring.append(point)
   if i==0:cap(ring,mid,leggings,Vector3.DOWN)
+  elif female and i in [11,15]:Wear.bodice(self,prev,ring,(old+mid)*.5,int(i==15))
   else:
-   var tint=leggings if i<=4 else (welts if i<=7 else jersey)
+   var tint=leggings if i<=4 or (female and i in [12,13,14]) else (welts if i<=7 else skin)
    if i in [5,7]:tint=piping
-   for k in 24:
-    var j=mini(12,ceili(absf(k-12.5)))
-    var panel=mini(j,13-j)
+   # Round the fitted front between the existing anatomical landmarks.
+   # Retain the original panel boundaries, neckline and shoulder sockets.
+   var half=[]
+   var center=old.lerp(mid,.5)
+   if i in [9,12,13,14]:
+    for k in sides:
+     var point=prev[k].lerp(ring[k],.5)
+     var angle=k*TAU/sides
+     var side=absf(sin(angle))
+     var forward=maxf(0.,cos(angle))
+     var crest=sin(PI*side)
+     if i==9:
+      point.x*=.986
+      point.z-=.009*forward
+     else:
+      var rise=.117 if i==14 else (.084 if i==13 else -.053)
+      point.z+=pecs*rise*forward*(.65+.74*crest)
+      point.x*=1.006 if i!=12 else .991
+     half.append(point)
+   for k in sides:
     var color=tint
-    if i>=8 and i<=15 and panel in [5,6]:color=jersey.darkened(.176)
-    if i==16:color=welts
-    if i==17:color=piping
-    if i>=18:
-     color=skin
-     if i<=20 and panel in [3,4]:color=jersey if panel==3 else welts
-     if i==20 and panel>=5:color=jersey
-    if i in [16,17] and panel>=5:color=skin
-    if i==19 and j<=2:color=skin.lerp(p.light,.239)
-    if i==20 and j<=2:color=skin.lerp(joint_tone,.629)
     var u=prev[k-1]
     var v=prev[k]
-    var out=(u+v+ring[k]+ring[k-1])*.25-(old+mid)*.5
+    var start=old
+    if not half.is_empty():
+     var outward=(u+v+half[k]+half[k-1])*.25-(old+center)*.5
+     face(u,v,half[k],color,outward,half[k-1])
+     u=half[k-1]
+     v=half[k]
+     start=center
+    var out=(u+v+ring[k]+ring[k-1])*.25-(start+mid)*.5
     face(u,v,ring[k],color,out,ring[k-1])
   old=mid
   prev=ring
- cap(prev,old,skin,Vector3.UP)
- soften(first,.759)
+ preload("res://anatomy/neck.gd").build(self,p,l+.258,p.heads-hip-1.,neck,head_frame,prev,old)
+ soften(first,.806)
  if p.race=="human":preload("res://anatomy/human_form.gd").sockets(self)
  return finish()
 
@@ -176,18 +189,21 @@ func volume(s,rows,colors,n=12,square=.951,strength=.661):
  var start=vertices.size()
  for r in rows:
   if r.size()==5:r[4]*=s
- loft(rows,colors,n,square)
+ limb(rows,colors,28 if n==14 else 24,square)
  soften(start,strength)
 
 func upper_arm(s):
  var u=p.arm
  var b=elbow
  var d=u*(1.234 if female else 1.296)
- volume(s,[[-b-.102,u*.556,u*.591,-.011],[-b,u*.776,u*.781,-.018,.006],
-  [-b*.889,u*.828,u*.805,.003,.008],[-b*.775,u*.818,u*.937,.025,-.008],
-  [-b*.64,u*.939,u*1.121,.039,-.021],[-b*.504,u*1.011,u*1.187,.027,-.023],
-  [-b*.384,u*1.069,u*1.069,-.009,-.018],[-b*.291,u*1.056,u*1.009,-.012,-.008],
-  [-b*.196,d*.921,d*.867,-.009,.006],[-.098,d,d*.976,-.016,.005],
+ if p.race=="human":
+  u*=1.022 if female else 1.123
+  d*=.963 if female else 1.039
+ volume(s,[[-b-u*.756,u*.311,u*.346,-.012],[-b-u*.422,u*.678,u*.713,-.016,.005],
+  [-b*.963,u*.805,u*.824,-.009,.008],[-b*.775,u*.853,u*.974,.019,-.009],
+  [-b*.64,u*.967,u*1.146,.036,-.018],[-b*.504,u*1.011,u*1.187,.027,-.023],
+  [-b*.384,u*1.031,u*1.093,-.012,-.018],[-b*.291,u*1.082,u*1.048,-.018,-.008],
+  [-b*.196,d*.934,d*.927,-.015,.001],[-.098,d,d*.976,-.016,.005],
   [.048,d*.983,d*.965,-.021,-.012],[.147,d*.848,d*.778,-.028,-.06],
   [.189,d*.524,d*.512,-.028,-.124],[.2,d*.226,d*.274,-.026,-.168]],
   [joint_tone,joint_tone,joint_tone,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin])
@@ -197,10 +213,17 @@ func upper_arm(s):
   var k=smoothstep(-.242,.107,v.y)
   v.y-=k*(maxf(-.097,v.x*s)*.438+.019)
   v.x-=s*.029*k
+  if p.race=="human":
+   v.x-=s*.018*k
+   v.x-=s*.026*pow(maxf(0.,v.x*s/d),3.)*k
+   v.y-=.007*k+.029*pow(maxf(0.,v.x*s/d),2.)*k
+   v.z+=.033*smoothstep(-.85,-.56,v.y)*(1.-smoothstep(-.54,-.22,v.y))
   vertices[i]=v
   var normal=normals[i]
   normal.x+=s*k*.438*normal.y
+  if p.race=="human":normal.y+=.31*k*maxf(0.,s*normal.x)
   normals[i]=normal.normalized()
+ if p.race=="human":preload("res://anatomy/human_form.gd").joint(self,-b,0.,.226)
  if p.race=="human":preload("res://anatomy/human_form.gd").sockets(self,"arm",s)
  return finish()
 
@@ -208,13 +231,18 @@ func forearm(s):
  var u=p.arm
  var b=forearm_length
  var r=p.palm*.329
+ var taper=.92 if p.race=="human" else 1.
+ if p.race=="human":
+  u*=.957 if female else 1.052
  volume(s,[[-b-.056,r*.931,r*.793,.003],[-b*.99,r*.995,r*.872,.004],
   [-b*.927,r*1.032,r*.881,.001],[-b*.85,r*1.049,r*.947,.0,.004],
-  [-b*.672,u*.698,u*.67,-.002,.01],[-b*.526,u*.829,u*.798,.007,.015],
-  [-b*.38,u*.956,u*.927,.016,.018],[-b*.277,u*1.003,u*.979,.017,.021],
-  [-b*.154,u*.981,u*.939,.009,.017],[-b*.069,u*.794,u*.789,-.006,.006],
-  [-.022,u*.749,u*.752,-.019],[.046,u*.677,u*.666,-.026],[.115,u*.534,u*.626,-.026]],
+  [-b*.672,u*.716,u*.695,-.009,.014],[-b*.526,u*.865,u*.817,.004,.021],
+  [-b*.38,u*.977,u*.938,.022,.028],[-b*.277,u*1.003,u*.979,.017,.021],
+  [-b*.154,u*.981*taper,u*.939*taper,.009,.017*taper],[-b*.069,u*.794,u*.789,-.006,.006],
+  [-.022,u*.749,u*.752,-.019],[u*.41,u*.654,u*.669,-.021],[u*.702,u*.317,u*.356,-.016]],
   [skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,joint_tone,joint_tone,joint_tone],12,.886)
+ if p.race=="human":preload("res://anatomy/human_form.gd").joint(self,0.,0.,.213)
+ if p.race=="human":preload("res://anatomy/human_form.gd").socket_end(self,b,false)
  return finish()
 
 func thigh(s):
@@ -222,22 +250,24 @@ func thigh(s):
  var l1=hip-knee_height
  var quad=u*(1.056 if female else 1.017)*lerpf(1.,p.muscle,.38)
  var knee=p.foot*.484*lerpf(1.,p.mass,.419)
- # Short fitted pants stop above the quadriceps taper.
- volume(s,[[-l1-.072,knee*.686,knee*.743,.021,-.049],
-  [-l1,knee,knee*1.068,.011,-.051],
-  [-l1*.93,knee*1.094,knee*1.157,.006,-.047],
-  [-l1*.853,knee*1.127,knee*1.176,.019,-.039],
-  [-l1*.741,quad*.75,quad*.851,.048,-.015],
-  [-l1*.588,quad*.875,quad*1.041,.051,.003],
-  [-l1*.444,quad*.96,quad*1.102,.031,.003],
-  [-l1*.398,quad*.979,quad*1.142,.018,.002],
-  [-l1*.389,quad,quad*1.17,.017,.002],
-  [-l1*.373,quad*1.006,quad*1.186,.01,.004],
-  [-l1*.242,quad*1.084,quad*1.258,-.013,.002],
-  [-l1*.114,quad*1.11,quad*1.334,-.057,-.005],
-  [.006,quad*1.046,quad*1.248,-.077,-.012],
-  [.167,quad*.823,quad*.975,-.068,-.024],[.244,quad*.651,quad*.889,-.05,-.042]],
-  [joint_tone,joint_tone,skin,skin,skin,skin,skin,skin,piping,welts,leggings,leggings,leggings,leggings,leggings],14)
+ if p.race=="human":
+  quad*=.986 if female else 1.046
+  knee*=1.037
+ var patella=.969 if p.race=="human" else 1.
+ Wear.thigh(self,[[-l1-knee*.945,knee*.349,knee*.378,.018,-s*.049],
+  [-l1-knee*.557,knee*.838,knee*.887,.016,-s*.051],
+  [-l1*.987,knee*1.022,knee*1.081*patella,.011,-s*.051],
+  [-l1*.853,knee*1.15,knee*1.219,.027,-s*.036],
+  [-l1*.741,quad*.768,quad*.872,.044,-s*.017],
+  [-l1*.588,quad*.875,quad*1.041,.051,s*.003],
+  [-l1*.444,quad*.96,quad*1.102,.031,s*.003],
+  [-l1*.344,quad*1.025,quad*1.187,.012,s*.003],
+  [-l1*.242,quad*1.084,quad*1.258,-.013,s*.002],
+  [-l1*.114,quad*1.11,quad*1.334,-.057,-s*.005],
+  [.006,quad*1.046,quad*1.248,-.077,-s*.012],
+  [.167,quad*.823,quad*.975,-.068,-s*.024],[.244,quad*.651,quad*.889,-.05,-s*.042]],
+  s,32)
+ if p.race=="human":preload("res://anatomy/human_form.gd").joint(self,-l1,-s*.051,.221)
  if p.race=="human":preload("res://anatomy/human_form.gd").sockets(self,"leg",s)
  return finish()
 
@@ -246,17 +276,29 @@ func shin(s):
  var calf=u*1.169*lerpf(1.,p.muscle,.674)
  var b=knee_height-.236
  var r=p.foot*.309
+ if p.race=="human":
+  preload("res://anatomy/human_form.gd").shin(self,s,[
+   [-b-.074,r*.845,r*.941,-.012],[-b-.009,r*1.049,r*1.073,-.026],
+   [-b*.941,r,r*1.096,-.027,.001],[-b*.856,r*.927,r*1.097,-.04,.001],
+   [-b*.74,r*1.059,r*1.237,-.06,-.003],[-b*.633,calf*.742,calf*.832,-.077,.003],
+   [-b*.506,calf*.916,calf*.995,-.091,-.008],[-b*.39,calf,calf*1.082,-.094,-.012],
+   [-b*.302,calf*.97,calf*1.032,-.083,.004],[-b*.214,calf*.857,calf*.926,-.063,-.016],
+   [-b*.143,u*.942,u*.978,-.024,-.037],[-b*.091,u*.954,u*.963,.003,-.044],
+   [-.08,u*.979,u*.995,.013,-.051],[-.013,u*.987,u*1.033,.014,-.051],
+   [.057,u*.923,u*.992,.019,-.051],[u*.86,u*.449,u*.512,.017,-.052]])
+  preload("res://anatomy/human_form.gd").joint(self,0.,-s*.051,.215)
+  return finish()
  volume(s,[[-b-.074,r*.845,r*.941,-.012],[-b-.009,r*1.049,r*1.073,-.026],
   [-b*.941,r,r*1.096,-.027,.001],[-b*.856,r*.927,r*1.097,-.04,.001],
-  [-b*.74,r*1.099,r*1.286,-.054,-.003],[-b*.633,calf*.742,calf*.832,-.077,.003],
-  [-b*.506,calf*.948,calf*1.021,-.091,.011],[-b*.393,calf,calf*1.09,-.092,.014],
-  [-b*.298,calf*.967,calf*1.013,-.089,.008],[-b*.205,calf*.824,calf*.903,-.066,-.016],
+  [-b*.74,r*1.059,r*1.237,-.06,-.003],[-b*.633,calf*.742,calf*.832,-.077,.003],
+  [-b*.506,calf*.917,calf*.983,-.093,-.008],[-b*.393,calf,calf*1.096,-.103,-.012],
+  [-b*.298,calf*.957,calf*1.022,-.091,.004],[-b*.205,calf*.824,calf*.903,-.066,-.016],
   [-b*.147,u*.891,u*.93,-.027,-.037],[-b*.076,u*.947,u*.976,.001,-.044],
-  [-.048,u*.976,u*1.068,.022,-.051],[.051,u*.971,u*.974,.019,-.051],[.121,u*.761,u*.802,.017,-.052]],
+  [-.048,u*.976,u*1.068,.022,-.051],[u*.443,u*.872,u*.914,.019,-.051],[u*.86,u*.449,u*.512,.017,-.052]],
   [skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,joint_tone,joint_tone,joint_tone,skin],12,.861)
  var start=vertices.size()
- var x=s*-.051
- loft([[-.169,u*.176,u*.075,u*.81,x],[-.087,u*.471,u*.201,u*.934,x],
+ var x=-s*.051
+ loft([[-.123,u*.176,u*.075,u*.81,x],[-.052,u*.471,u*.201,u*.901,x],
   [.024,u*.54,u*.212,u*.979,x],[.121,u*.344,u*.152,u*.894,x]],skin.lerp(joint_tone,.718),8,.836)
  soften(start,.796)
  return finish()

@@ -11,6 +11,17 @@ const FRAME={
  "demonkin":[1.87,7.51,.859,.523,.64,.212,.368,.215,.377,.392],
  "beastman":[1.84,7.16,.889,.57,.642,.247,.397,.239,.39,.412],
  "olongr":[2.14,7.21,1.096,.693,.776,.344,.451,.294,.437,.502]}
+# Shoulder span, waist, pelvis and forward garment allowance in head units.
+const FEMALE_FRAME={
+ "human":[.854,.808,1.142,.268],
+ "elf":[.843,.796,1.124,.219],
+ "dwarf":[.876,.839,1.141,.249],
+ "dragonkin":[.843,.813,1.164,.162],
+ "demonkin":[.841,.779,1.163,.287],
+ "beastman":[.861,.806,1.139,.238],
+ "olongr":[.865,.836,1.175,.141]}
+var bust=0.
+
 # The first six entries deliberately match existing campaign colours and traits.
 const LABELS=["Тон","Волосы","Глаза","Контур","Тип","Рисунок","Рост","Масса","Мышцы","Возраст","Челюсть","Нос","Разрез глаз","Причёска","Детали","Хвост"]
 const CHOICES=[[],[],[],["Классика","Квадрат","Узкий","Рельеф"],
@@ -21,6 +32,7 @@ const CHOICES=[[],[],[],["Классика","Квадрат","Узкий","Ре�
 const HAIR=["Пряди","Короткие","Коса","Зачёс","Грива","Две косы","Пучок","Гребень","Волны","Чёлка","Подрез","Хвост","Венок","Каре","Висок","Бритый"]
 const CREST=["Стрела","Пластины","Корона","Гребень","Клин","Веер","Шипы","Гребни","Грани","Склон","Луч","Лезвия","Диадема","Свод","Осколок","Гладкий"]
 const FORMS=["Классика","Малые","Крупные","Скол"]
+const FUR=["Волк","Кошка","Лиса","Рысь"]
 const BEARD=["Классика","Без бороды","Клин","Косы"]
 const MINERALS=["Гранит","Базальт","Мрамор","Песчаник","Обсидиан","Кварц"]
 const STONE=["67798a","494658","c1c4cb","c08e64","372e4b","709eab"]
@@ -75,6 +87,7 @@ static func sample(i,sex):
 
 static func choices(r,i):
  if i<3:return MINERALS if r=="olongr" and i==0 else Appearance.choices(r)[i]
+ if i==4 and r=="beastman":return FUR
  if i==4 or i==5:return Appearance.traits(r)[i-3].slice(1)
  if i==13:return CREST if r in ["dragonkin","olongr"] else HAIR
  if i==14:return BEARD if r in ["human","dwarf","elf"] else FORMS
@@ -104,9 +117,11 @@ func _init(r,sex,picks):
  heads=p[1]-(.095 if female else 0.)+([0.,-.13,.12][v[6]])
  if r=="beastman":heads+=[0.,.33,.47,.12][ear]
  var slim=.926 if feline or (r=="beastman" and ear==2) else 1.
- width=p[2]*slim*(.89 if female else 1.)*lerpf(1.,mass,.49)*lerpf(1.,muscle,.45)
- waist=p[3]*slim*(.884 if female else 1.)*pow(mass,1.48)
- pelvis=p[4]*(1.065 if female else 1.)*lerpf(1.,mass,.82)
+ var frame=FEMALE_FRAME[r]
+ bust=frame[3]*lerpf(1.,mass,.65) if female else 0.
+ width=p[2]*slim*(frame[0] if female else 1.)*lerpf(1.,mass,.49)*lerpf(1.,muscle,.45)
+ waist=p[3]*slim*(frame[1] if female else 1.)*pow(mass,1.48)
+ pelvis=p[4]*(frame[2] if female else 1.)*lerpf(1.,mass,.82)
  skull=p[6]*(.957 if female else 1.)*[1.,1.086,.953,1.018][v[3]]
  jaw=p[5]*(.88 if female else 1.)*[1.,1.115,.897,1.04][v[3]]*[1.,.87,1.1][v[10]]
  if elf:
