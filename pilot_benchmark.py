@@ -32,12 +32,16 @@ def simulate(seed, instinct):
             if state["vigil"]["stage"] == "bell" or state["town"] or state["dead"]:
                 break
             state = send("tick")
+        before = send("metrics")
+        result = Counter(march=before["March"], early_battle=before["Battle"],
+                         rest=before["Rest"], early_deaths=before["Deaths"])
         if state["vigil"]["stage"] != "bell":
-            return Counter(skipped=1)
+            result["skipped"] = 1
+            return result
         state = send("bell black")
         if not state["combat"] or not state["enemies"][0].get("black"):
             raise RuntimeError(f"Black Bell was not triggered on seed {seed}")
-        result = Counter(entered=1)
+        result["entered"] = 1
         for _ in range(300):
             if not state["combat"]:
                 break
@@ -46,6 +50,9 @@ def simulate(seed, instinct):
             for event in state.get("events") or []:
                 if event["Kind"] in {"rescue", "sunder", "blast", "shatter"}:
                     result[event["Kind"]] += 1
+        after = send("metrics")
+        for key in ("Battle", "Skills", "SkillMP", "Deaths", "Healing", "Mana", "Calming", "Shared"):
+            result[key] = after[key] - before[key]
         result["unfinished"] += int(state["combat"])
         result["won"] += int(state["vigil"]["stage"] == "spoils")
         result["flawless"] += int(state["vigil"]["etched"])
@@ -76,6 +83,11 @@ def main():
         print(f"{label} · зерён {len(seeds)} · боёв {data['entered']} · побед {data['won']} · "
               f"без падений {data['flawless']} · отводов {data['rescue']} · тактов боя {data['ticks']} · "
               f"без колокола {data['skipped']} · не завершено {data['unfinished']}")
+        print(f"  До колокола или выхода · путь {data['march']} · бои {data['early_battle']} · "
+              f"отдых {data['rest']} · погибло {data['early_deaths']}")
+        print(f"  У колокола · боевых ходов {data['Battle']} · навыков {data['Skills']} за {data['SkillMP']} MP · "
+              f"погибло {data['Deaths']} · зелья HP/MP/стресс {data['Healing']}/{data['Mana']}/{data['Calming']} "
+              f"· из резерва {data['Shared']}")
     if any(t["unfinished"] or not t["entered"] for t in totals):
         raise SystemExit(1)
 

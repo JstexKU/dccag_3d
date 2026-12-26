@@ -11,7 +11,6 @@ const DIM=Color("a7b3b0")
 const INK=Color("090e12")
 const LINE=Color("845f40")
 const KEY_COLORS={"@":MINT,"%":Color("ffb64f"),"V":Color("b89bff"),"i":MINT,"o":Color("da9662"),"!":Color("ff6557"),"H":Color("ff9158"),"S":Color("ff6a53"),"T":Color("ff7c84"),"~":Color("69cfff"),">":Color("fff4db"),"<":Color("fff4db"),"v":DIM}
-const SYMBOLS={"@":"◆","%":"ϟ","V":"✦","i":"✦","o":"●","!":"!","H":"♢","S":"×","T":"△","~":"≈",">":"↓","<":"↑","v":"·","_":"✧","?":"?","§":"§"}
 const LABELS={"@":"Отряд","%":"Хрупкая стена","V":"Огонь дозора","i":"Огонь зажжён","o":"Бочка","!":"Враги","H":"Костёр","S":"Печать","T":"Ловушка","~":"Источник",">":"Спуск","<":"Выход","v":"Пустой алтарь","_":"Алтарь","?":"Событие","§":"Записи","$":"Сундук","K":"Тайник","*":"Реликвия"}
 var opened=false
 var rows=[]
@@ -258,13 +257,13 @@ func draw(g):
   if r>=7 or p==me or ch in ["%","V","<",">"]:
    g.draw_circle(pt,maxf(9.,r),INK)
    g.draw_arc(pt,maxf(9.,r),0,TAU,28,c,1.2,true)
-   g.center(SYMBOLS.get(ch,"◆"),pt.x,pt.y+5,15,c,26)
+   g.icons.paint(g,pt,ch,c,maxf(15.,r*1.6))
   else:g.draw_circle(pt,r,c)
  var legend=["@","%","V","o","!","H","T","<",">"]
  for i in legend.size():
   var ch=legend[i]
   var y=177+i*41
-  g.center(SYMBOLS[ch],982,y,20,tint(ch),34)
+  g.icons.paint(g,Vector2(982,y-6),ch,tint(ch),25)
   g.txt(LABELS[ch],1008,y,17,PALE,188)
  var line="Выберите клетку, чтобы проложить путь"
  if route:line="Путь отмечен на мини-карте    ·    Шагов до цели   %d"%route.size()

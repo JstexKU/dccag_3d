@@ -92,6 +92,7 @@ type AutoQuest struct {
 }
 
 type FallenHeroRecord struct {
+	Tribute   *Tribute
 	FullName  string
 	Class     HeroClass
 	Cause     string

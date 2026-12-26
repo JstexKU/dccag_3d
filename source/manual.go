@@ -1,6 +1,6 @@
 package main
 
-import "fmt"
+import "slices"
 
 // ============================================================
 // РУЧНОЕ УПРАВЛЕНИЕ (клавиша M)
@@ -30,6 +30,7 @@ const (
 	CmdPotion
 	CmdRescue
 	CmdCover
+	CmdReturnGuard
 )
 
 // ManualCmd — команда игрока для героя, чей ход наступил.
@@ -38,11 +39,6 @@ type ManualCmd struct {
 	PotionIdx int
 	Target    *Hero // кому достанется зелье (nil — самому себе)
 }
-
-const (
-	manualCampTurns    = 8  // сколько «ходов» отдыха даёт один привал
-	manualCampCooldown = 25 // шагов между привалами (иначе привал — бесплатное лечение)
-)
 
 // manualDungeon — ручной режим активен и отряд сейчас в подземелье.
 func (m *Model) manualDungeon() bool {
@@ -61,7 +57,7 @@ func (m *Model) pendingHero() *Hero {
 		idx = 0
 	}
 	e := c.TurnQueue[idx]
-	if e.Type == CombatantHero && e.HeroRef != nil && !e.HeroRef.IsDead {
+	if e.Type == CombatantHero && e.HeroRef != nil && e.HeroRef.fit() {
 		return e.HeroRef
 	}
 	return nil
@@ -123,7 +119,7 @@ func (m *Model) cyclePotionTarget(dir int) {
 	c := m.Combat
 	var living []*Hero
 	for _, h := range m.Party {
-		if !h.IsDead {
+		if h.fit() {
 			living = append(living, h)
 		}
 	}
@@ -149,29 +145,56 @@ func (m *Model) manualGuard(h *Hero) {
 	m.addEvent(logHeal, "ctl.guard", h.DisplayName(m.Lang))
 }
 
-// manualPotion — герой тратит ход на зелье из собственного пояса.
+// manualPotion — герой тратит ход на зелье из пояса или резерва отряда.
 func (m *Model) manualPotion(h *Hero, cmd ManualCmd) {
-	if cmd.PotionIdx < 0 || cmd.PotionIdx >= len(h.Potions) || h.Potions[cmd.PotionIdx] == nil {
+	if m.potionAt(h, cmd.PotionIdx) == nil {
 		m.addEvent(logSubtle, "ctl.potion_none", h.DisplayName(m.Lang))
 		return
 	}
 	target := cmd.Target
-	if target == nil || target.IsDead {
+	if target == nil || !target.fit() {
 		target = h
 	}
 	m.drinkPotion(h, target, cmd.PotionIdx)
 }
 
+func (m *Model) potionPower(p *Potion) int {
+	if m.Relic != nil && m.Relic.PotionPotency > 1 {
+		return int(float64(p.Power) * m.Relic.PotionPotency)
+	}
+	return p.Power
+}
+
 // drinkPotion применяет зелье номер idx из пояса user к герою target.
 func (m *Model) drinkPotion(user, target *Hero, idx int) {
-	p := user.Potions[idx]
-	rest := make([]*Potion, 0, len(user.Potions))
-	for i, q := range user.Potions {
-		if i != idx {
-			rest = append(rest, q)
+	p := m.potionAt(user, idx)
+	if p == nil {
+		return
+	}
+	if idx < len(user.Potions) {
+		user.Potions = slices.Delete(user.Potions, idx, idx+1)
+	} else {
+		i := idx - len(user.Potions)
+		if m.Outing != nil {
+			m.Outing.Shared++
+		}
+		m.PotionReserve = slices.Delete(m.PotionReserve, i, i+1)
+	}
+	m.applyPotion(user, target, p)
+}
+
+func (m *Model) applyPotion(user, target *Hero, p *Potion) {
+	user.usedPotion(p.Type)
+	if o := m.Outing; o != nil {
+		switch p.Type {
+		case PotionHP:
+			o.Healing++
+		case PotionMP:
+			o.Mana++
+		case PotionStress:
+			o.Calming++
 		}
 	}
-	user.Potions = rest
 
 	pName := getPotionName(*p, m.Lang)
 	tName := target.DisplayName(m.Lang)
@@ -179,25 +202,23 @@ func (m *Model) drinkPotion(user, target *Hero, idx int) {
 		m.addEvent(logPotion, "ctl.potion_give", user.DisplayName(m.Lang), pName, tName)
 	}
 
-	power := p.Power
-	// Реликвия «Рог Изобилия»: усиление действия зелий
-	if m.Relic != nil && m.Relic.PotionPotency > 1.0 {
-		power = int(float64(power) * m.Relic.PotionPotency)
-	}
+	power := m.potionPower(p)
+	beforeMP, beforeStress := target.MP, target.Stress
 
 	switch p.Type {
 	case PotionHP:
-		target.HP = min(target.MaxHP, target.HP+power)
+		target.HP = min(target.MaxHP, target.HP+target.recoveryHP(power))
 		m.hpEvent(target, "potion")
 		verb := TVerb(m.Lang, target.Gender, "drink")
-		m.addEvent(logPotion, "dungeon.log.potion_hp", tName, verb, pName, power)
+		m.addEvent(logPotion, "dungeon.log.potion_hp", tName, verb, pName, target.recoveryHP(power))
 	case PotionMP:
 		target.MP = min(target.MaxMP, target.MP+power)
+		m.potionEffect(user, target, "mana_potion", target.MP-beforeMP)
 		verb := TVerb(m.Lang, target.Gender, "drink")
 		m.addEvent(logPotion, "dungeon.log.potion_mp", tName, verb, pName, power)
 	case PotionStress:
-		target.Stress = max(0, target.Stress-power)
-		target.Affliction = AfflictionNone
+		target.calm(power)
+		m.potionEffect(user, target, "calm", target.Stress-beforeStress)
 		verb := TVerb(m.Lang, target.Gender, "take")
 		m.addEvent(logPotion, "dungeon.log.potion_stress", tName, verb, pName, power)
 	}
@@ -217,7 +238,7 @@ func (m *Model) manualMove(dx, dy int) {
 	}
 
 	m.RestTurnsLeft = 0
-	m.Stats.TotalSteps++
+	m.fieldStep()
 	for _, h := range m.Party {
 		m.checkAndDrinkPotions(h)
 	}
@@ -228,45 +249,6 @@ func (m *Model) manualMove(dx, dy int) {
 		m.State = StateDefeat
 		m.RestartCountdown = 10
 	}
-}
-
-// manualCamp — привал: короткий отдых с ограничением по частоте.
-func (m *Model) manualCamp() {
-	if m.Combat != nil || m.InTown {
-		return
-	}
-	if m.isMonsterNearby() {
-		m.addEvent(logDanger, "ctl.camp_danger")
-		return
-	}
-	if passed := m.Stats.TotalSteps - m.ManualLastCamp; passed < manualCampCooldown {
-		m.addEvent(logSubtle, "ctl.camp_wait", manualCampCooldown-passed)
-		return
-	}
-
-	turns := manualCampTurns
-	// Реликвия «Рог Изобилия»: усиление эффекта привала
-	if m.Relic != nil && m.Relic.PotionPotency > 1.0 {
-		turns = int(float64(turns) * m.Relic.PotionPotency)
-	}
-
-	m.Stats.TotalSteps += manualCampTurns
-	m.ManualLastCamp = m.Stats.TotalSteps
-	for _, h := range m.Party {
-		if h.IsDead || h.IsDowned {
-			continue
-		}
-		h.HP = min(h.MaxHP, h.HP+turns)
-		h.MP = min(h.MaxMP, h.MP+turns)
-		h.Stress = max(0, h.Stress-turns)
-	}
-	biome := getBiome(m.Floor)
-	// Косметика: вариант текста привала. Этот вызов rng есть только в ручном режиме, поэтому
-	// ручная игра с тем же сидом расходится с автопилотом после первого привала. Для воспроизведения
-	// багов пользуйтесь автопилотом.
-	key := fmt.Sprintf("dungeon.log.rest.%s.%d", biome.Name, m.randomSource().Intn(4)+1)
-	m.addEvent(logHeal, key)
-	m.addEvent(logSubtle, "ctl.camp_done", turns)
 }
 
 // manualLeave — возвращение в город; возможно только на клетке выхода.
@@ -286,6 +268,7 @@ func (m *Model) changeManualMode() int {
 	m.ManualMode = !m.ManualMode
 	m.PathHistory = []Point{}
 	m.LoopDetectCount = 0
+	m.PilotWithdraw = false
 	if m.Combat != nil {
 		m.Combat.Cmd = ManualCmd{}
 		m.Combat.PotionMenu = false

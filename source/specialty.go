@@ -66,7 +66,7 @@ func (m *Model) shareHit(victim *Hero, d int) int {
 			if n <= 0 {
 				continue
 			}
-			h.HP -= n
+			h.loseHP(n)
 			h.Feats.DamageTaken += n
 			m.hpEvent(h, h.path())
 			m.pathEvent(h, -1-slices.Index(m.Party, victim), 0)
@@ -74,7 +74,7 @@ func (m *Model) shareHit(victim *Hero, d int) int {
 			return d - n
 		case "Бастион":
 			if absInt(i-slices.Index(m.Party, victim)) == 1 && h.MP >= 1 && d > 1 {
-				h.MP--
+				h.spendMP(1)
 				m.pathEvent(h, -1-slices.Index(m.Party, victim), 0)
 				return d - min(d-1, 2+h.Level/2)
 			}
@@ -105,7 +105,7 @@ func (m *Model) reaction(h *Hero, mob *Monster, block bool) {
 		m.pathDamage(h, mob, max(1, h.TotalAtk()))
 	}
 	if block && h.path() == "Воздаяние" && h.MP >= 2 {
-		h.MP -= 2
+		h.spendMP(2)
 		m.pathDamage(h, mob, max(1, h.TotalAtk()/2))
 	}
 }
@@ -177,14 +177,14 @@ func (m *Model) pathStart(h *Hero) {
 			if t.fit() && t.Affliction == AfflictionParanoid && h.MP >= 2 {
 				t.Affliction = AfflictionNone
 				t.Stress = max(0, t.Stress-12)
-				h.MP -= 2
+				h.spendMP(2)
 				m.pathEvent(h, -1-i, 0)
 				return
 			}
 		}
 	case "Кровавый обет":
 		if h.MaxMP-h.MP >= 4 && h.HP*2 > h.MaxHP && h.HP > 3 {
-			h.HP -= 3
+			h.loseHP(3)
 			h.MP += 4
 			m.hpEvent(h, h.path())
 		}
@@ -197,7 +197,7 @@ func (m *Model) pathStart(h *Hero) {
 		}
 		if weak != nil && h.MP >= 2 {
 			weak.HP = min(weak.MaxHP, weak.HP+4+h.Level)
-			h.MP -= 2
+			h.spendMP(2)
 			m.hpEvent(weak, h.path())
 		}
 	case "Марш":
@@ -209,7 +209,7 @@ func (m *Model) pathStart(h *Hero) {
 		}
 		if idx >= 0 && h.MP > 0 {
 			m.Party[idx].MP += 3
-			h.MP--
+			h.spendMP(1)
 			m.pathEvent(h, -1-idx, 0)
 		}
 	}
@@ -222,7 +222,7 @@ func (m *Model) pathWard(v *Hero) bool {
 	for _, h := range m.Party {
 		if h.fit() && h.path() == "Оберег" && h.MP >= 2 {
 			c.WardRound = c.Round
-			h.MP -= 2
+			h.spendMP(2)
 			m.pathEvent(h, -1-slices.Index(m.Party, v), 0)
 			return true
 		}
@@ -290,7 +290,7 @@ func (m *Model) pathHit(h *Hero, a *Monster) {
 		if a.ID == 1 && c.Charged && !c.Interrupted && h.MP >= 2 {
 			c.Charged = false
 			c.Interrupted = true
-			h.MP -= 2
+			h.spendMP(2)
 			m.pathEvent(h, a.ID, 0)
 		}
 	case "Дуэлянт":

@@ -151,6 +151,7 @@ var Suffixes = []SuffixDef{
 }
 
 type EquipItem struct {
+	Wear         int
 	Crown        int
 	Bound        bool
 	Paid         int
@@ -183,6 +184,13 @@ func (e *EquipItem) TotalStat() int {
 	}
 	if e.Suffix != nil && e.Suffix.Effect == SuffTitan {
 		stat += e.Suffix.Bonus
+	}
+	if stat > 0 && e.Wear >= 50 {
+		penalty := 10
+		if e.Wear >= 80 {
+			penalty = 25
+		}
+		stat = max(1, stat-max(1, stat*penalty/100))
 	}
 	return stat
 }

@@ -36,9 +36,9 @@ func _init():
  shade.width=8
  shade.height=144
 
-func available(g):
+func available(g,allow_defeat=false):
  if not g.district or g.s.is_empty() or g.failure!="":return false
- return not (g.menu or g.start or g.preview>=0 or g.book>=0 or g.inspected>=0 or g.cycle_panel() or g.deciding() or g.camping() or g.s.dead or g.seed_entry or g.city_ui.opened or g.prefs_ui.opened or g.paths_ui.opened or g.signs.opened or g.journal or g.pack_open or g.pilot_open)
+ return not (g.menu or g.start or g.preview>=0 or g.book>=0 or g.inspected>=0 or g.cycle_panel() or g.deciding() or g.camping() or (g.s.dead and not allow_defeat) or g.seed_entry or g.city_ui.opened or g.prefs_ui.opened or g.paths_ui.opened or g.signs.opened or g.journal or g.pack_open or g.pilot_open)
 
 func entries(g):
  var rows=[]
@@ -47,7 +47,7 @@ func entries(g):
   rows.append(["U","Рюкзак отряда",KEY_U])
   if g.s.reports:rows.append(["O","Итоги вылазки",KEY_O])
  rows.append_array([["T","Тактика отряда",KEY_T],["F4","Пути героев",KEY_F4],["F3","Полевой справочник",KEY_F3],["L","Журнал боя",KEY_L],["F9","Настройки",KEY_F9]])
- rows.append(["F11","Реликвии, узы и владыки",KEY_F11])
+ rows.append(["F11","Реликвии, узы и мемориал",KEY_F11])
  return rows
 
 func row(i):
@@ -73,7 +73,12 @@ func dispatch(g,code):
  g.queue_redraw()
 
 func handle(g,e):
- if not opened and not available(g):return false
+ if not opened and not available(g):
+  if e is InputEventKey and e.pressed and not e.echo and available(g,true) and g.s.dead and g.prefs_ui.translate(e).keycode==KEY_F11:
+   chronicle.show(g,false)
+   chronicle.go(g,4)
+   return true
+  return false
  var key=g.prefs_ui.translate(e).keycode if e is InputEventKey and e.pressed and not e.echo else KEY_NONE
  var click=e is InputEventMouseButton and e.pressed and e.button_index==1
  var pt=e.position if click else Vector2.ZERO
@@ -96,6 +101,7 @@ func handle(g,e):
  if g.paused:
   if click and PAUSE.has_point(pt):g.command("pause");return true
   return false
+ if g.s.waiting and belt_input(g,key,click,pt):return true
  if key==KEY_H or (click and (HELP.has_point(pt) or (not g.s.combat and GOALS.has_point(pt)))):
   selected=0
   opened=true
@@ -207,14 +213,30 @@ func timeline(g):
   g.box(Rect2(450,79,381,36),LINE,INK)
   g.center(r.name+"    ·    "+r.intent,640,103,15,PALE,365)
 
+const EDIT_CANCEL=Rect2(794,13,203,45)
+const EDIT_DONE=Rect2(1007,13,236,45)
+const RANDOM_PARTY=Rect2(547,13,224,45)
+const CANCEL_PARTY=Rect2(310,540,315,55)
+const ACCEPT_PARTY=Rect2(650,540,320,55)
+
 func muster(g):
  g.draw_texture_rect(shade,Rect2(0,0,1280,137),false)
  g.vigil.crest(g,Vector2(50,38),20,SYM)
  g.vigil.label(g,"Отряд у Врат",87,46,24,PALE,238)
+ g.txt("1–5   Изменить героя",344,44,16,SOFT,199)
+ inset(g,RANDOM_PARTY,LINE,RANDOM_PARTY.has_point(g.get_local_mouse_position()))
+ key_label(g,RANDOM_PARTY,"R   Случайный отряд",MINT)
  if g.edit_mode:
-  g.txt("1–5   Герой       A / D   Поворот       Enter   Готово",354,44,16,SOFT,629)
- else:
-  g.txt("1–5   Изменить героя       R   Новый отряд",355,44,16,SOFT,408)
+  inset(g,EDIT_CANCEL,LINE)
+  inset(g,EDIT_DONE,SYM,true)
+  key_label(g,EDIT_CANCEL,"Esc   Отмена",MINT)
+  key_label(g,EDIT_DONE,"Enter   Готово",LIGHT)
+ if not g.edit_mode and not g.edit_backup.is_empty():
+  inset(g,CANCEL_PARTY,LINE)
+  inset(g,ACCEPT_PARTY,SYM,true)
+  key_label(g,CANCEL_PARTY,"Esc   Вернуть прежний",MINT)
+  key_label(g,ACCEPT_PARTY,"Enter   Взять отряд",LIGHT)
+ elif not g.edit_mode:
   key_label(g,ATLAS,"F6   Биомы")
   key_label(g,BESTIARY,"F7   Бестиарий")
   inset(g,BACK,LINE)
@@ -267,23 +289,48 @@ func party(g):
   g.bar(x+86,666,146,7,hp.hp/hp.max,Color("ce5649"))
   g.bar(x+86,677,146,4,h.mp/maxf(1,h.mana),Color("68accc"))
   var state=h.get("state","") if s.combat else ""
+  if h.get("dead",false):state="Погиб · F11"
+  elif h.get("noCarrier",false):state="Нет носильщика"
+  elif h.get("downed",false) or h.hp<=0:state="Без сознания"
   if not state and g.paths_ui.pending(h):state="F4   Выбор пути"
   if not state and h.stress>=70:state="Стресс %d"%h.stress
   if not state and not s.combat:state=h.role
   if active and not state:state="Ваш ход" if s.waiting else "Ход героя"
-  if state:g.txt(state,x+86,701,13,EMBER if risk or h.stress>=70 else SOFT,149)
+  if state:g.txt(state,x+86,701,13,EMBER if risk or h.get("noCarrier",false) or h.stress>=70 else SOFT,149)
 func hero_hint(g):
  var hovered=hover_hero
  var s=g.s
- if hovered>=0 and not opened and not g.paused:
+ if hovered>=0 and not opened and not g.paused and not s.has("beltTarget"):
   var h=s.party[hovered]
   var x=clampf(35+hovered*250,20,896)
-  var pop=Rect2(x,473,364,138)
+  if h.get("dead",false) or h.get("downed",false) or h.hp<=0:
+   inset(g,Rect2(x,538,364,73),LINE)
+   g.txt(h.name,x+15,566,17,LIGHT,334)
+   var status="Погиб · F11   Мемориал" if h.get("dead",false) else "Без сознания · Нужна помощь"
+   if h.get("noCarrier",false):status="При отходе некому вынести героя"
+   g.txt(status,x+15,593,15,EMBER,334)
+   return
+  var pop=Rect2(x,357,364,254)
   inset(g,pop,LINE)
-  g.vigil.label(g,h.name+"   ·   "+h.role,x+18,505,18,LIGHT,320)
-  g.txt(h.lineage+"   ·   "+h.weapon,x+18,530,15,PALE,327)
-  g.txt("%d / %d HP     %d / %d MP     Стресс %d"%[h.hp,h.max,h.mp,h.mana,h.stress],x+18,557,15,MINT,330)
-  g.txt("Опыт %d / %d    ·    Зелья ×%d    ·    ПКМ   Осмотр"%[h.xp,h.need,h.potions],x+18,586,14,SOFT,330)
+  g.vigil.label(g,h.name+"   ·   "+h.role,x+18,390,18,LIGHT,320)
+  var injury=h.get("injuryText","")
+  if injury!="":g.txt(injury,x+18,415,13,EMBER,327)
+  else:g.txt(h.lineage+"   ·   "+h.weapon,x+18,415,15,PALE,327)
+  g.txt("%d / %d HP     %d / %d MP     Стресс %d"%[h.hp,h.max,h.mp,h.mana,h.stress],x+18,441,15,MINT,330)
+  if h.has("supplies"):
+   var u=h.supplies
+   g.txt("За поход    −%d HP    −%d MP    Стресс +%d"%[u.hp,u.mp,u.stress],x+18,468,15,PALE,330)
+   if u.has("lowMP"):
+    g.txt("Минимум    %d HP    %d MP    Пик стресса %d"%[u.lowHP,u.lowMP,u.peakStress],x+18,493,14,SOFT,330)
+    g.txt("Ходов без маны на навык    %d"%u.shortMP,x+18,517,14,EMBER if u.shortMP else SOFT,330)
+   g.icons.paint(g,Vector2(x+29,545),u.want,LIGHT,23)
+   g.txt("Рекомендуется · "+u.label,x+48,550,15,g.icons.BOTTLES[u.want],218)
+   for i in u.belt.size():g.icons.paint(g,Vector2(x+282+23*i,545),u.belt[i].kind,LIGHT,21)
+  g.txt("Опыт %d / %d    ·    ПКМ   Осмотр"%[h.xp,h.need],x+18,578,13,SOFT,205)
+  g.txt("В резерве отряда   %d%% ходов"%h.get("reservePct",0),x+18,598,13,SOFT,209)
+  var shared=s.get("sharedPotions",[])
+  g.txt("Резерв %d/3"%shared.size(),x+239,579,13,SOFT,112)
+  for i in shared.size():g.icons.paint(g,Vector2(x+250+25*i,595),shared[i].kind,LIGHT,19)
 
 func panel(g):
  var s=g.s
@@ -312,8 +359,8 @@ func panel(g):
  g.txt("Золото  %d    ·    Еда  %d    ·    Пепел  %d    ·    Сердца  %d"%[s.gold,s.food,s.vigil.ash,s.vigil.hearts],91,515,16,MINT,588)
  var guide=["1–9   Идти к зданию      F   Карта      N   Время","Стрелки   Идти     J   Парк     Колесо   Масштаб"]
  if s.visit:guide=["E   К управляющему      Esc   Выйти","Нажмите на гостя за столом для разговора"]
- if not s.town:guide=["Стрелки   Идти      C   Привал      X   Выйти у лестницы","F1   Добыча      F3   Условия боя и свойства рас"]
- if s.combat:guide=["Q   Прикрыть цель      E   Отвести её за 5 MP","Красный круг — цель, оранжевый — волна. D   Щит"]
+ if not s.town:guide=["Стрелки   Идти      C   У костра за 1 паёк      X   Выйти у лестницы","F1   Добыча      F3   Условия боя и свойства рас"]
+ if s.combat:guide=["K   Зелья    ← →   Кому    1–6   Выпить    Esc   Отмена","Q   Прикрыть    E   Отвести · 5 MP    Y   Защитить · 3 MP"]
  g.txt(guide[0],91,561,16,SOFT,580)
  g.txt(guide[1],91,589,16,SOFT,580)
  g.txt(s.promise if s.promise else "P   Пауза     Tab   Скорость     B   Музыка     V   Звуки",91,622,15,MINT if s.promise else SOFT,574)
@@ -409,7 +456,7 @@ func status(g):
    g.atlas.choices(g)
    return
   if g.atlas.following:text="По отмеченному пути   ·   Esc   Остановиться"
-  elif s.manual:text="Стрелки   Идти       ·       C   Привал       ·       X   У лестницы"
+  elif s.manual:text="Стрелки   Идти    ·    C   У костра за 1 паёк    ·    В запасе %d    ·    X   У лестницы"%s.food
   elif speak:text=voice.name+"    ·    «"+voice.line+"»"
   else:text="M   Взять управление"
  if not s.combat and s.result!="" and not (s.visit and g.trading):text=s.result
@@ -476,3 +523,63 @@ func lord_plate(g,h,p,plate,at):
   var w=clampf(g.font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30,91.,304.)
   inset(g,Rect2(x-w*.5,p.y+37,w,25),LINE)
   g.center(hint,x,p.y+55,15,MINT,w-12)
+
+func belt(g):
+ for h in g.s.party:
+  if not h.active:continue
+  var items=h.get("supplies",{}).get("belt",[]).duplicate()
+  for bottle in g.s.get("sharedPotions",[]):
+   var item=bottle.duplicate()
+   item.slot=items.size()+1
+   item.shared=true
+   items.append(item)
+  return items
+ return []
+
+const PREV=Rect2(18,562,45,47)
+const NEXT=Rect2(281,562,45,47)
+const CANCEL=Rect2(1100,562,150,47)
+func slot_rect(i,count):
+ var width=750./maxi(3,count)
+ return Rect2(343+width*i,562,width-5,47)
+
+func belt_input(g,key,click,pt):
+ if not g.s.has("beltTarget"):
+  if key!=KEY_K:return false
+  if belt(g):g.command("p")
+  return true
+ if key in [KEY_K,KEY_ESCAPE] or (click and CANCEL.has_point(pt)):g.command("esc")
+ elif key==KEY_LEFT or (click and PREV.has_point(pt)):g.command("left")
+ elif key==KEY_RIGHT or (click and NEXT.has_point(pt)):g.command("right")
+ else:
+  var pots=belt(g)
+  for i in pots.size():
+   var slot=int(pots[i].slot)
+   if key==KEY_1+slot-1 or (click and slot_rect(i,pots.size()).has_point(pt)):
+    g.command(str(slot))
+    break
+ return true
+
+func draw_belt(g):
+ var h=g.s.party[int(g.s.beltTarget)]
+ var mouse=g.get_local_mouse_position()
+ for r in [PREV,NEXT,CANCEL]:
+  inset(g,r,LINE,r.has_point(mouse))
+ g.center("‹",41,593,26,LIGHT,39)
+ g.center("›",304,593,26,LIGHT,39)
+ g.center("Esc   Закрыть",1175,591,15,SOFT,140)
+ inset(g,Rect2(66,562,212,47),LINE)
+ g.center(h.name,172,581,16,LIGHT,202)
+ g.center("%d HP   %d MP   Стресс %d"%[h.hp,h.mp,h.stress],172,600,13,SOFT,201)
+ var pots=belt(g)
+ for i in pots.size():
+  var pot=pots[i]
+  var r=slot_rect(i,pots.size())
+  var c=g.icons.BOTTLES[pot.kind]
+  inset(g,r,c,r.has_point(mouse))
+  g.icons.paint(g,r.position+Vector2(18,23),pot.kind,c,25)
+  var amount=-pot.power if pot.kind=="stress" else pot.power
+  var source="Резерв" if pot.get("shared",false) else "Пояс"
+  g.txt("%d  %s"%[pot.slot,source],r.position.x+34,581,14,LIGHT,r.size.x-37)
+  var name_short="Стресс" if pot.kind=="stress" else ("HP" if pot.kind=="hp" else "MP")
+  g.txt("%s  %+d"%[name_short,amount],r.position.x+34,600,13,c,r.size.x-37)

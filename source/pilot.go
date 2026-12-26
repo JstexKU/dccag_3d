@@ -34,6 +34,9 @@ func (m *Model) pilot(k string) J {
 	if m.State == StatePlaying {
 		if op == "instinct" && n == 2 && (i == 0 || i == 1) {
 			t.ClassicPilot = i == 0
+			if t.ClassicPilot {
+				m.PilotWithdraw = false
+			}
 		}
 		if op == "profile" && n == 2 && i >= 0 && i < 3 {
 			p := profile(i)
@@ -147,6 +150,10 @@ func (m *Model) autoVisitAction() {
 	if m.TownPhase == phase {
 		why := [...]string{"Вещь без защиты", "Развиваем здание с низким уровнем", "Ранение или высокий стресс", "Восполнение здоровья и маны", "Свободное место в отряде", "Доступное улучшение оружия", "Расширение сумки или усиление брони", "Снабжение и усиление отряда", "Спуск"}[phase]
 		switch phase {
+		case TownPhaseSmithy:
+			if m.SmithyState.ChosenIdx == -1 {
+				why = "Износ снижал основную характеристику предмета"
+			}
 		case TownPhaseTavern:
 			if m.TavernState.ChosenIdx == 1 {
 				why = "Доступный ночлег до 40% сил"
@@ -164,12 +171,14 @@ func (m *Model) autoVisitAction() {
 				why = "Самое доступное улучшение брони"
 			}
 		case TownPhaseAlchemist:
-			if idx := m.AlchemistState.ChosenIdx; idx >= 0 && idx < len(alchemy) {
+			if idx := m.AlchemistState.ChosenIdx; idx == -1 {
+				why = "Общий запас для экстренной помощи"
+			} else if idx >= 0 && idx < len(alchemy) {
 				switch alchemy[idx].Type {
 				case AlchemistActionMutation:
 					why = "У бойца меньше всего мутаций"
 				case AlchemistActionPotion:
-					why = "У бойца меньше всего зелий"
+					why = supplyReason(m.Party[alchemy[idx].HeroIdx], alchemy[idx].PotType)
 				case AlchemistActionElixir:
 					why = "Ускоряем обучение отстающего бойца"
 				}

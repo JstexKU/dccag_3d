@@ -120,25 +120,20 @@ func (m *Model) planDeparture() departurePlan {
 	return departurePlan{Floor: target, Training: true, Reason: "gate.reason.weak", Args: []any{len(weak), lowest, target}}
 }
 
-// trainingFinished — тренировка выполнила свою задачу: на этаже не осталось живых стай
-// или все слабые бойцы уже подтянули свои уровни.
+// Тренировка заканчивается при достижении цели или исчерпании
+// доступных направлений разведки и известных противников.
 func (m *Model) trainingFinished() bool {
 	if !m.Training {
 		return false
 	}
-	livingPacks := 0
-	for _, p := range m.Packs {
-		if p.LivingCount() > 0 {
-			livingPacks++
-		}
-	}
-	if livingPacks == 0 {
-		return true
-	}
 	if len(m.weakHeroes()) == 0 {
 		return true
 	}
-	return false
+	_, more := m.firstDungeonStep(dungeonBFSDirections[:], false, false, func(p Point, t Tile) bool {
+		pack := m.Packs[p]
+		return (pack != nil && pack.LivingCount() > 0) || m.isFrontier(p, t)
+	})
+	return !more
 }
 
 // spawnSmallPack создаёт небольшую стаю, подходящую этажу: без мини-боссов и не больше

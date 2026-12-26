@@ -39,6 +39,9 @@ func TestJourneyManual(t *testing.T) {
 			return m.Packs[p] != nil
 		})
 		if !ok {
+			p, ok = m.firstDungeonStep(dungeonBFSDirections[:], false, false, m.isFrontier)
+		}
+		if !ok {
 			t.Fatal("no path")
 		}
 		m.manualMove(p.X-m.PartyPos.X, p.Y-m.PartyPos.Y)

@@ -148,8 +148,13 @@ func status(p, c int, flags ...string) string {
 	}
 	return strings.Join(tags, " · ")
 }
-func heroStatus(h *Hero) string {
+func (m *Model) heroStatus(h *Hero) string {
 	var flags []string
+	if m.Combat != nil {
+		if i := slices.Index(m.Party, h); i >= 0 && m.Combat.PartnerGuard[i] {
+			flags = append(flags, "Защита союзника")
+		}
+	}
 	if h.IsGuarding {
 		flags = append(flags, "Щит")
 	}
@@ -172,6 +177,9 @@ func heroStatus(h *Hero) string {
 }
 func (m *Model) skillPrice(h *Hero) int {
 	cost := h.SkillCost
+	if h.Injury.Kind == "burn" {
+		cost += 2
+	}
 	if getBiome(m.Floor).Name == BiomeCrystal {
 		cost += 3
 	}
@@ -200,7 +208,7 @@ func (m *Model) initiative() []J {
 			}
 			row["key"] = -1 - slices.Index(m.Party, h)
 			row["name"] = h.DisplayName(m.Lang)
-			row["state"] = heroStatus(h)
+			row["state"] = m.heroStatus(h)
 			row["intent"] = fmt.Sprintf("%s · %d MP", T(m.Lang, h.SkillNameKey), m.skillPrice(h))
 		} else {
 			a := e.MonsterRef
@@ -228,4 +236,11 @@ func (m *Model) initiative() []J {
 		out = append(out, row)
 	}
 	return out
+}
+
+func (m *Model) potionEffect(user, target *Hero, kind string, delta int) {
+	if m.Combat == nil || m.trace == nil {
+		return
+	}
+	m.emitBattle(-1-slices.Index(m.Party, user), -1-slices.Index(m.Party, target), kind, delta)
 }

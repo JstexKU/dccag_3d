@@ -4,6 +4,7 @@ var ornament=preload("res://vigil.gd").new()
 
 func _ready():
  if DisplayServer.get_name()!="headless":
+  get_window().title=ProjectSettings.get_setting("application/config/name")+" "+ProjectSettings.get_setting("application/config/version")
   await RenderingServer.frame_post_draw
  get_tree().change_scene_to_file.call_deferred("res://main.tscn")
 

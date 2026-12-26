@@ -101,9 +101,10 @@ type Monster struct {
 }
 
 type MonsterPack struct {
-	Members    []*Monster
-	IsBoss     bool
-	IsMiniBoss bool
+	RepelledParty bool // Survived a fight the party fled, even on an earlier visit.
+	Members       []*Monster
+	IsBoss        bool
+	IsMiniBoss    bool
 
 	// Блуждание (roaming.go): точка спавна, комната и признак погони
 	Home     Point
@@ -170,6 +171,11 @@ type TurnOrderEntry struct {
 }
 
 type ActiveCombat struct {
+	RevivedBy          map[rescueLink]bool
+	Rescues            []rescueLink
+	Frightened         map[int]bool
+	PartnerGuard       [5]bool
+	Recovering         [5]bool
 	Rite               coronation
 	SavedPair          fellowship
 	CrownSpent         bool

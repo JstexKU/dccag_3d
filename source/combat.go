@@ -54,7 +54,8 @@ func (m *Model) ApplyDamage(target *Hero, rawDmg int) (actual *Hero, finalDmg in
 
 				if m.randomSource().Intn(100) < chance {
 					mitigated := int(float64(rawDmg) * mitigation)
-					guard.HP -= mitigated
+					mitigated = m.protectedDamage(guard, mitigated)
+					guard.loseHP(mitigated)
 					m.Stats.DamageGuarded += (rawDmg - mitigated)
 					guard.AddBlock()
 					return guard, mitigated, true
@@ -63,7 +64,8 @@ func (m *Model) ApplyDamage(target *Hero, rawDmg int) (actual *Hero, finalDmg in
 		}
 	}
 
-	target.HP -= rawDmg
+	rawDmg = m.protectedDamage(target, rawDmg)
+	target.loseHP(rawDmg)
 	return target, rawDmg, false
 }
 
@@ -144,6 +146,9 @@ func (m *Model) startCombat(pos Point, pack *MonsterPack) {
 		}
 	}
 
+	for i, h := range m.Party {
+		combat.Recovering[i] = h.Injury.Kind != ""
+	}
 	m.Combat = combat
 	m.addEvent(logAccent, "combat.log.start", pack.LivingCount())
 	m.announceAffixes(pack, frost)

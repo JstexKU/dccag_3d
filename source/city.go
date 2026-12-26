@@ -18,6 +18,7 @@ type CityLedger struct {
 	Bounty                   Contract
 	Rumor, Elixir, Omen      int // one-based indices, zero means absent
 	NightPrize               bool
+	CharityUsed              bool
 }
 
 type Goods struct{ Ore, Relics, Wins int }
@@ -261,7 +262,7 @@ func (m *Model) cityOffers(q desk, food int) []cityOffer {
 			})
 		}
 		for n, ally := range c.Reserve {
-			add(ally.DisplayName(m.Lang)+"  ·  Резерв", ally.RaceName(m.Lang)+" · "+ally.ShortClass(m.Lang), fmt.Sprintf("Уровень %d · Вернуть в строй", ally.Level), 0, lock, ally, func() string {
+			add(ally.DisplayName(m.Lang)+"  ·  Резерв", ally.RaceName(m.Lang)+" · "+ally.ShortClass(m.Lang), fmt.Sprintf("Ур. %d · В резерве %d%% ходов · Вернуть в строй", ally.Level, ally.reservePercent()), 0, lock, ally, func() string {
 				c.Reserve[n], m.Party[q.Hero] = h, ally
 				return ally.DisplayName(m.Lang) + " снова в отряде"
 			})

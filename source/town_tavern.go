@@ -38,6 +38,9 @@ func (m *Model) ExecuteTavernRest(offer TavernOffer) bool {
 	}
 	tavernName := T(m.Lang, m.TownEst.TavernKey)
 	m.Gold -= offer.Cost
+	if m.InTown && m.LastOuting != nil {
+		m.LastOuting.Lodging += offer.Cost
+	}
 
 	if offer.IsLuxury {
 		m.recordSpend(spendTavernInn, offer.Cost)

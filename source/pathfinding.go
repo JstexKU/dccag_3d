@@ -6,6 +6,7 @@ package main
 type bfsWorkspace struct {
 	seen  []uint32
 	first []int
+	risk  []routeDanger
 	queue []int
 	epoch uint32
 }
@@ -19,6 +20,7 @@ func (m *Model) beginBFS() *bfsWorkspace {
 	if len(w.seen) < n {
 		w.seen = make([]uint32, n)
 		w.first = make([]int, n)
+		w.risk = make([]routeDanger, n)
 		w.queue = make([]int, 0, n)
 		w.epoch = 0
 	}
@@ -31,6 +33,7 @@ func (m *Model) beginBFS() *bfsWorkspace {
 	start := m.PartyPos.Y*m.MapWidth + m.PartyPos.X
 	w.seen[start] = w.epoch
 	w.first[start] = start
+	w.risk[start] = 0
 	w.queue = append(w.queue, start)
 	return w
 }
@@ -39,20 +42,35 @@ var dungeonBFSDirections = [...]Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
 
 // firstDungeonStep returns the first step of the shortest path. Keeping the
 // first step for each discovered cell avoids a separate parent-chain walk.
-// Emergency routes intentionally ignore fog, trap and monster restrictions.
+// All routes stay on explored cells, including emergency routes.
 func (m *Model) firstDungeonStep(dirs []Point, normal, avoidMonsters bool, target func(Point, Tile) bool) (Point, bool) {
-	return m.dungeonStepWithin(dirs, normal, avoidMonsters, 0, target)
+	path := m.searchDungeon(dirs, routeRules{normal: normal, avoidMonsters: avoidMonsters}, target)
+	return path.step, path.distance > 0
 }
 
-// A bounded errand must have a known route. Never send the party into
-// unexplored rooms, across a trap or down the stairs for a side objective.
-func (m *Model) dungeonStepWithin(dirs []Point, normal, avoidMonsters bool, limit int, target func(Point, Tile) bool) (Point, bool) {
+type routeRules struct {
+	normal, avoidMonsters, errand bool
+	limit                         int
+	danger                        map[Point]routeDanger
+	avoidDanger                   bool
+}
+
+// A zero distance means that no other cell matched.
+type dungeonRoute struct {
+	step     Point
+	distance int
+	risk     routeDanger
+}
+
+// The length budget and the restrictions on side errands are independent:
+// a detour toward the stairs must still be allowed to reach them.
+func (m *Model) searchDungeon(dirs []Point, rules routeRules, target func(Point, Tile) bool) dungeonRoute {
 	w := m.beginBFS()
 	width, height := m.MapWidth, m.MapHeight
 	start := w.queue[0]
 	depth, boundary := 0, 1
 	for head := 0; head < len(w.queue); head++ {
-		if limit > 0 && head == boundary {
+		if head == boundary {
 			depth++
 			boundary = len(w.queue)
 		}
@@ -60,9 +78,9 @@ func (m *Model) dungeonStepWithin(dirs []Point, normal, avoidMonsters bool, limi
 		x, y := idx%width, idx/width
 		if idx != start && target(Point{x, y}, m.Grid[y][x]) {
 			first := w.first[idx]
-			return Point{first % width, first / width}, true
+			return dungeonRoute{Point{first % width, first / width}, depth, w.risk[idx]}
 		}
-		if limit > 0 && depth >= limit {
+		if rules.limit > 0 && depth >= rules.limit {
 			continue
 		}
 		for _, d := range dirs {
@@ -71,17 +89,24 @@ func (m *Model) dungeonStepWithin(dirs []Point, normal, avoidMonsters bool, limi
 				continue
 			}
 			next := ny*width + nx
-			if w.seen[next] == w.epoch || m.Grid[ny][nx] == TileWall {
+			if w.seen[next] == w.epoch || !m.Explored[ny][nx] || m.Grid[ny][nx] == TileWall {
 				continue
 			}
-			if limit > 0 && (!m.Explored[ny][nx] || m.Grid[ny][nx] == TileTrappedChest || m.Grid[ny][nx] == TileStairs) {
+			if rules.errand && (m.Grid[ny][nx] == TileTrappedChest || m.Grid[ny][nx] == TileStairs) {
 				continue
 			}
-			if normal {
-				if m.Tactics.SkipTraps && m.Explored[ny][nx] && m.Grid[ny][nx] == TileTrappedChest && m.CurrentQuest.Type != QuestOpenChests {
+			var risk routeDanger
+			if rules.danger != nil {
+				risk = rules.danger[Point{nx, ny}]
+			}
+			if rules.avoidDanger && risk != 0 {
+				continue
+			}
+			if rules.normal {
+				if m.Tactics.SkipTraps && m.Grid[ny][nx] == TileTrappedChest && m.CurrentQuest.Type != QuestOpenChests {
 					continue
 				}
-				if avoidMonsters && m.Explored[ny][nx] {
+				if rules.avoidMonsters {
 					if _, occupied := m.Packs[Point{nx, ny}]; occupied {
 						continue
 					}
@@ -89,17 +114,17 @@ func (m *Model) dungeonStepWithin(dirs []Point, normal, avoidMonsters bool, limi
 			}
 			w.seen[next] = w.epoch
 			w.first[next] = w.first[idx]
+			w.risk[next] = w.risk[idx] | risk
 			if idx == start {
 				w.first[next] = next
 			}
 			w.queue = append(w.queue, next)
 		}
 	}
-	return m.PartyPos, false
+	return dungeonRoute{step: m.PartyPos}
 }
 
-// nearestDungeonDistance preserves the old behavior: only explored targets
-// count, but an unexplored walkable cell may be traversed.
+// Measure only routes the party can actually plan.
 func (m *Model) nearestDungeonDistance(target func(Point, Tile) bool) (int, bool) {
 	if target(m.PartyPos, m.Grid[m.PartyPos.Y][m.PartyPos.X]) {
 		return 0, true
@@ -117,11 +142,10 @@ func (m *Model) nearestDungeonDistance(target func(Point, Tile) bool) (int, bool
 					continue
 				}
 				next := ny*width + nx
-				tile := m.Grid[ny][nx]
-				if w.seen[next] == w.epoch || tile == TileWall {
+				if w.seen[next] == w.epoch || !m.Explored[ny][nx] || m.Grid[ny][nx] == TileWall {
 					continue
 				}
-				if m.Explored[ny][nx] && target(Point{nx, ny}, tile) {
+				if target(Point{nx, ny}, m.Grid[ny][nx]) {
 					return distance + 1, true
 				}
 				w.seen[next] = w.epoch

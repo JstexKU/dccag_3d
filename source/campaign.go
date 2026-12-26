@@ -107,6 +107,7 @@ func (e *expedition) restore() (err error) {
 		}
 	}()
 	m := &e.World
+	m.provisions = min(8, max(0, e.Food))
 	if e.Version != 1 || e.Draws < 0 || e.Draws > 500000000 || !json.Valid(e.View) || len(m.Party) != 5 || m.Town == nil || len(m.Grid) != m.MapHeight || m.Floor < 1 {
 		return invalid
 	}

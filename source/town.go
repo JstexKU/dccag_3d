@@ -82,31 +82,7 @@ func (m *Model) stepTown() {
 			return
 		}
 
-		// Обработка брошенных в бездне тел
-		var livingHeroes []*Hero
-		var downedHeroes []*Hero
-		for _, h := range m.Party {
-			if !h.IsDead && !h.IsDowned {
-				livingHeroes = append(livingHeroes, h)
-			} else if h.IsDowned && !h.IsDead {
-				downedHeroes = append(downedHeroes, h)
-			}
-		}
-
-		carryCapacity := len(livingHeroes)
-		for _, h := range downedHeroes {
-			if carryCapacity <= 0 && !h.IsLeader {
-				h.IsDead = true
-				h.IsDowned = false
-				h.LostInAbyss = true
-				h.DeathCauseCode = "combat.log.left_in_abyss"
-				h.CauseOfDeath = T(m.Lang, "combat.log.left_in_abyss")
-				m.recordFallenHero(h)
-				continue
-			}
-			carryCapacity--
-		}
-
+		m.ChurchState.Offers = m.GenerateChurchOffers()
 		offers := m.ChurchState.Offers
 		for i, off := range offers {
 			if off.CanAfford && m.allows(off.Cost, off.HeroName+" · лечение") {
@@ -124,6 +100,9 @@ func (m *Model) stepTown() {
 			}
 		}
 
+		if m.autoTreat() {
+			return
+		}
 		m.ChurchState.ActionSummary = T(m.Lang, "town.sum.church_done")
 		m.TownPhase = TownPhaseTavern
 
@@ -146,6 +125,12 @@ func (m *Model) stepTown() {
 			return
 		}
 
+		for _, h := range m.Party {
+			if m.restFree(h) {
+				m.decision(int(TownPhaseTavern), h.DisplayName(m.Lang)+" · отдых в таверне", "На лечение травмы не хватило золота", 0, m.Gold, false)
+				break
+			}
+		}
 		chosenIdx := -1
 		if offers[0].CanAfford && m.allows(offers[0].Cost, "Комната") {
 			chosenIdx = 0
@@ -219,6 +204,11 @@ func (m *Model) stepTown() {
 
 		offers := m.SmithyState.Offers
 		budget := AllocateBudget(m.Gold).Forge
+		if it := m.wornGear(budget); it != nil && m.allows(it.repairPrice(), "Починка") && m.repair(it) {
+			m.SmithyState.ChosenIdx = -1
+			m.SmithyState.ActionSummary = "Починка · " + it.DisplayName(m.Lang)
+			return
+		}
 
 		bestIdx := -1
 		minCost := 999999
@@ -318,6 +308,14 @@ func (m *Model) stepTown() {
 		budget := AllocateBudget(m.Gold).Alchemy
 		offers := m.AlchemistState.Offers
 
+		if m.adaptive() && m.stockBelt(offers, budget, true) {
+			return
+		}
+
+		if m.adaptive() && m.stockReserve(budget) {
+			return
+		}
+
 		// 0. Эликсир Усердия отстающему бойцу: сокращает долгие тренировки
 		if bestElixirIdx := m.pickAutoElixir(offers); bestElixirIdx != -1 && m.allows(offers[bestElixirIdx].Cost, "Эликсир") {
 			targetOffer := offers[bestElixirIdx]
@@ -354,28 +352,7 @@ func (m *Model) stepTown() {
 			return
 		}
 
-		// 2. Честное распределение зелий: отдаем зелье тому, у кого меньше всего зелий в поясе
-		bestPotIdx := -1
-		minPotions := 999999
-		for i, off := range offers {
-			if off.Type == AlchemistActionPotion && off.CanAfford && budget >= off.Cost && m.allows(off.Cost, off.ItemTitle) {
-				if off.HeroIdx >= 0 && off.HeroIdx < len(m.Party) {
-					heroPotCount := len(m.Party[off.HeroIdx].Potions)
-					if heroPotCount < minPotions {
-						minPotions = heroPotCount
-						bestPotIdx = i
-					}
-				}
-			}
-		}
-
-		if bestPotIdx != -1 {
-			targetOffer := offers[bestPotIdx]
-			m.AlchemistState.Cursor = bestPotIdx
-			m.AlchemistState.ChosenIdx = bestPotIdx
-			m.ExecuteAlchemistOffer(targetOffer)
-			m.AlchemistState.ActionSummary = T(m.Lang, "town.sum.alchemist_potion", targetOffer.ItemTitle, targetOffer.HeroName, targetOffer.Cost)
-			m.AlchemistState.Offers = m.GenerateAlchemistOffers()
+		if m.stockBelt(offers, budget, false) {
 			return
 		}
 

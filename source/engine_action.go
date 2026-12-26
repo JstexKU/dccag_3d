@@ -20,7 +20,7 @@ const (
 )
 
 type actionInput struct {
-	kind playerAction
+	kind  playerAction
 	index int // zero-based potion slot
 }
 
@@ -76,7 +76,7 @@ func (m *Model) performManualAction(a actionInput) (tickResult, bool) {
 		case actionSkill:
 			// Consume the action instead of pausing while the menu is open.
 		case actionSelectPotion:
-			if a.index >= 0 && a.index < len(hero.Potions) {
+			if m.potionAt(hero, a.index) != nil {
 				c.Cmd = ManualCmd{Kind: CmdPotion, PotionIdx: a.index, Target: c.PotionTo}
 				return m.commitManualAction(), true
 			}
@@ -105,7 +105,7 @@ func (m *Model) performManualAction(a actionInput) (tickResult, bool) {
 	case actionGuard:
 		c.Cmd = ManualCmd{Kind: CmdGuard}
 	case actionPotionMenu:
-		if len(hero.Potions) == 0 {
+		if len(hero.Potions)+len(m.PotionReserve) == 0 {
 			m.addEvent(logSubtle, "ctl.potion_none", hero.DisplayName(m.Lang))
 		} else {
 			c.PotionMenu = true

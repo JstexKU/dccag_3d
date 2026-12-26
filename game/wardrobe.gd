@@ -154,18 +154,23 @@ static func outfit(scene,a,race,job,gear,details):
   if a.badge.visible:
    scene.put(a.badge,"badge_"+details[2].suffix)
    decorate(a.badge,details[2])
-  for obj in [a.bib,a.Spine,a.cape]:decorate(obj,details[2])
+  for obj in [a.bib,a.cape]:decorate(obj,details[2])
+  if not a.anatomy:decorate(a.Spine,details[2])
  for side in ["L","R"]:
   if a.bib.visible:
    var plate=a["plate"+side]
    scene.put(plate,"pauldron_"+details[2].get("category","medium")+shape[2]+side)
    plate.position.x=(-1 if side=="L" else 1)*(.106 if race=="olongr" else .049)
-   for obj in [plate,a["Sleeve"+side],a["wrist"+side]]:decorate(obj,details[2])
+   decorate(plate,details[2])
+   if not a.anatomy:
+    for obj in [a["Sleeve"+side],a["wrist"+side]]:decorate(obj,details[2])
   if gear[3]>=0:
    var shin=a["shin"+side]
    scene.put(shin,"greave_"+details[3].get("category","medium")+shape[3])
    shin.position.z=.06 if race=="olongr" else 0.
-   for obj in [shin,a["Knee"+side],a["Thigh"+side]]:decorate(obj,details[3])
+   decorate(shin,details[3])
+   if not a.anatomy:
+    for obj in [a["Knee"+side],a["Thigh"+side]]:decorate(obj,details[3])
 
 const WEAPONS={
  "tank":["blade","blade","mace","blade"],"warrior":["blade","blade","axe","blade"],
@@ -223,12 +228,24 @@ static func detail(scene,node,key,enabled,material):
  decorate(node,material)
 
 static func tailor(scene,a,race,sex,style,gear,parts,picks):
+ var circlet=style in ["crown","tiara","circlet","ribbon","wrap"]
+ if a.anatomy:a.Hat.transform=Transform3D.IDENTITY
+ else:legacy_cut(scene,a,race,sex,style,picks,circlet)
+ var dressed=parts.size()==4 and gear.size()>=8 and style!=""
+ var lining=parts[1].duplicate() if dressed else {}
+ lining.millinery=true
+ detail(scene,a.temple,"temple_"+race,a.Hat.visible and style!="" and not circlet and not a.soft_hood,lining)
+ detail(scene,a.gorget,"gorget_"+race,a.bib.visible,parts[2] if dressed else {})
+ for side in ["L","R"]:
+  detail(scene,a["cuff"+side],"cuff_"+race,dressed and gear[2]>=0,parts[2] if dressed else {})
+  detail(scene,a["instep"+side],"instep_"+race,dressed and gear[3]>=0,parts[3] if dressed else {})
+
+static func legacy_cut(scene,a,race,sex,style,picks,circlet):
  var cut=CUTS[race]
  var option=scene.pigments.option(picks,1)
  var face=scene.pigments.option(picks,0)
  var side_room=.025 if face==1 else 0.
  var soft=style in ["hood","cowl","leaves","coif"]
- var circlet=style in ["crown","tiara","circlet","ribbon","wrap"]
  var height=1.
  if not circlet:
   if race in ["demonkin","dragonkin","olongr"] and option==2:height=1.055
@@ -244,13 +261,8 @@ static func tailor(scene,a,race,sex,style,gear,parts,picks):
    if race=="elf":a.Hat.position.y+=.023
    if race=="demonkin":a.Hat.position.y+=.018
    if race=="dwarf":a.Hat.position.y+=.016
- var dressed=parts.size()==4 and gear.size()>=8 and style!=""
- var lining=parts[1].duplicate() if dressed else {}
- lining.millinery=true
- detail(scene,a.temple,"temple_"+race,a.Hat.visible and style!="" and not circlet and not a.soft_hood,lining)
  a.bib.scale=Vector3(cut[0]*(.966 if sex else 1.),cut[1],cut[2])
  a.bib.position=Vector3(0,.29*(1.-cut[1]),.044 if race=="olongr" else 0.)
- detail(scene,a.gorget,"gorget_"+race,a.bib.visible,parts[2] if dressed else {})
  for side in ["L","R"]:
   var sign_x=-1. if side=="L" else 1.
   var shoulder=a["plate"+side]
@@ -259,5 +271,3 @@ static func tailor(scene,a,race,sex,style,gear,parts,picks):
   var shin=a["shin"+side]
   shin.position=Vector3(0,0,cut[6])
   shin.scale=Vector3(cut[5],.88 if race in ["dragonkin","beastman"] else 1.,1.)
-  detail(scene,a["cuff"+side],"cuff_"+race,dressed and gear[2]>=0,parts[2] if dressed else {})
-  detail(scene,a["instep"+side],"instep_"+race,dressed and gear[3]>=0,parts[3] if dressed else {})

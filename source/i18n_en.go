@@ -1333,6 +1333,7 @@ var dictEN = map[string]string{
 	"spend.gear":        "Gear purchases",
 	"spend.magistrate":  "Magistrate investments",
 	"spend.church":      "Church (stabilize/cleanse)",
+	"spend.provisions":  "Provisions",
 	"spend.tavern_inn":  "Tavern (inn)",
 	"spend.tavern_barn": "Tavern (barn)",
 	"spend.recruit":     "Veteran recruitment",

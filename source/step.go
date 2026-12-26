@@ -1,9 +1,5 @@
 package main
 
-import (
-	"fmt"
-)
-
 // Пороги детектора зацикливания отряда.
 const (
 	loopForceThreshold = 5  // с этого значения отряд идёт аварийным маршрутом
@@ -34,7 +30,7 @@ func (m *Model) step() {
 		return
 	}
 
-	m.Stats.TotalSteps++
+	m.fieldStep()
 
 	if m.stepRest() || m.stepCombat() || m.stepRetreat() || m.stepCamp() {
 		return
@@ -60,10 +56,18 @@ func (m *Model) stepRest() bool {
 			continue
 		}
 		if h.HP < h.MaxHP {
-			h.HP = min(h.MaxHP, h.HP+recoveryStep)
+			gain := recoveryStep + campBonus(h.MaxHP, m.RestTurnsLeft)
+			if h.Injury.Kind == "wound" {
+				total := h.recoveryHP(campTurns*recoveryStep + max(1, h.MaxHP/4))
+				gain = total*(m.RestTurnsLeft+1)/campTurns - total*m.RestTurnsLeft/campTurns
+			}
+			h.HP = min(h.MaxHP, h.HP+gain)
 		}
 		if h.MP < h.MaxMP {
-			h.MP = min(h.MaxMP, h.MP+recoveryStep)
+			h.MP = min(h.MaxMP, h.MP+recoveryStep+campBonus(h.MaxMP, m.RestTurnsLeft))
+		}
+		if m.RestTurnsLeft == 0 {
+			m.recoverHero(h)
 		}
 		if h.Stress > 0 {
 			h.Stress = max(0, h.Stress-recoveryStep)
@@ -118,26 +122,14 @@ func (m *Model) partyNeedsRest() bool {
 
 // stepCamp — ставим привал, если он нужен и вокруг тихо.
 func (m *Model) stepCamp() bool {
-	if !m.partyNeedsRest() ||
-		m.evaluateRetreat() != RetreatNone ||
-		m.isMonsterNearby() {
+	if m.ManualMode || m.campBlock() != "" || !m.partyNeedsRest() || m.evaluateRetreat() != RetreatNone || (m.adaptive() && !m.restOpportunity()) {
 		return false
 	}
-
-	if m.adaptive() {
-		if !m.restOpportunity() {
-			return false
-		}
-		m.tell(m.speaker(0), "Привал", "Здесь тихо. Переведём дух.", "Нужно восстановиться. Поблизости нет видимых врагов.")
-	} else if m.Stats.TotalSteps%30 != 0 {
-		return false
-	}
+	m.startCamp()
 	m.PilotCamp = m.Stats.TotalSteps
-	m.RestTurnsLeft = m.randomSource().Intn(5) + 4 // 4..8 шагов
-	biome := getBiome(m.Floor)
-	variant := m.randomSource().Intn(4) + 1
-	key := fmt.Sprintf("dungeon.log.rest.%s.%d", biome.Name, variant)
-	m.addEvent(logHeal, key)
+	if m.adaptive() {
+		m.tell(m.speaker(0), "Привал", "Здесь тихо. Переведём дух.", "У костра потратили один паёк на весь отряд.")
+	}
 	return true
 }
 
@@ -154,10 +146,11 @@ func (m *Model) stepMove() {
 
 	if m.LoopDetectCount >= loopForceThreshold {
 		targetTile := TileStairs
-		if m.evaluateRetreat() != RetreatNone || m.isAutoTraining() || m.purgeBlocksDescent() {
+		here := m.Grid[m.PartyPos.Y][m.PartyPos.X]
+		if m.evaluateRetreat() != RetreatNone || m.isAutoTraining() || (here == TileStairs && m.purgeBlocksDescent()) {
 			targetTile = TileExit
 		}
-		if m.Grid[m.PartyPos.Y][m.PartyPos.X] == targetTile {
+		if here == targetTile {
 			if targetTile == TileExit {
 				m.breakLoop()
 			} else {
@@ -257,6 +250,7 @@ func (m *Model) descend(normalKey string) {
 
 	m.PathHistory = []Point{}
 	m.LoopDetectCount = 0
+	m.PilotWithdraw = false
 	m.initDungeonForFloor(m.Floor)
 }
 

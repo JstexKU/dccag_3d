@@ -7,11 +7,15 @@ type commission struct {
 	name    string
 	cost    int
 	execute func() bool
+	kind    PotionType
+	prepaid bool
 }
 
 func (m *Model) commissions(food *int) []commission {
 	var orders []commission
-	add := func(name string, cost int, apply func() bool) { orders = append(orders, commission{name, cost, apply}) }
+	add := func(name string, cost int, apply func() bool) {
+		orders = append(orders, commission{name: name, cost: cost, execute: apply})
+	}
 	if !m.InTown || !m.ManualMode || !m.TownVisit {
 		return nil
 	}
@@ -33,6 +37,11 @@ func (m *Model) commissions(food *int) []commission {
 		}
 	case TownPhaseChurch:
 		for _, h := range party {
+			if h.Injury.Kind != "" {
+				orders = append(orders, commission{name: h.DisplayName(m.Lang) + " · " + h.injuryText(), cost: treatmentPrice, prepaid: true, execute: func() bool { return m.treat(h) }})
+			}
+		}
+		for _, h := range party {
 			hero := h
 			hp, mp := min(20, h.MaxHP-h.HP), min(12, h.MaxMP-h.MP)
 			if hp > 0 || mp > 0 {
@@ -40,6 +49,11 @@ func (m *Model) commissions(food *int) []commission {
 			}
 		}
 	case TownPhaseTavern:
+		for _, h := range party {
+			if m.canRestFree(h) {
+				add("Бесплатный отдых · "+h.DisplayName(m.Lang)+" · снять травму", 0, func() bool { return m.restFree(h) })
+			}
+		}
 		for _, h := range party {
 			hero := h
 			if h.Stress > 0 {
@@ -75,6 +89,9 @@ func (m *Model) commissions(food *int) []commission {
 		}
 	case TownPhaseSmithy, TownPhaseTannery:
 		smith := m.TownPhase == TownPhaseSmithy
+		if smith {
+			orders = append(orders, m.repairOrders()...)
+		}
 		if smith && m.Vigil.Hearts > 0 && m.Vigil.Ash >= 3 {
 			for _, h := range party {
 				weapon := h.Weapon
@@ -138,6 +155,21 @@ func (m *Model) commissions(food *int) []commission {
 				order.Cost = p.Cost
 				order.ItemTitle = getPotionName(p, m.Lang)
 				add(order.HeroName+" · "+order.ItemTitle, p.Cost, func() bool { ok := m.ExecuteAlchemistOffer(order); m.initAlchemistScreen(); return ok })
+				orders[len(orders)-1].kind = typ
+			}
+		}
+		for _, t := range supplyTypes {
+			if m.hasReserve(t) {
+				continue
+			}
+			p := createPotion(t, SizeSmall, m.Floor)
+			add("Резерв отряда · "+potionLabel(t), p.Cost, func() bool { return m.buyReserve(t) })
+			orders[len(orders)-1].kind = t
+		}
+		for _, h := range party {
+			if len(h.Potions) > 0 {
+				add("Распределить зелья отряда", 0, func() bool { m.distributePotions(); m.initAlchemistScreen(); return true })
+				break
 			}
 		}
 	case TownPhaseDepart:
@@ -151,7 +183,7 @@ func (m *Model) commissions(food *int) []commission {
 func (m *Model) orderRows(food *int) []J {
 	rows := []J{}
 	for _, o := range m.commissions(food) {
-		rows = append(rows, J{"name": o.name, "cost": o.cost, "info": o.execute == nil})
+		rows = append(rows, J{"name": o.name, "cost": o.cost, "kind": o.kind, "info": o.execute == nil})
 	}
 	return rows
 }
@@ -168,7 +200,7 @@ func (m *Model) confirmOrder(food *int, index int) string {
 		return "Услуга сейчас недоступна"
 	}
 	// Workshops and the alchemist use the original transaction functions.
-	if key, ok := map[TownPhase]string{TownPhaseSellLoot: spendMerchant, TownPhaseChurch: spendChurch, TownPhaseTavern: spendTavernInn, TownPhaseGuild: spendRecruit}[m.TownPhase]; ok {
+	if key, ok := map[TownPhase]string{TownPhaseSellLoot: spendMerchant, TownPhaseChurch: spendChurch, TownPhaseTavern: spendTavernInn, TownPhaseGuild: spendRecruit}[m.TownPhase]; ok && !o.prepaid {
 		m.Gold -= o.cost
 		m.recordSpend(key, o.cost)
 	}

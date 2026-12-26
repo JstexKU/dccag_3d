@@ -91,8 +91,16 @@ func (m *Model) initGateScreen() {
 
 // departFromTown выводит отряд из города на этаж плана.
 func (m *Model) departFromTown(plan departurePlan) {
+	m.UsedCamps = nil
+	if m.adaptive() {
+		m.distributePotions()
+	}
 	if !m.ManualMode {
 		m.autoJourney()
+		if m.provisions == 0 && m.allows(rationPrice, "Провизия") && m.buyRation() {
+			m.AutoPurchases++
+			m.decision(int(TownPhaseTavern), "Провизия", "Один паёк для привала", -rationPrice, m.Gold, false)
+		}
 	}
 	m.syncMaxFloor()
 	if !m.ManualMode && m.bagFull() {
@@ -107,6 +115,8 @@ func (m *Model) departFromTown(plan departurePlan) {
 		m.Bag = kept
 	}
 	for _, h := range m.Party {
+		h.Use = SupplyUse{}
+		h.observeSupply()
 		h.ReviveCooldown = 0
 	}
 	m.TownHistory = []string{}
@@ -140,6 +150,7 @@ func (m *Model) departFromTown(plan departurePlan) {
 		m.saveCurrentFloorState()
 	}
 
+	m.offerPledge()
 	m.addEvent(logAccent, "town.log.depart")
 }
 

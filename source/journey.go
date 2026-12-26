@@ -203,7 +203,7 @@ func (m *Model) special(mob *Monster, h *Hero, damage int) int {
 	case MobMiniColossus:
 		return damage + max(4, h.TotalDef()/2)
 	case MobMiniBoneblight:
-		h.MP = max(0, h.MP-8)
+		h.spendMP(min(h.MP,8))
 	case MobMiniStalker:
 		mob.HP = min(mob.MaxHP, mob.HP+max(1, damage/2))
 	}

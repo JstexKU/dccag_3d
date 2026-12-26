@@ -24,7 +24,7 @@ type DebugReportData struct {
 	DeathsByFloor      map[int]int        `json:"deaths_by_floor"`
 	FleeAttempts       int                `json:"flee_attempts"`
 	FleeSuccesses      int                `json:"flee_successes"`
-	EmergencyRetreats int `json:"emergency_retreats"`
+	EmergencyRetreats  int                `json:"emergency_retreats"`
 	DamageGuarded      int                `json:"damage_guarded_by_tanks"`
 	EnrageProcs        int                `json:"enrage_triggered_count"`
 	AverageAtk         map[string]float64 `json:"average_atk"`
@@ -108,6 +108,9 @@ func (m *Model) recordSpend(category string, amount int) {
 		m.Stats.GoldSpentBreakdown = make(map[string]int)
 	}
 	m.Stats.GoldSpentBreakdown[category] += amount
+	if m.InTown && m.LastOuting != nil && category == spendChurch {
+		m.LastOuting.Church += amount
+	}
 }
 
 // Категории трат золота в отчёте телеметрии. Значения — стабильные идентификаторы,
@@ -123,6 +126,6 @@ const (
 	spendTannery    = "spend.tannery"
 	spendBags       = "spend.bags"
 	spendAlchemy    = "spend.alchemy"
-	spendRetreat = "spend.retreat_penalty"
-	spendMerchant = "spend.event_merchant"
+	spendRetreat    = "spend.retreat_penalty"
+	spendMerchant   = "spend.event_merchant"
 )

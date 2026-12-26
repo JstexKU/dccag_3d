@@ -12,6 +12,7 @@ func (m *Model) executeCombatTurn() {
 	// 1. Победа
 	if m.Combat.Pack.LivingCount() == 0 {
 		m.addEvent(logHeal, "combat.log.pack_defeated")
+		m.afterBattle()
 		m.advance("win")
 		m.harvestVictory(m.Combat.Pack)
 		m.winChronicle()
@@ -78,10 +79,9 @@ func (m *Model) executeCombatTurn() {
 	defer m.finishTrace()
 	defer m.finishRite()
 
-	enrageMult := 1.0
+	enrageMult := enemyEnrage(m.Combat.Round)
 	if m.Combat.Round > 15 {
 		m.Stats.EnrageProcs++
-		enrageMult += float64(m.Combat.Round-15) * 0.15
 	}
 
 	if current.Type == CombatantHero {
@@ -95,6 +95,7 @@ func (m *Model) executeCombatTurn() {
 		}
 		// Команда игрока (ручной режим) забирается один раз и сбрасывается.
 		var cmd ManualCmd
+		mpAtChoice := h.MP
 		if m.ManualMode {
 			cmd = m.Combat.Cmd
 			m.Combat.Cmd = ManualCmd{}
@@ -136,15 +137,23 @@ func (m *Model) executeCombatTurn() {
 		} else {
 			targetMob = m.pickTarget()
 		}
+		// Do not punish emergency aid or count mana regenerated after input.
+		if !m.ManualMode || mpAtChoice >= returnGuardCost {
+			m.markOpportunity(h, cmd)
+		}
 		forceSkill := cmd.Kind == CmdSkill
 		useSkills := cmd.Kind != CmdStrike
 
 		switch cmd.Kind {
+		case CmdReturnGuard:
+			m.returnGuard(h, cmd.Target)
+			return
 		case CmdRescue:
-			h.MP -= escapeCost
+			h.spendMP(escapeCost)
 			m.Combat.Evacuated = true
 			if other := m.Party[m.Combat.Marked]; other != h {
 				m.Combat.SavedPair = pair(h, other)
+				m.rememberRescue(h, other)
 			}
 			m.emitBattle(m.trace.actor, -1-m.Combat.Marked, "rescue", 0)
 			return
@@ -162,20 +171,23 @@ func (m *Model) executeCombatTurn() {
 		mpBefore := h.MP
 
 		skillCost := m.skillPrice(h)
+		if useSkills && h.MP < skillCost {
+			h.Use.ShortMP++
+		}
 
 		// ==================== БОЛЬШИЕ И СРЕДНИЕ УМЕНИЯ (10 КЛАССОВ) ====================
 
 		// 1. ТАНК
 		if useSkills && h.Class == ClassTank {
 			if h.MP >= skillCost && !h.IsGuarding {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				h.IsGuarding = true
 				h.AddBlock()
 				h.PullAggro()
 				m.checkAndAwardTitle(h)
 				m.addEvent(logHeal, "combat.log.tank_stance", hName)
 			} else if h.MP >= 6 && targetMob != nil && targetMob.Atk >= 12 && (forceSkill || m.randomSource().Intn(100) < 45) {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				bashDmg := h.TotalDef() + 4
 				bashDmg = m.signedHit(h, targetMob, bashDmg, "skill")
 				h.Feats.DamageDealt += bashDmg
@@ -197,8 +209,8 @@ func (m *Model) executeCombatTurn() {
 			woundedAlly := m.triage(h)
 
 			if woundedAlly != nil && h.MP >= skillCost {
-				h.MP -= skillCost
-				healAmt := 14 + (m.Floor * 2) + (h.TotalDef() / 2)
+				m.paySkill(h, skillCost)
+				healAmt := m.paladinHeal(h)
 				woundedAlly.HP = min(woundedAlly.MaxHP, woundedAlly.HP+healAmt)
 				m.hpEvent(woundedAlly, "heal")
 				m.noteHealing(h, woundedAlly)
@@ -209,7 +221,7 @@ func (m *Model) executeCombatTurn() {
 				m.checkAndAwardTitle(h)
 				return
 			} else if h.MP >= 6 && targetMob != nil && (forceSkill || m.randomSource().Intn(100) < 50) {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				smiteDmg := h.TotalAtk() + (h.TotalDef() / 3) + 3
 				smiteDmg = m.signedHit(h, targetMob, smiteDmg, "skill")
 				h.Feats.DamageDealt += smiteDmg
@@ -229,11 +241,11 @@ func (m *Model) executeCombatTurn() {
 		// 3. ВОИН
 		if useSkills && h.Class == ClassWarrior {
 			if h.MP >= skillCost && !h.IsBerserk {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				h.IsBerserk = true
 				m.addEvent(logFire, "combat.log.warrior_rage", hName)
 			} else if h.MP >= 7 && m.Combat.Pack.LivingCount() >= 2 && (forceSkill || m.randomSource().Intn(100) < 55) {
-				h.MP -= 7
+				m.paySkill(h, 7)
 				cleaveDmg := h.TotalAtk() + 2
 				hitCount := 0
 				for _, mob := range m.Combat.Pack.Members {
@@ -256,7 +268,7 @@ func (m *Model) executeCombatTurn() {
 		// 4. МОНАХ
 		if useSkills && h.Class == ClassMonk {
 			if m.Combat.Pack.LivingCount() > 0 && h.MP >= skillCost {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				h.IsCharged = true
 				flurryDmg := (h.TotalAtk() / 2) + 3
 				hits := 0
@@ -275,7 +287,7 @@ func (m *Model) executeCombatTurn() {
 				m.addEvent(logAccent, "combat.log.monk_flurry", hName, hits, flurryDmg)
 				return
 			} else if h.MP >= 6 && targetMob != nil {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				palmDmg := h.TotalAtk() + 3
 				palmDmg = m.signedHit(h, targetMob, palmDmg, "skill")
 				h.Feats.DamageDealt += palmDmg
@@ -295,13 +307,13 @@ func (m *Model) executeCombatTurn() {
 		// 5. РАЗБОЙНИК
 		if useSkills && h.Class == ClassRogue {
 			if h.MP >= skillCost && !h.IsStealthed {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				h.IsStealthed = true
 				h.AddBackstab()
 				verb := TVerb(m.Lang, h.Gender, "vanish")
 				m.addEvent(logAccent, "combat.log.rogue_stealth", hName, verb)
 			} else if h.MP >= 6 && targetMob != nil && targetMob.HP > 20 && (forceSkill || m.randomSource().Intn(100) < 50) {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				poisonDmg := h.TotalAtk() + 6
 				poisonDmg = m.signedHit(h, targetMob, poisonDmg, "skill")
 				h.Feats.DamageDealt += poisonDmg
@@ -319,7 +331,7 @@ func (m *Model) executeCombatTurn() {
 		// 6. СЛЕДОПЫТ
 		if useSkills && h.Class == ClassRanger {
 			if targetMob != nil && h.MP >= skillCost && targetMob.Atk >= 12 && (forceSkill || m.randomSource().Intn(100) < 60) {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				trapDmg := 8 + (m.Floor * 2)
 				trapDmg = m.signedHit(h, targetMob, trapDmg, "skill")
 				h.Feats.DamageDealt += trapDmg
@@ -334,7 +346,7 @@ func (m *Model) executeCombatTurn() {
 				}
 				return
 			} else if h.MP >= 6 && m.Combat.Pack.LivingCount() >= 2 {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				volleyDmg := h.TotalAtk() + 1
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead && (mob.Type == MobImp || mob.Type == MobPhantom || mob.Type == MobVoidDemon || mob.Type == MobDryad || mob.Type == MobTomeBook || mob.Type == MobAstralWeaver) {
@@ -363,8 +375,13 @@ func (m *Model) executeCombatTurn() {
 			}
 
 			if downedAlly != nil && h.MP >= (skillCost+4) && h.ReviveCooldown <= 0 {
-				h.MP -= (skillCost + 4)
+				m.paySkill(h, skillCost+4)
 				h.ReviveCooldown = 3
+				m.rememberRescue(h, downedAlly)
+				if m.Combat.RevivedBy == nil {
+					m.Combat.RevivedBy = map[rescueLink]bool{}
+				}
+				m.Combat.RevivedBy[rescueLink{h.RosterID, downedAlly.RosterID}] = true
 				downedAlly.IsDowned = false
 				reviveHP := max(12, downedAlly.MaxHP/4)
 				downedAlly.HP = reviveHP
@@ -390,11 +407,8 @@ func (m *Model) executeCombatTurn() {
 			criticalAlly := m.triage(h)
 
 			if criticalAlly != nil && h.MP >= skillCost && h.Affliction != AfflictionSelfish {
-				h.MP -= skillCost
-				hAmt := m.randomSource().Intn(8) + 12 + (m.Floor * 2)
-				if m.Combat.Round > 15 {
-					hAmt /= 2
-				}
+				m.paySkill(h, skillCost)
+				hAmt := m.clericHeal(m.Combat.Round, m.randomSource().Intn(8))
 				criticalAlly.HP = min(criticalAlly.MaxHP, criticalAlly.HP+hAmt)
 				m.hpEvent(criticalAlly, "heal")
 				m.noteHealing(h, criticalAlly)
@@ -405,11 +419,11 @@ func (m *Model) executeCombatTurn() {
 				m.checkAndAwardTitle(h)
 				return
 			} else if !h.IsAura && h.MP >= (skillCost+6) {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				h.IsAura = true
 				m.addEvent(logFount, "combat.log.cleric_aura", hName)
 			} else if h.MP >= 7 && targetMob != nil && (forceSkill || m.randomSource().Intn(100) < 40) {
-				h.MP -= 7
+				m.paySkill(h, 7)
 				smiteDmg := h.TotalAtk() + 4
 				smiteDmg = m.signedHit(h, targetMob, smiteDmg, "skill")
 				h.Feats.DamageDealt += smiteDmg
@@ -440,7 +454,7 @@ func (m *Model) executeCombatTurn() {
 			}
 
 			if hasHighStress && h.MP >= skillCost {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				for _, ally := range m.Party {
 					if !ally.IsDead && !ally.IsDowned {
 						ally.Stress = max(0, ally.Stress-15)
@@ -454,7 +468,7 @@ func (m *Model) executeCombatTurn() {
 				m.addEvent(logPotion, "combat.log.bard_ballad", hName)
 				return
 			} else if h.MP >= 6 && m.Combat.Pack.LivingCount() >= 2 {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				dissonanceDmg := (h.TotalAtk() / 2) + 2
 				for _, mob := range m.Combat.Pack.Members {
 					if !mob.IsDead {
@@ -476,7 +490,7 @@ func (m *Model) executeCombatTurn() {
 		// 9. МАГ
 		if useSkills && h.Class == ClassMage {
 			if m.Combat.HasBarrel && h.MP >= skillCost {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				m.Combat.HasBarrel = false
 				m.Stats.BarrelsBlown++
 				// Квест «Огненный шквал»: учёт подрыва бочки
@@ -498,7 +512,7 @@ func (m *Model) executeCombatTurn() {
 				m.checkAndAwardTitle(h)
 				return
 			} else if m.Combat.Pack.LivingCount() >= 2 && h.MP >= skillCost {
-				h.MP -= skillCost
+				m.paySkill(h, skillCost)
 				aoeDmg := h.TotalAtk() + 5
 				h.AddManaBurst()
 				h.AddCCDuration()
@@ -518,7 +532,7 @@ func (m *Model) executeCombatTurn() {
 				m.checkAndAwardTitle(h)
 				return
 			} else if h.MP >= 6 && m.Combat.Pack.LivingCount() >= 2 {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				chainDmg := h.TotalAtk() + 3
 				hits := 0
 				for _, mob := range m.Combat.Pack.Members {
@@ -554,8 +568,8 @@ func (m *Model) executeCombatTurn() {
 				}
 
 				if needMana {
-					h.MP -= skillCost
-					h.HP -= 6
+					m.paySkill(h, skillCost)
+					h.loseHP(6)
 					m.hpEvent(h, "sacrifice")
 					for _, ally := range m.Party {
 						if !ally.IsDead && !ally.IsDowned && ally != h {
@@ -569,7 +583,7 @@ func (m *Model) executeCombatTurn() {
 			}
 
 			if h.MP >= 6 && targetMob != nil {
-				h.MP -= 6
+				m.paySkill(h, 6)
 				drainDmg := h.TotalAtk() + 4
 				drainDmg = m.signedHit(h, targetMob, drainDmg, "skill")
 				healSelf := drainDmg / 2
@@ -638,13 +652,13 @@ func (m *Model) executeCombatTurn() {
 		switch minorClass {
 		case ClassMage:
 			if h.MP >= 5 {
-				h.MP -= 5
+				m.paySkill(h, 5)
 				bonusDmg += 5
 				m.addEvent(logFire, "combat.log.fire_arrow", hName)
 			}
 		case ClassCleric:
 			if h.MP >= 4 {
-				h.MP -= 4
+				m.paySkill(h, 4)
 				for _, ally := range m.Party {
 					if !ally.IsDead && !ally.IsDowned && ally.Stress > 0 {
 						ally.Stress = max(0, ally.Stress-6)
@@ -657,48 +671,48 @@ func (m *Model) executeCombatTurn() {
 			}
 		case ClassWarrior:
 			if h.MP >= 4 && h.MP < skillCost {
-				h.MP -= 4
+				m.paySkill(h, 4)
 				bonusDmg += 3
 				armorPierce = 3
 				m.addEvent(logDanger, "combat.log.crush_strike", hName)
 			}
 		case ClassRogue:
 			if h.MP >= 3 && h.MP < skillCost {
-				h.MP -= 3
+				m.paySkill(h, 3)
 				critThreshold = 17
 				h.StealLoot()
 				m.addEvent(logAccent, "combat.log.quick_cut", hName)
 			}
 		case ClassTank:
 			if h.MP >= 4 {
-				h.MP -= 4
+				m.paySkill(h, 4)
 				h.BaseDef += 2
 				h.PullAggro()
 				m.addEvent(logHeal, "combat.log.taunt", hName)
 			}
 		case ClassPaladin:
 			if h.MP >= 3 {
-				h.MP -= 3
+				m.paySkill(h, 3)
 				h.BaseDef += 2
 				h.Stress = max(0, h.Stress-4)
 				m.addEvent(logHeal, "combat.log.paladin_minor", hName)
 			}
 		case ClassRanger:
 			if h.MP >= 4 {
-				h.MP -= 4
+				m.paySkill(h, 4)
 				armorPierce = 4
 				bonusDmg += 3
 				m.addEvent(logFire, "combat.log.ranger_minor", hName)
 			}
 		case ClassMonk:
 			if h.MP >= 3 {
-				h.MP -= 3
+				m.paySkill(h, 3)
 				bonusDmg += 4
 				m.addEvent(logAccent, "combat.log.monk_minor", hName)
 			}
 		case ClassBard:
 			if h.MP >= 3 {
-				h.MP -= 3
+				m.paySkill(h, 3)
 				for _, ally := range m.Party {
 					if !ally.IsDead && !ally.IsDowned && (ally.Class == ClassMage || ally.Class == ClassCleric || ally.Class == ClassWarlock) && ally.MP < ally.MaxMP {
 						ally.MP = min(ally.MaxMP, ally.MP+5)
@@ -709,7 +723,7 @@ func (m *Model) executeCombatTurn() {
 			}
 		case ClassWarlock:
 			if h.MP >= 4 {
-				h.MP -= 4
+				m.paySkill(h, 4)
 				armorPierce = 6
 				bonusDmg += 2
 				m.addEvent(logStress, "combat.log.warlock_minor", hName)
@@ -850,26 +864,7 @@ func (m *Model) executeCombatTurn() {
 			return
 		}
 
-		rawDmg := affixRawDamage(mob, victim.TotalDef())
-		rawDmg = victim.resistAffixDamage(mob, rawDmg) // «Пылающая» броня против огненных
-		if mob.ChillWeak {
-			rawDmg = rawDmg * (100 - chillDamagePenalty) / 100 // холод клинка ослабляет удар
-		}
-		if victim.IsGuarding {
-			blockMult := 0.60
-			// Дварфы блокируют 55% урона
-			if victim.Race == RaceDwarf {
-				blockMult = 0.45
-			}
-			rawDmg = int(float64(rawDmg) * blockMult)
-		}
-
-		livingCount := m.Combat.Pack.LivingCount()
-		if livingCount >= 6 {
-			rawDmg = int(float64(rawDmg) * 0.85)
-		} else if livingCount >= 4 {
-			rawDmg = int(float64(rawDmg) * 0.92)
-		}
+		rawDmg := m.Combat.Pack.ordinaryDamage(mob, victim)
 
 		if mobRoll >= 18 {
 			m.visualAttack["critical"] = true
@@ -883,12 +878,7 @@ func (m *Model) executeCombatTurn() {
 			m.addEvent(logDanger, "combat.log.mob_crit", mobDisplayName, victimName)
 		}
 
-		floorScale := 1.0 + float64(m.Floor)*0.015
-		enemyMod := 1.0
-		if m.Relic != nil {
-			enemyMod = m.Relic.TotalEnemyMod()
-		}
-		inDmg := max(5, int(float64(rawDmg)*enemyMod*enrageMult*floorScale))
+		inDmg := m.scaleEnemyHit(rawDmg, enrageMult)
 		if charged {
 			inDmg = m.special(mob, victim, inDmg)
 		}
@@ -904,11 +894,13 @@ func (m *Model) executeCombatTurn() {
 		if !isRanged {
 			actualHero, dealtDmg, guarded = m.ApplyDamage(victim, inDmg)
 		} else {
-			victim.HP -= inDmg
+			inDmg = m.protectedDamage(victim, inDmg)
+			victim.loseHP(inDmg)
 			dealtDmg = inDmg
 		}
 
 		m.hpEvent(actualHero, "strike")
+		m.impact(actualHero, mob.Type, dealtDmg)
 		actualHeroName := actualHero.DisplayName(m.Lang)
 		if guarded {
 			for i, h := range m.Party {
@@ -988,4 +980,55 @@ func (m *Model) executeCombatTurn() {
 			m.checkAndAwardTitle(actualHero)
 		}
 	}
+}
+
+// Shared by resolution and the pilot. No rolls, critical hits or special effects.
+func (pack *MonsterPack) ordinaryDamage(mob *Monster, victim *Hero) int {
+	rawDmg := affixRawDamage(mob, victim.TotalDef())
+	rawDmg = victim.resistAffixDamage(mob, rawDmg) // «Пылающая» броня против огненных
+	if mob.ChillWeak {
+		rawDmg = rawDmg * (100 - chillDamagePenalty) / 100 // холод клинка ослабляет удар
+	}
+	if victim.IsGuarding {
+		blockMult := 0.60
+		// Дварфы блокируют 55% урона
+		if victim.Race == RaceDwarf {
+			blockMult = 0.45
+		}
+		rawDmg = int(float64(rawDmg) * blockMult)
+	}
+
+	livingCount := pack.LivingCount()
+	if livingCount >= 6 {
+		rawDmg = int(float64(rawDmg) * 0.85)
+	} else if livingCount >= 4 {
+		rawDmg = int(float64(rawDmg) * 0.92)
+	}
+
+	return rawDmg
+}
+
+func (m *Model) scaleEnemyHit(rawDmg int, enrageMult float64) int {
+	floorScale := 1.0 + float64(m.Floor)*0.015
+	enemyMod := 1.0
+	if m.Relic != nil {
+		enemyMod = m.Relic.TotalEnemyMod()
+	}
+	return max(5, int(float64(rawDmg)*enemyMod*enrageMult*floorScale))
+}
+
+func enemyEnrage(round int) float64 {
+	return 1 + float64(max(0, round-15))*0.15
+}
+
+func (m *Model) paladinHeal(h *Hero) int {
+	return 14 + 2*m.Floor + h.TotalDef()/2
+}
+
+func (m *Model) clericHeal(round, roll int) int {
+	n := 12 + 2*m.Floor + roll
+	if round > 15 {
+		n /= 2
+	}
+	return n
 }

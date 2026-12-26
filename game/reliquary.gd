@@ -144,10 +144,12 @@ func frame(world,t,won):
  world.lamps[2].light_energy=4.2+sin(t*1.7)
  world.lamps[2].light_color=Color("88fdc9") if won else Color("ff7026")
  show_site(world,t)
- for i in 5:
+ for rank in world.march.size():
+  var i=world.march[rank]
   var a=world.actors[i]
-  var p=Vector3((i-2)*1.24,.05,3.4-.31*(i-2)*(i-2))
-  world.place(a,cam.unproject_position(p),PI+(i-2)*.34,0.,.94)
+  var offset=rank-(world.march.size()-1)*.5
+  var p=Vector3(offset*1.24,.05,3.4-.31*offset*offset)
+  world.place(a,cam.unproject_position(p),PI+offset*.34,0.,.94)
   a.Head.rotation.y=.12*sin(t+i)
   a.Spine.rotation.x=.063+.02*cos(t+i)
 

@@ -7,7 +7,7 @@ const IVORY=Color("f9eccf")
 const FAINT=Color("acbfc2")
 const COOL=Color("92d9c1")
 const HOT=Color("ff976a")
-const TABS=["Реликвии","Узы отряда","Летопись","Владыки"]
+const TABS=["Реликвии","Узы отряда","Летопись","Владыки","Мемориал"]
 const USE=Rect2(686,530,388,46)
 const BACK=Rect2(1086,58,108,58)
 var opened=false
@@ -27,7 +27,7 @@ func show(g,inside):
  g.queue_redraw()
 
 func tab(i):
- return Rect2(362+i*178,62,170,50)
+ return Rect2(344+i*148,62,142,50)
 
 func row(i):
  return Rect2(95,163+i*39,421,36)
@@ -50,7 +50,7 @@ func handle(g,e,key,click):
   g.hud.opened=from_journal and key not in [KEY_H,KEY_F11]
  elif key in [KEY_TAB,KEY_LEFT,KEY_RIGHT]:go(g,page+(-1 if key==KEY_LEFT else 1))
  elif key in [KEY_UP,KEY_DOWN] or wheel:
-  var count=[11,10,maxi(0,info.entries.size()-9) if info.entries else 0,11][page]
+  var count=[11,10,maxi(0,info.entries.size()-9) if info.entries else 0,11,maxi(1,info.memorial.size())][page]
   var shift=1 if key==KEY_DOWN or (wheel and e.button_index==5) else -1
   cursor=clampi(cursor+shift,0,count) if page==2 else posmod(cursor+shift,count)
  elif (key in [KEY_SPACE,KEY_ENTER] or (click and USE.has_point(pt))) and page==0:
@@ -66,7 +66,11 @@ func handle(g,e,key,click):
  elif click:
   for i in TABS.size():
    if tab(i).has_point(pt):go(g,i)
-  if page!=2:
+  if page==4:
+   var first=memorial_start()
+   for i in mini(9,info.memorial.size()):
+    if row(i).has_point(pt):cursor=first+i
+  elif page!=2:
    for i in (10 if page==1 else 11):
     if row(i).has_point(pt):cursor=i
  g.queue_redraw()
@@ -83,10 +87,11 @@ func draw(g):
  for i in TABS.size():
   var active=i==page
   g.hud.inset(g,tab(i),GOLD if active else COPPER,active or tab(i).has_point(mouse))
-  g.center(TABS[i],tab(i).get_center().x,94,18,GOLD if active else FAINT,160)
+  g.center(TABS[i],tab(i).get_center().x,94,17,GOLD if active else FAINT,137)
  g.center("Esc    Назад",1140,94,16,IVORY if BACK.has_point(mouse) else FAINT,107)
  v.rule(g,92,137,1097,COPPER)
  if page==2:history(g)
+ elif page==4:memorial(g)
  else:
   g.draw_line(Vector2(541,167),Vector2(541,584),COPPER)
   for i in (10 if page==1 else 11):
@@ -147,7 +152,9 @@ func pairing(g):
   g.draw_circle(p,75,NIGHT)
   g.draw_texture_rect(g.faces[index].view.get_texture(),Rect2(p-Vector2(69,69),Vector2(138,138)),false)
   g.draw_arc(p,76,0,TAU,64,c,2.,true)
-  g.center(g.s.party[index].name,x,378,20,IVORY,226)
+  g.center(g.s.party[index].name,x,374,20,IVORY,226)
+  if b.has("rescues") and b.rescues[j]>0:
+   g.center("Спасений от напарника · %d"%b.rescues[j]+("   ·   Y" if b.ready[j] else ""),x,397,14,COOL,232)
  g.vigil.rule(g,842,268,76,c)
  g.vigil.label(g,b.label,580,437,28,c,600,HORIZONTAL_ALIGNMENT_CENTER)
  var n=int(b.rank)
@@ -155,8 +162,58 @@ func pairing(g):
  if n>0:rule="Первый удар по каждому из двоих слабее на %d%%."%(20*n)
  if n<0:rule="Первый удар по каждому из двоих сильнее на %d%%."%(-10*n)
  g.center(rule,880,480,18,IVORY,602)
- g.center("В бою учитывается один живой напарник.",880,526,16,FAINT,602)
- g.center("Сначала помогает тот, кому герой доверяет больше.",880,553,16,FAINT,602)
+ g.center(b.get("history","Совместных побед пока нет"),880,515,16,FAINT,602)
+ if b.has("ready") and true in b.ready:
+  g.center("Y   Защитить спасителя   ·   ход и 3 MP   ·   следующий удар −50%",880,553,16,COOL,602)
+ else:
+  g.center("Доверие влияет на первый удар. Помогает один живой союзник.",880,553,16,FAINT,602)
+
+func memorial_start():
+ return clampi(cursor-4,0,maxi(0,info.memorial.size()-9))
+
+func memorial(g):
+ var list=info.memorial
+ var v=g.vigil
+ if list.is_empty():
+  g.icons.paint(g,Vector2(640,286),"fire",GOLD,64)
+  g.center("Здесь хранятся имена павших",640,368,27,IVORY,840)
+  g.center("В этой экспедиции нет безвозвратных потерь.",640,411,18,FAINT,840)
+  return
+ var first=memorial_start()
+ for i in mini(9,list.size()):
+  var n=first+i
+  var r=row(i)
+  var active=n==cursor
+  if active or r.has_point(g.get_local_mouse_position()):g.hud.inset(g,r,GOLD if active else COPPER,active)
+  var y=r.position.y+24
+  g.txt(list[n].name,110,y,16,IVORY if active else FAINT,291)
+  g.txt("Этаж %d"%list[n].floor,407,y,15,GOLD,95,HORIZONTAL_ALIGNMENT_RIGHT)
+ g.center("Запись %d из %d"%[cursor+1,list.size()],305,565,16,FAINT,385)
+ g.draw_line(Vector2(541,167),Vector2(541,584),COPPER)
+ var f=list[cursor]
+ g.icons.paint(g,Vector2(875,189),"fire",GOLD,42)
+ v.label(g,f.name,572,250,29,GOLD,605,HORIZONTAL_ALIGNMENT_CENTER)
+ var role=f.role
+ if f.has("level"):role+="    ·    "+f.race+"    ·    Ур. %d"%f.level
+ g.center(role,875,281,17,COOL,595)
+ g.center("Этаж %d    ·    "%f.floor+(f.cause if f.cause else "Причина гибели неизвестна"),875,316,16,IVORY,592)
+ v.rule(g,594,339,562,COPPER)
+ if not f.has("feats"):
+  g.center("В старой летописи не сохранились подробности.",875,418,17,FAINT,592)
+  return
+ var labels=["Побеждено врагов","Боссов","Блоков","Исцелено HP","Подъёмов","Тайн"]
+ for i in 6:
+  var x=592+188*(i%3)
+  var y=373+35*int(i/3)
+  g.txt(labels[i],x,y,14,FAINT,144)
+  g.txt(str(int(f.feats[i])),x+135,y,16,IVORY,44,HORIZONTAL_ALIGNMENT_RIGHT)
+ v.rule(g,594,430,562,COPPER)
+ g.center("ПАМЯТНАЯ ВЕЩЬ",875,461,14,GOLD,548)
+ if f.item:g.icons.item(g,f.item,602,490,17,IVORY,548)
+ else:g.center("Именной жетон",875,490,17,IVORY,548)
+ if f.witness:
+  g.center(f.witness,875,536,17,COOL,565)
+  g.center("«"+f.words+"»",875,568,16,IVORY,592)
 
 func history(g):
  var list=info.entries

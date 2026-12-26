@@ -28,6 +28,7 @@ func price(h):
 
 func locked(g,h):
  if g.s.combat:return "В бою доступен только просмотр"
+ if h.get("dead",false):return "Герой погиб · Память о нём в мемориале F11"
  if h.hp<=0:return "Герою нужно восстановление"
  if branch==h.path or (h.level<2 and branch==h.planned):return "Уже выбрано"
  if h.path and not h.guild:return "Для смены посетите гильдию"
@@ -100,6 +101,8 @@ func draw(g):
   g.draw_face(i,Rect2(x+8,144,56,56),ally.hp<=0)
   g.txt(ally.name,x+72,164,16,g.IVORY,111)
   var tag="Выбор" if pending(ally) else ("План" if ally.planned else ("Путь %d"%ally.path if ally.path else "Ур. %d"%ally.level))
+  if ally.get("dead",false):tag="Погиб"
+  elif ally.hp<=0:tag="Без сознания"
   g.txt(tag,x+72,190,14,g.GOLD if pending(ally) else g.JADE,112)
  g.txt("%s   ·   %s   ·   Ур. %d"%[h.name,h.role,h.level],145,252,20,g.IVORY,710)
  g.txt("Опыт   %d / %d"%[h.xp,h.need],861,252,16,g.JADE,274,HORIZONTAL_ALIGNMENT_RIGHT)

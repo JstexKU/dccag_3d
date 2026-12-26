@@ -49,6 +49,7 @@ func fits(it *EquipItem, h *Hero) bool {
 }
 
 type Outing struct {
+	OutingMetrics
 	Ash, Hearts, LostAsh, Salvaged                          int
 	Start, Earned, Food, Floor, XP, Income, Cost, Net, Used int
 	Partial, Lost                                           bool
@@ -174,7 +175,7 @@ func (m *Model) inventory(k string) J {
 			if it.Enchant != nil {
 				magic = T(m.Lang, "enchant."+string(it.Enchant.Kind)) + " " + fmt.Sprint(it.Enchant.Level)
 			}
-			rows = append(rows, J{"legend": crownEffect(it.Crown, it.Bound), "id": it.Instance, "title": m.describe(it), "owner": x.owner, "role": role, "slot": T(m.Lang, "slot."+string(it.Slot)), "mat": T(m.Lang, it.Material.Key), "value": it.resale(), "lock": it.Protected, "magic": magic, "rare": it.Crown != 0 || it.Prefix != nil || it.Suffix != nil, "plus": it.UpgradeLevel > 0})
+			rows = append(rows, J{"durability": 100 - it.Wear, "legend": crownEffect(it.Crown, it.Bound), "id": it.Instance, "title": m.describe(it), "owner": x.owner, "role": role, "slot": T(m.Lang, "slot."+string(it.Slot)), "mat": T(m.Lang, it.Material.Key), "value": it.resale(), "lock": it.Protected, "magic": magic, "rare": it.Crown != 0 || it.Prefix != nil || it.Suffix != nil, "plus": it.UpgradeLevel > 0})
 		}
 		return J{"rows": rows, "used": len(m.Bag), "cap": m.currentBagCapacity(), "last": m.LastOuting}
 	}

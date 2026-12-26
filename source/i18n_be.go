@@ -1318,6 +1318,7 @@ var dictBE = map[string]string{
 	"spend.gear":        "Купля рыштунку",
 	"spend.magistrate":  "Інвестыцыі ў Магістрат",
 	"spend.church":      "Храм (стабілізацыя/ачышчэнне)",
+	"spend.provisions":  "Правізія",
 	"spend.tavern_inn":  "Карчма (пакоі)",
 	"spend.tavern_barn": "Карчма (павець)",
 	"spend.recruit":     "Наём ветэранаў",

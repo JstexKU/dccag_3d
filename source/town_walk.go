@@ -39,7 +39,7 @@ func (m *Model) townNeedsVisit(p TownPhase) bool {
 			if h.IsDead {
 				continue
 			}
-			if h.IsDowned || h.Stress > 20 || h.Affliction != AfflictionNone {
+			if h.Injury.Kind != "" || h.IsDowned || h.Stress > 20 || h.Affliction != AfflictionNone {
 				return true
 			}
 		}
@@ -47,6 +47,9 @@ func (m *Model) townNeedsVisit(p TownPhase) bool {
 
 	case TownPhaseTavern:
 		for _, h := range m.Party {
+			if m.canRestFree(h) {
+				return true
+			}
 			if !h.IsDead && !h.IsDowned && (h.HP < h.MaxHP || h.MP < h.MaxMP) {
 				return true
 			}
@@ -66,6 +69,9 @@ func (m *Model) townNeedsVisit(p TownPhase) bool {
 
 	case TownPhaseSmithy:
 		budget := AllocateBudget(m.Gold).Forge
+		if m.wornGear(budget) != nil {
+			return true
+		}
 		for _, off := range m.GenerateSmithyOffers() {
 			if off.CanAfford && smithyOfferWithinBudget(off, budget) {
 				return true
@@ -93,6 +99,9 @@ func (m *Model) townNeedsVisit(p TownPhase) bool {
 
 	case TownPhaseAlchemist:
 		budget := AllocateBudget(m.Gold).Alchemy
+		if _, ok := m.reserveOffer(budget); m.adaptive() && ok {
+			return true
+		}
 		offers := m.GenerateAlchemistOffers()
 		if m.pickAutoElixir(offers) != -1 {
 			return true
@@ -123,6 +132,15 @@ func (m *Model) nextWorthPhase(from TownPhase) TownPhase {
 // enterTown — отряд приходит в город из подземелья (выход, отступление, бегство).
 // Этаж запоминается, итог вылазки учитывается, тренировочный выход возвращает этаж прогресса.
 func (m *Model) enterTown(reason RetreatReason) {
+	m.returnToTown(reason, false)
+}
+
+func (m *Model) returnToTown(reason RetreatReason, flee bool) {
+	if !m.InTown {
+		m.evacuate(flee)
+	}
+	m.closePledge()
+	m.rememberSupplies()
 	m.quitHunt()
 	m.leaveEncounter()
 	m.bankSpoils()
@@ -141,6 +159,7 @@ func (m *Model) enterTown(reason RetreatReason) {
 	m.InTown = true
 	m.PathHistory = []Point{}
 	m.LoopDetectCount = 0
+	m.PilotWithdraw = false
 	m.TownDialog = T(m.Lang, "town.log.enter_gate")
 	if reason == RetreatTrainingDone {
 		m.TownDialog = T(m.Lang, "gate.log.training_done")
@@ -176,6 +195,9 @@ func (m *Model) initTownScreen(p TownPhase) {
 	case TownPhaseTannery:
 		m.initTanneryScreen()
 	case TownPhaseAlchemist:
+		if m.adaptive() {
+			m.distributePotions()
+		}
 		m.initAlchemistScreen()
 	case TownPhaseDepart:
 		m.initGateScreen()

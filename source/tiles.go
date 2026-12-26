@@ -59,7 +59,7 @@ func (m *Model) offerBlood(target *Hero) {
 
 	if target != nil {
 		bloodCost := max(15, target.HP*35/100)
-		target.HP -= bloodCost
+		target.loseHP(bloodCost)
 		target.BaseAtk += 3
 		m.addStress(target, 25)
 
@@ -136,7 +136,7 @@ func (m *Model) openTrap(guaranteed bool) {
 		for _, h := range m.Party {
 			if !h.IsDead {
 				trapDmg := m.randomSource().Intn(12) + 10
-				h.HP -= trapDmg
+				h.loseHP(trapDmg)
 				m.addStress(h, 25)
 				if h.HP <= 0 {
 					h.HP = 0

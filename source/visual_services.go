@@ -198,7 +198,13 @@ func (m *Model) shop() J {
 		case TownPhaseAlchemist:
 			sel = m.AlchemistState.Cursor
 			for _, o := range m.AlchemistState.Offers {
-				add(m.alchemistOfferHeroName(o)+" · "+m.alchemistOfferTitle(o), o.Cost)
+				if o.Type == AlchemistActionPotion {
+					p := createPotion(o.PotType, SizeSmall, m.Floor)
+					add(m.alchemistOfferHeroName(o)+" · "+getPotionName(p, m.Lang), o.Cost)
+					rows[len(rows)-1]["kind"] = o.PotType
+				} else {
+					add(m.alchemistOfferHeroName(o)+" · "+m.alchemistOfferTitle(o), o.Cost)
+				}
 			}
 		case TownPhaseDepart:
 			gate := m.GateState
@@ -279,6 +285,7 @@ func (m *Model) editMember(k string) {
 		name = getRandomHeroNameWithRNG(r, race, gender).NameKey
 	}
 	m.Party[n] = buildHeroWithRNG(r, job, race, name, gender, 1, m.Legacy.SmithyLevel)
+	m.Party[n].IsLeader = h.IsLeader
 }
 
 func (m *Model) autoSummary() string {

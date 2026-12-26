@@ -49,7 +49,7 @@ func (m *Model) expeditionRoute() (bool, int, string, string) {
 		return true, 3, "Печать снята. Выходим к залу.", "За костром есть путь к основному залу."
 	}
 	if m.needsSupplies() {
-		return true, 0, "Сначала к огню. Надо перевести дух.", "Есть тяжелораненый или двое почти без маны."
+		return true, 0, "Пойдём в обход. Побережём силы.", "Есть тяжелораненый или двое почти без маны."
 	}
 	for _, h := range m.Party {
 		if h.fit() && h.Stress >= 70 {
@@ -69,12 +69,13 @@ func (m *Model) expeditionRoute() (bool, int, string, string) {
 }
 
 func (m *Model) restOpportunity() bool {
-	if m.Stats.TotalSteps-max(m.PilotCamp, m.ManualLastCamp) < manualCampCooldown {
+	if m.provisions == 0 || m.RestTurnsLeft > 0 {
 		return false
 	}
-	if m.shouldSeekFountain(m.evaluateHealingUrgency()) {
-		return false
-	}
+	return !m.shouldSeekFountain(m.evaluateHealingUrgency()) && m.wantsCamp()
+}
+
+func (m *Model) wantsCamp() bool {
 	// A prudent party rests as soon as the corridor is safe. A bolder one
 	// waits for a severe wound, several drained casters or real exhaustion.
 	if m.Tactics.RetreatHPPct >= 50 || m.needsSupplies() {
@@ -147,7 +148,8 @@ func (m *Model) returnCall(reason RetreatReason) {
 
 // In sight of a contract goal, finish the job instead of picking an
 // unrelated fight. The ordinary explorer takes over beyond eight steps.
-func (m *Model) nearbyErrand(dirs []Point) (Point, bool) {
+func (r marchRoutes) nearbyErrand() (Point, bool) {
+	m := r.world
 	var goal Tile
 	var line string
 	switch {
@@ -164,9 +166,48 @@ func (m *Model) nearbyErrand(dirs []Point) (Point, bool) {
 	default:
 		return m.PartyPos, false
 	}
-	step, ok := m.dungeonStepWithin(dirs, true, true, 8, func(_ Point, t Tile) bool { return t == goal })
+	step, ok := r.find(routeRules{normal: true, avoidMonsters: true, errand: true, limit: 8}, func(_ Point, t Tile) bool { return t == goal })
 	if ok {
 		m.tell(m.speaker(3), "Поручение", line, "Цель в пределах восьми шагов. Путь свободен.")
 	}
 	return step, ok
+}
+
+// Only reconsider an actual encounter. Commit to the exit so a moving pack
+// cannot lure the party straight back on the next step.
+func (m *Model) screenEncounter(next Point) Point {
+	if m.CurrentQuest.Type == QuestEscapeTrap && !m.CurrentQuest.Completed ||
+		m.Vigil.Stage == bellOath || m.Vigil.Stage == bellFight {
+		return next
+	}
+	pack := m.Packs[next]
+	if h := m.exposedToPack(pack); h != nil {
+		step := m.PartyPos
+		if m.Grid[step.Y][step.X] != TileExit {
+			var ok bool
+			step, ok = m.firstDungeonStep(dungeonBFSDirections[:], true, true, func(_ Point, t Tile) bool { return t == TileExit })
+			if !ok {
+				return next
+			}
+		}
+		m.PilotWithdraw = true
+		m.tell(m.speaker(2), "Отход", "Прикройте отход к выходу!", h.DisplayName(m.Lang)+" может упасть от одного удара. Путь назад свободен.")
+		return step
+	}
+	return next
+}
+
+func (m *Model) exposedToPack(pack *MonsterPack) *Hero {
+	for _, h := range m.Party {
+		if !h.fit() || h.HP*100 > h.MaxHP*m.Tactics.FleeHPPct {
+			continue
+		}
+		for _, mob := range pack.Members {
+			if mob.IsDead || mob.HP <= 0 || m.scaleEnemyHit(pack.ordinaryDamage(mob, h), 1) < h.HP {
+				continue
+			}
+			return h
+		}
+	}
+	return nil
 }

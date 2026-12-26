@@ -1,4 +1,5 @@
 extends Node2D
+const Formation=preload("res://formation.gd")
 const GOLD=Color("eac180")
 const IVORY=Color("f4e8d0")
 const JADE=Color("9acabc")
@@ -7,6 +8,7 @@ const RED=Color("e6544a")
 var vigil=preload("res://vigil.gd").new()
 var hunt=preload("res://hunt.gd").new()
 var atlas=preload("res://atlas.gd").new()
+var icons=preload("res://field_icons.gd").new()
 var hud=preload("res://overlay.gd").new()
 var city_ui=preload("res://city.gd").new()
 var signs=preload("res://signs.gd").new()
@@ -72,6 +74,82 @@ var looks=[]
 var hide_hat=false
 var slot=0
 var edit_mode=false
+const Design=preload("res://anatomy/design.gd")
+const DETAIL_BUTTON=Rect2(829,104,219,43)
+var edit_backup={}
+var details_page=false
+var detail_row=0
+
+func open_editor(index):
+ if edit_backup.is_empty():
+  active_run=true
+  edit_backup={"looks":looks.duplicate(true),"slot":slot,"hat":hide_hat,"angle":hero_angle}
+  step("edit begin")
+  details_page=false
+  detail_row=0
+ slot=index
+ edit_mode=true
+
+func finish_editor(accept):
+ if not accept:
+  looks=edit_backup.looks
+  slot=edit_backup.slot
+  hide_hat=edit_backup.hat
+  hero_angle=edit_backup.angle
+ step("edit accept" if accept else "edit cancel")
+ edit_backup.clear()
+ edit_mode=false
+ details_page=false
+ if accept:save_progress()
+
+func roll_party():
+ open_editor(0)
+ edit_mode=false
+ step("edit random")
+ for i in 5:
+  var h=s.party[i]
+  var seed_value=hash([int(s.seed),int(h.roster),i])
+  var picks=Design.values(h.race,Appearance.roll(seed_value))
+  var rng=RandomNumberGenerator.new()
+  rng.seed=seed_value+1
+  for key in range(6,16):
+   picks[key]=rng.randi_range(0,Design.choices(h.race,key).size()-1)
+  looks[i]=picks
+
+func detail_rect(i):
+ return Rect2(554+250*(i%2),162+66*int(i/2),241,59)
+
+func detail_label(h,key):
+ if key==13 and h.race in ["dragonkin","olongr"]:return "Гребень"
+ if key==14:
+  if h.race in ["human","elf","dwarf"]:return "Борода" if not h.sex else ""
+  return {"beastman":"Уши","olongr":"Кристаллы"}.get(h.race,"Рога")
+ if key==15 and h.race not in ["dragonkin","beastman","demonkin"]:return ""
+ return Design.LABELS[key]
+
+func change_detail(row,direction):
+ var key=row+6
+ var h=s.party[slot]
+ if detail_label(h,key)=="":return
+ detail_row=row
+ var picks=Design.values(h.race,looks[slot])
+ picks[key]=posmod(picks[key]+direction,Design.choices(h.race,key).size())
+ looks[slot]=picks
+
+func draw_details(h):
+ var picks=Design.values(h.race,looks[slot])
+ for i in 10:
+  var rect=detail_rect(i)
+  var key=i+6
+  var label=detail_label(h,key)
+  if label=="":continue
+  var x=rect.get_center().x
+  box(rect,JADE if detail_row==i or rect.has_point(get_local_mouse_position()) else Color("766143"))
+  center(label,x,rect.position.y+22,15,GOLD,228)
+  center(Design.choices(h.race,key)[picks[key]]+"  ›",x,rect.position.y+46,17,JADE,228)
+ center("↑ ↓   Параметр      Пробел   Сменить      Shift   Назад",800,527,16,IVORY,505)
+ center("T   Шлем       A / D   Поворот       Tab   Основное",800,568,16,IVORY,505)
+
 var damage=[]
 var slide=Vector2.ZERO
 var town_stride=0.0
@@ -247,7 +325,7 @@ func step(cmd):
     district.rooms.last_order=t
     if cmd.begins_with("order:"):cue("ward",-15)
   if not next.combat:action={}
-  if next.combat and s.combat and cmd in ["tick","a","enter","d","cover","rescue"]:
+  if next.combat and s.combat and (cmd in ["tick","a","enter","d","cover","rescue","partner"] or (s.has("beltTarget") and cmd.is_valid_int() and not next.has("beltTarget"))):
    choreograph(next,cmd)
   slide=Vector2(next.x-s.x,next.y-s.y).limit_length(1)*Vector2(82,65)
   if slide!=Vector2.ZERO:
@@ -317,7 +395,7 @@ func step(cmd):
  if (cmd.begins_with("bell ") and not s.combat) or ((previous_site!="" or had_tale) and site_changed):
   note=s.result
   note_until=Time.get_ticks_msec()+3200
- if persistent and active_run and not cmd.begins_with("new"):
+ if persistent and active_run and edit_backup.is_empty() and not cmd.begins_with("new"):
   pending_ticks+=1
   if boundary or site_changed or previous_hunt!=hunt.stage(self) or previous_stage!=s.vigil.stage or cmd!="tick" or s.dead or s.visit or s.combat or pending_ticks>=12:save_progress()
  change_score()
@@ -330,8 +408,7 @@ func step(cmd):
 
 
 const IMPACT=.47
-const KINDS={"ascend":"Пробуждение","sunder":"Срыв волны","trust":"Поддержка","rift":"Разлад","wave":"Волна","evade":"Отвод","rescue":"В укрытие","shield":"Щит","drain":"Потеря маны","blast":"Взрыв","shatter":"Раскол","breath":"Дыхание","candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
-const SIGNS={"fire":"▲","poison":"◆","frost":"✦","stone":"■","vampiric":"▼"}
+const KINDS={"calm":"Спокойствие","mana_potion":"Мана","ascend":"Пробуждение","sunder":"Срыв волны","trust":"Поддержка","rift":"Разлад","wave":"Волна","evade":"Отвод","rescue":"В укрытие","shield":"Щит","drain":"Потеря маны","blast":"Взрыв","shatter":"Раскол","breath":"Дыхание","candle":"Свеча поглотила удар","windup":"Подготовка приёма","escape":"Побег","strike":"Удар","crit":"Крит","poison":"Яд","enchant":"Чары","skill":"Навык","heal":"Лечение","leech":"Вампиризм","sacrifice":"Жертва","retaliate":"Ответный огонь","potion":"Зелье","level":"Уровень","stress":"Стресс","revive":"Подъём","guarded":"Прикрытие","block":"Блок","dodge":"Уклонение","miss":"Промах","guard":"Защита","fall":"Падение","chill":"Заморозка","fear":"Страх","hit":"Урон"}
 var journal=false
 var journal_paused=false
 var journal_scroll=0
@@ -378,10 +455,12 @@ func draw_journal():
    txt(ev.From,320,y,17,IVORY,205)
    center(KINDS.get(ev.Kind,ev.Kind),623,y,17,accent,190)
    txt(ev.To,736,y,17,IVORY,212)
-   if ev.Amount!=0:txt("%+d HP"%ev.Amount,960,y,17,accent,124,HORIZONTAL_ALIGNMENT_RIGHT)
+   if ev.Amount!=0:txt("%+d %s"%[ev.Amount,{"calm":"стресс","mana_potion":"MP"}.get(ev.Kind,"HP")],960,y,17,accent,124,HORIZONTAL_ALIGNMENT_RIGHT)
   txt("%d–%d / %d"%[first+1,end,history.size()],941,625,15,IVORY,144)
  txt("↑ ↓   Листать        L / Esc   Вернуться",196,625,16,JADE)
 func event_color(ev):
+ if ev.Kind=="calm":return icons.BOTTLES.stress
+ if ev.Kind=="mana_potion":return icons.BOTTLES.mp
  if signs.TONES.has(ev.Kind):return signs.TONES[ev.Kind]
  if not KINDS.has(ev.Kind):return JADE if ev.Amount>=0 else GOLD
  if ev.Kind=="rift":return RED
@@ -408,7 +487,7 @@ func add_numbers(next):
   if ev.Kind in ["poison","potion","escape"]:at=t+.06/speed
   var label=KINDS[ev.Kind] if ev.Kind in ["trust","rift"] else "%+d"%ev.Amount
   if not KINDS.has(ev.Kind):label=ev.Kind+" "+label
-  if ev.Kind in ["crit","poison","potion","leech","enchant","revive","retaliate","blast","shatter","breath"]:label=KINDS[ev.Kind]+" "+label
+  if ev.Kind in ["calm","mana_potion","crit","poison","potion","leech","enchant","revive","retaliate","blast","shatter","breath"]:label=KINDS[ev.Kind]+" "+label
   damage.append([pt-Vector2(0,lane*24),label,at,event_color(ev),ev.Kind=="crit" or signs.TONES.has(ev.Kind),.65/sqrt(float(speed)),ev.Kind])
 
 func draw_numbers():
@@ -516,7 +595,7 @@ func command(cmd):
    cue("door")
    step(cmd)
   return
- if not test and s.combat and not action.is_empty() and progress()<1 and (cmd in ["a","enter","d","left","right","cover","rescue"] or cmd.begins_with("focus ")):return
+ if not test and s.combat and not action.is_empty() and progress()<1 and (cmd in ["a","enter","d","left","right","cover","rescue","partner","p","1","2","3","4","5","6"] or cmd.begins_with("focus ")):return
  if cmd=="pause":paused=not paused
  elif paused:return
  elif camping():
@@ -549,7 +628,7 @@ func ask_for_service():
 var trading=false
 var orders_open=false
 var order_cursor=0
-const SPECIAL=["Дорожная корзина","Городская ведомость","Целебная купель","Свеча и чай","Наставничество","Клеймо и усиление","Усиление комплекта","Зелья на заказ","Проверка снаряжения"]
+const SPECIAL=["Дорожная корзина","Городская ведомость","Травмы и купель","Отдых, свеча и чай","Наставничество","Починка и усиление","Усиление комплекта","Зелья на заказ","Проверка снаряжения"]
 const UNAVAILABLE=["Для корзины нужны три свободных места","","У бойцов достаточно здоровья и маны","Отряд спокоен","Обучение доступно бойцам ниже уровня лидера","Нет подходящих предметов","Нет подходящих предметов","Нет свободных ячеек для зелий",""]
 func order_key(e):
  if not e is InputEventKey or not e.pressed:return false
@@ -629,6 +708,7 @@ func _input(e):
   return
  if persistent and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F5 and not landing and not s.get("dead",false):
   active_run=true
+  if not edit_backup.is_empty():finish_editor(true);return
   if save_progress():
    note="Сохранено   ·   "+saved.stamp
    note_until=Time.get_ticks_msec()+2000
@@ -643,7 +723,7 @@ func _input(e):
    return
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_I:
    orientation=0
-   inspect_hero(slot)
+   inspect_hero(Formation.next_slot(s.party,slot,1))
    return
  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F8:
   district.switch_art()
@@ -663,7 +743,16 @@ func _input(e):
   menu_event(e)
   return
  var open_book=e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F7
+ if start and preview<0 and e is InputEventMouseButton and e.pressed and e.button_index==1:
+  if hud.RANDOM_PARTY.has_point(e.position):roll_party();return
+  if edit_mode:
+   if hud.EDIT_CANCEL.has_point(e.position):finish_editor(false);return
+   if hud.EDIT_DONE.has_point(e.position):finish_editor(true);return
  if start and preview<0 and not edit_mode and e is InputEventMouseButton and e.pressed and e.button_index==1:
+  if not edit_backup.is_empty():
+   if hud.ACCEPT_PARTY.has_point(e.position):finish_editor(true);return
+   if hud.CANCEL_PARTY.has_point(e.position):finish_editor(false);return
+   if e.position.y<610:return
   if hud.BESTIARY.has_point(e.position):open_book=true
   if hud.ATLAS.has_point(e.position):
    preview=0
@@ -735,6 +824,11 @@ func _input(e):
     KEY_SPACE:camp_preview=false;show_arena=not show_arena
     KEY_C:camp_preview=not camp_preview
   return
+ if start and e is InputEventKey and e.pressed and not e.echo:
+  if e.keycode==KEY_R:roll_party();return
+  if not edit_mode and not edit_backup.is_empty() and e.keycode not in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]:
+   if e.keycode in [KEY_ENTER,KEY_ESCAPE]:finish_editor(e.keycode==KEY_ENTER)
+   return
  if start and not edit_mode and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F2:
   command("go")
   return
@@ -745,13 +839,19 @@ func _input(e):
  if e is InputEventKey and e.pressed:
   if start and not e.echo:
    if e.keycode>=KEY_1 and e.keycode<=KEY_5:
-    active_run=true
-    slot=e.keycode-KEY_1
-    edit_mode=true
+    open_editor(e.keycode-KEY_1)
     return
    if edit_mode:
     if e.keycode in [KEY_A,KEY_D]:hero_angle+=(PI/8)*(1 if e.keycode==KEY_D else -1);return
-    if e.keycode in [KEY_ENTER,KEY_ESCAPE]:edit_mode=false;save_progress();return
+    if e.keycode in [KEY_ENTER,KEY_ESCAPE]:finish_editor(e.keycode==KEY_ENTER);return
+    if e.keycode==KEY_TAB:details_page=not details_page;return
+    if details_page:
+     if e.keycode in [KEY_UP,KEY_DOWN]:
+      for i in 10:
+       detail_row=posmod(detail_row+(1 if e.keycode==KEY_DOWN else -1),10)
+       if detail_label(s.party[slot],detail_row+6)!="":break
+      return
+     if e.keycode==KEY_SPACE:change_detail(detail_row,-1 if e.shift_pressed else 1);return
     if e.keycode in [KEY_LEFT,KEY_RIGHT]:slot=posmod(slot+(1 if e.keycode==KEY_RIGHT else -1),5);return
     if e.keycode==KEY_T:hide_hat=not hide_hat;return
     var trait_index=[KEY_J,KEY_N,KEY_F].find(e.keycode)
@@ -783,6 +883,9 @@ func _input(e):
    command("walk"+str(e.keycode-KEY_1))
    return
   if e.echo and (s.get("combat",false) or not e.keycode in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN]):return
+  if e.keycode==KEY_Y and s.has("partner"):
+   command("partner")
+   return
   if e.keycode==KEY_Q and s.get("waiting",false) and hud.can_order(self):
    command("cover")
    return
@@ -793,14 +896,17 @@ func _input(e):
   if s.get("waiting",false) and not paused and p.y>175:
    if battle_click(p):return
   if start and p.y>=610:
-   active_run=true
-   slot=clampi(int((p.x-18)/250),0,4)
-   edit_mode=true
+   open_editor(clampi(int((p.x-18)/250),0,4))
    return
   if start and edit_mode:
+   if DETAIL_BUTTON.has_point(p):details_page=not details_page;return
+   if details_page:
+    for i in 10:
+     if detail_rect(i).has_point(p):change_detail(i,-1 if e.shift_pressed else 1);return
+    return
    for i in 3:
     if trait_rect(i).has_point(p):
-     Appearance.cycle(looks[slot],i,1)
+     Appearance.cycle(looks[slot],i,-1 if e.shift_pressed else 1)
      return
    if Rect2(813,445,219,38).has_point(p):hide_hat=not hide_hat;return
    for row in 3:
@@ -812,7 +918,6 @@ func _input(e):
      if swatch(row,col).grow(2).has_point(p):
       looks[slot][row]=col
       return
-   if not Rect2(534,91,532,501).has_point(p):edit_mode=false
    return
   if start and Rect2(310,540,315,55).has_point(p):command("city")
   elif start and Rect2(650,540,320,55).has_point(p):command("go")
@@ -909,7 +1014,9 @@ func enemy_label(h,p,count):
 
 func battle_buttons():
  var buttons=[["a","A   Удар"],["enter","Пробел   Навык"],["d","D   Защита"]]
+ buttons.append(["p","K   Зелья ×%d"%hud.belt(self).size()])
  if hud.can_order(self):buttons.append(["cover","Q   Прикрыть"])
+ if s.has("partner"):buttons.append(["partner","Y   Защита"])
  return buttons
 
 func command_area(i,count):
@@ -933,6 +1040,9 @@ func battle_click(p):
  return false
 
 func draw_commands():
+ if s.has("beltTarget"):
+  hud.draw_belt(self)
+  return
  var target="Выберите цель"
  for enemy in s.enemies:
   if enemy.target:target="Цель   ·   "+enemy.name
@@ -942,14 +1052,43 @@ func draw_commands():
  for i in buttons.size():
   var r=command_area(i,buttons.size())
   var active=r.has_point(get_local_mouse_position())
-  var col=Color("ff956f") if i==3 else (GOLD if active else JADE)
-  hud.inset(self,r,col if active or i==3 else hud.LINE,active)
+  var cover=buttons[i][0]=="cover"
+  var col=Color("ff956f") if cover else (GOLD if active else JADE)
+  hud.inset(self,r,col if active or cover else hud.LINE,active)
   var text=buttons[i][1]
   if i==1 and s.queue and s.queue[0].key<0:
    center("Пробел   Навык",r.get_center().x,582,15,col,r.size.x-12)
    center(s.queue[0].intent,r.get_center().x,601,13,IVORY,r.size.x-9)
    continue
+  if buttons[i][0]=="partner":
+   center("Y   Защита · 3 MP",r.get_center().x,582,14,JADE,r.size.x-10)
+   center(s.partner,r.get_center().x,601,14,IVORY,r.size.x-10)
+   continue
+  if buttons[i][0]=="p":
+   var items=hud.belt(self)
+   if items:icons.paint(self,r.position+Vector2(21,23),items[0].kind,col,24)
+   else:col=hud.SOFT
   center(text,r.get_center().x,591,16,col,r.size.x-14)
+
+# The front arc stays below the feet even when a weapon crosses the marker.
+func battle_marker(at,tint):
+ var radius=39.+1.8*sin(t*4.)
+ draw_set_transform(at,0.,Vector2(1.,.43))
+ draw_arc(Vector2.ZERO,radius,.06,PI-.06,32,hud.INK,6.,true)
+ draw_arc(Vector2.ZERO,radius,.06,PI-.06,32,tint,3.,true)
+ draw_set_transform(Vector2.ZERO)
+ var tip=at+Vector2.DOWN*radius*.43
+ vigil.lozenge(self,tip,9,hud.INK)
+ vigil.lozenge(self,tip,6,tint)
+
+func draw_turn_marker():
+ for i in s.party.size():
+  if is_attacker(true,i):
+   battle_marker(attack_pos(hero_pos(i)),JADE)
+   return
+  if action.is_empty() and s.party[i].active:
+   battle_marker(hero_pos(i),JADE)
+   return
 
 func draw_pack(lineup):
  var count=lineup.size()
@@ -959,21 +1098,21 @@ func draw_pack(lineup):
   var at=attack_pos(p) if is_attacker(false,h.id) else p
   var plate=enemy_label(h,p,count)
   if h.get("lord",0)>0:
+   if action.is_empty() and h.target:battle_marker(at,GOLD)
    hud.lord_plate(self,h,p,plate,at)
    continue
   if h.aspect in TINT:glow(at-Vector2(0,40),63,Color(TINT[h.aspect],.41))
   var color=hunt.tint(self) if h.get("hunter",0)>0 and s.hunt else TINT.get(h.aspect,IVORY)
   var title=h.name.replace(" (ЭЛИТА)"," ✦")
-  var label=str(int(h.id))+"  "+title+(" "+SIGNS[h.aspect] if h.aspect in ASPECT else "")
+  var label=str(int(h.id))+"  "+title
   var width=plate.size.x
   var y=plate.position.y
-  if h.target and s.waiting:
-   draw_arc(at,41+sin(t*5)*3,0,TAU,48,GOLD,2,true)
-   vigil.lozenge(self,at+Vector2(0,20),7,GOLD)
   var hover=Rect2(plate.position,Vector2(width,p.y-y+16)).has_point(get_local_mouse_position())
   if h.target or hover or count<=3 or not h.get("combo","").is_empty():
    hud.inset(self,plate,hud.LINE if h.target else Color("605244aa"))
-   center(label,p.x,y+17,clampi(int((width-8)*1.6/label.length()),11,15),color,width-6)
+   var pad=20 if h.aspect in ASPECT else 0
+   if pad:icons.paint(self,Vector2(plate.end.x-13,y+11),h.aspect,color,18)
+   center(label,p.x-pad*.5,y+17,clampi(int((width-8-pad)*1.6/label.length()),11,15),color,width-6-pad)
   else:
    draw_circle(Vector2(p.x,y+12),12,hud.INK)
    center(str(int(h.id)),p.x,y+17,14,hud.EMBER,23)
@@ -984,6 +1123,12 @@ func draw_pack(lineup):
    if s.enemies:
     for live in s.enemies:
      if live.id==h.id:health=live.hp;tag=live.get("state","")
+  if h.target and action.is_empty():
+   draw_rect(Rect2(p.x-51,p.y+3,102,9),GOLD)
+   for side in [-1,1]:
+    var point=p+Vector2(side*59,7)
+    vigil.lozenge(self,point,9,hud.INK)
+    vigil.lozenge(self,point,6,GOLD)
   bar(p.x-49,p.y+5,98,5,health/h.max,RED)
   if hover and s.combat:center("%d / %d"%[maxi(health,0),h.max],p.x,p.y+25,14,IVORY,109)
   var combo=h.get("combo","")
@@ -1022,11 +1167,16 @@ func update_portraits():
    var tall=actor.Hat.mesh.get_aabb().end.y>.72
    cam.size=1.6 if tall else 1.39
    cam.position.y=.36 if tall else .29
-  var variant=actor.Head.get_active_material(0).get_shader_parameter("features")
+  var variant=null if actor.get("anatomy",false) else actor.Head.get_active_material(0).get_shader_parameter("features")
   if variant!=null and variant.z!=0:cam.size=maxf(cam.size,1.63 if absf(variant.x)>=5 else 1.52)
   cam.current=true
   var head=actor.Head.duplicate()
   view.add_child(head)
+  if actor.get("anatomy",false):
+   # Frame in head units instead of inheriting the race-specific torso scale.
+   head.scale=Vector3.ONE*.76
+   cam.position.y=.38
+   cam.size=1.58 if actor.Hat.visible else 1.28
   head.position=Vector3.ZERO
   head.rotation=Vector3(.09,.23,0)
   head.visible=true
@@ -1101,7 +1251,10 @@ func showcase():
 func dungeon():
  atmosphere(biome(),[])
  var branch=s.get("crossing")
- if branch and not camping():
+ if s.get("camp","")!="" and not camping():
+  box(Rect2(18,122,390,40),Color("795940"))
+  txt(("C   " if s.manual else "")+s.camp,30,148,15,GOLD,368)
+ elif branch and not camping():
   var side="↑" if branch.side<0 else "↓"
   if branch.choice:
    box(Rect2(18,122,374,115),GOLD)
@@ -1113,10 +1266,11 @@ func dungeon():
    txt(bypass+"   Обход · %d   /   Костёр · тайник +6"%branch.length,32,220,16,JADE if branch.safe and not s.manual else IVORY,351)
   else:
    box(Rect2(18,122,348,40),Color("795940"))
-   txt("C   Привал    ·    "+branch.status if branch.atFire else branch.name+"   ·   "+branch.status,30,148,15,GOLD,326)
+   txt(branch.name+"   ·   "+branch.status,30,148,15,GOLD,326)
  for mark in district.marks:
   draw_circle(mark[0],13,INK)
-  center(mark[1],mark[0].x,mark[0].y+6,18,mark[2],27)
+  if mark[1].is_valid_int():center(mark[1],mark[0].x,mark[0].y+6,18,mark[2],27)
+  else:icons.paint(self,mark[0],mark[1],mark[2],22)
  hunt.teaser(self)
  atlas.mini(self)
 
@@ -1190,6 +1344,7 @@ func draw_scene():
   if s.combat:atmosphere(biome(),[])
   var lineup=s.enemies
   if not action.is_empty() and progress()<.82:lineup=action.lineup
+  if s.combat:draw_turn_marker()
   if lineup:draw_pack(lineup)
   if s.combat:
    draw_action()
@@ -1199,7 +1354,7 @@ func draw_scene():
   city_ui.hud(self)
   hud.draw(self)
   if s.combat and not hud.opened and not hud.chronicle.opened:hunt.battle(self)
-  if (paused or s.dead) and not journal:draw_pause()
+  if (paused or s.dead) and not journal and not hud.chronicle.opened:draw_pause()
   return
  hud.muster(self)
 
@@ -1207,7 +1362,7 @@ func draw_pause():
   draw_rect(Rect2(0,0,1280,720),Color("060916aa"))
   box(Rect2(350,265,580,164),GOLD)
   center("Отряд пал" if s.dead else "Пауза",640,324,34,GOLD,560)
-  center("R   Новый забег      Esc   Меню" if s.dead else "P   Продолжить      R   Новый забег      Esc   Меню",640,386,18,IVORY,560)
+  center("F11   Мемориал     R   Новый забег     Esc   Меню" if s.dead else "P   Продолжить      R   Новый забег      Esc   Меню",640,386,18,IVORY,560)
 
 var tracks={}
 var now=""
@@ -1346,7 +1501,9 @@ func town_view():
   var y=151+(j-first)*46
   var r=rows[j]
   if sel==j:box(Rect2(270,y,740,42),JADE,Color("193038"))
-  txt(r.name,284,y+28,17,IVORY,592)
+  var pad=28 if r.get("kind","") in icons.BOTTLES else 0
+  if pad:icons.paint(self,Vector2(295,y+21),r.kind,GOLD,24)
+  icons.item(self,r.name,284+pad,y+28,17,IVORY,592-pad)
   var value=int(r.cost)
   var price=("%+d"%(-value) if value<0 else str(value))+" зол."
   if s.phase!=8 and not r.get("info",false) and (value!=0 or not orders_open):txt(price,880,y+28,17,RED if value>s.gold else GOLD,112,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1374,7 +1531,7 @@ func choreograph(next,cmd):
  var allies=[]
  for ev in next.get("events",[]):
   if ev.Target>=0 and ev.Amount<0:wounds[int(ev.Target)]=ev.Kind
-  if ev.Target<0 and ev.Amount>0 and ev.Kind in ["heal","revive","potion"]:allies.append(hero_pos(-1-int(ev.Target))-Vector2(0,48))
+  if ev.Target<0 and (ev.Kind in ["calm","mana_potion"] or (ev.Amount>0 and ev.Kind in ["heal","revive","potion"])):allies.append(hero_pos(-1-int(ev.Target))-Vector2(0,48))
  if a and a.hero:
   origin=hero_pos(int(a.id))
   if s.enemies:
@@ -1559,7 +1716,10 @@ func creator_panel():
  var h=s.party[slot]
  signs.gift_hint(self,h)
  box(Rect2(534,91,532,501),GOLD)
- center("Герой %d / 5   ·   "%(slot+1)+h.name,800,138,26,GOLD,504)
+ center("%d / 5   ·   "%(slot+1)+h.name,681,134,22,GOLD,274)
+ box(DETAIL_BUTTON,JADE)
+ center("Tab   Основное" if details_page else "Tab   Детали",939,132,17,JADE,211)
+ if details_page:draw_details(h);return
  var names=[h.lineage,"Женский" if h.sex==1 else "Мужской",h.role]
  for j in 3:
   var y=166+48*j
@@ -1567,6 +1727,7 @@ func creator_panel():
   txt(["Z   Раса","X   Пол","C   Класс"][j],586,y+27,17,IVORY)
   txt(names[j]+"  ›",751,y+27,18,JADE,261,HORIZONTAL_ALIGNMENT_RIGHT)
  var palette=Appearance.choices(h.race)
+ if h.race=="olongr":palette[0]=Design.STONE
  var skin={"beastman":"Шерсть","dragonkin":"Чешуя","olongr":"Камень"}.get(h.race,"Кожа")
  var hair={"beastman":"Грива","dragonkin":"Рога","olongr":"Кристаллы"}.get(h.race,"Волосы")
  for row in 3:
@@ -1997,6 +2158,7 @@ func store_preferences():
 var quitting=false
 func exit_game():
  if quitting:return
+ if not edit_backup.is_empty():finish_editor(false)
  if not store_preferences():printerr("Не удалось записать настройки")
  if save_progress():
   quitting=true
@@ -2116,7 +2278,7 @@ func menu_action(n):
    4:exit_game()
  elif start:
   match n:
-   0:menu=false;edit_mode=true;hero_angle=0.0;active_run=true
+   0:menu=false;open_editor(slot);hero_angle=0.0
    1:command("city")
    2:command("go")
    3:book=0;demo_start=t
@@ -2130,10 +2292,15 @@ func menu_action(n):
    2:exit_game()
  confirm_new=false
 
+const QUICK_PARTY=Rect2(580,442,559,54)
 const QUICK_START=Rect2(580,510,559,88)
 func menu_event(e):
  var options=menu_options()
  if start and not landing:
+  if (e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_R) or (e is InputEventMouseButton and e.pressed and e.button_index==1 and QUICK_PARTY.has_point(e.position)):
+   menu=false
+   roll_party()
+   return
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F2:
    command("go")
    return
@@ -2200,6 +2367,8 @@ func title_screen():
   txt("%s    ·    %s    ·    %d зол."%[saved.leader,place,saved.gold],82,537,19,GOLD,400)
   txt(("Резервная копия   " if saved.backup else "Зерно %d   "%saved.seed)+saved.stamp,82,574,16,JADE,400)
  elif start:
+  hud.inset(self,QUICK_PARTY,JADE,QUICK_PARTY.has_point(get_local_mouse_position()))
+  hud.key_label(self,QUICK_PARTY,"R    Случайный отряд",JADE)
   var hover=QUICK_START.has_point(get_local_mouse_position())
   var edge=vigil.PALE if hover else GOLD
   box(QUICK_START,edge,Color("392520f2" if hover else "151818f2"))
@@ -2224,7 +2393,7 @@ func title_screen():
  txt("F3   Полевой справочник",70,670,16,GOLD)
  box(prefs_ui.BUTTON,JADE if prefs_ui.BUTTON.has_point(get_local_mouse_position()) else GOLD)
  center("F9    Настройки",1093,668,19,IVORY,240)
- txt("0.51.1",1190,709,16,GOLD)
+ txt(ProjectSettings.get_setting("application/config/version"),1090,709,16,GOLD,155,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func service_panel():
  var receipt=s.service
@@ -2265,7 +2434,8 @@ var sample_mark=0
 var orientation=0
 var studio
 func inspect_hero(index,trial=null):
- inspected=posmod(index,5)
+ if index<0 or index>=s.party.size() or not Formation.walking(s.party[index]):return
+ inspected=index
  if studio:studio.free()
  studio=SubViewport.new()
  studio.size=Vector2i(832,416)
@@ -2282,18 +2452,18 @@ func inspect_hero(index,trial=null):
  var original=district.actors[inspected]
  var h=s.party[inspected]
  if trial!=null:
-  district.dress(original,h.race,h.sex,h["class"],trial.skin,trial.gear+trial.forms,inspected,looks[inspected],trial.wardrobe)
+  district.dress_hero(original,h.race,h.sex,h["class"],trial.skin,trial.gear+trial.forms,inspected,looks[inspected],trial.wardrobe)
  elif fitting:
   var preview_kit=district.Wardrobe.sample(h["class"],fitting,sample_material,sample_spell,sample_mark)
   preview_kit.parts[1].trim=sample_trim
-  district.dress(original,h.race,h.sex,h["class"],preview_kit.skin,preview_kit.kit,inspected,looks[inspected],preview_kit.parts)
+  district.dress_hero(original,h.race,h.sex,h["class"],preview_kit.skin,preview_kit.kit,inspected,looks[inspected],preview_kit.parts)
  for i in 8:
   var doll=original.root.duplicate()
   studio.add_child(doll)
   doll.visible=true
   doll.position=Vector3((i%4-1.5)*3.1,-1.16+(1-2*int(i/4))*1.55,0.)
   doll.rotation=Vector3(0,PI*i/4,0)
-  doll.scale=Vector3(original.width,1,1)*1.07
+  doll.scale=Vector3(original.width,1,1)*1.07*original.size
   for side in ["L","R"]:
    doll.find_child("Thigh"+side,true,false).rotation=Vector3.ZERO
    doll.find_child("Knee"+side,true,false).rotation=Vector3.ZERO
@@ -2303,7 +2473,7 @@ func inspect_hero(index,trial=null):
  if fitting or trial!=null:
   var actual=h.gear+h.forms
   if start and edit_mode and hide_hat and slot==inspected:actual[1]=-1
-  district.dress(original,h.race,h.sex,h["class"],h.skin,actual,inspected,looks[inspected],h.wardrobe)
+  district.dress_hero(original,h.race,h.sex,h["class"],h.skin,actual,inspected,looks[inspected],h.wardrobe)
  queue_redraw()
 
 func look_input(e):
@@ -2320,8 +2490,8 @@ func look_input(e):
   match e.keycode:
    KEY_A:orientation=posmod(orientation-1,8)
    KEY_D:orientation=(orientation+1)%8
-   KEY_LEFT:inspect_hero(inspected-1)
-   KEY_RIGHT:inspect_hero(inspected+1)
+   KEY_LEFT:inspect_hero(Formation.next_slot(s.party,inspected-1,-1))
+   KEY_RIGHT:inspect_hero(Formation.next_slot(s.party,inspected+1,1))
    KEY_ESCAPE,KEY_ENTER,KEY_I:inspected=-1
  elif e is InputEventMouseButton and e.pressed:
   if e.button_index==MOUSE_BUTTON_RIGHT or Rect2(1115,70,72,72).has_point(e.position):inspected=-1
@@ -2361,6 +2531,9 @@ func inspection():
    var y=222+i*53
    draw_line(Vector2(595,y-31),Vector2(1138,y-31),Color("393448"))
    txt(["Оружие","Голова","Доспех","Ноги"][i],596,y,15,Color("c2abc0"))
+   var condition=h.get("durability",[-1,-1,-1,-1])[i]
+   if condition>=0:
+    txt("%d%%"%condition,596,y+17,13,Color("f28b73") if condition<=50 else JADE,70)
    var item=h.items[i]
    var piece=h.wardrobe[i]
    if piece.has("enchant"):item=item.left(item.rfind(" ")) if " " in item else item
@@ -2373,11 +2546,14 @@ func inspection():
     labels.append(tag)
    var effect=piece.get("enchant",piece.get("prefix",""))
    var tint=district.Wardrobe.EFFECT.get(effect,district.Wardrobe.SUFFIX.get(piece.get("suffix",""),"eecc93"))
-   draw_circle(Vector2(679,y-6),5,Color(tint))
+   if effect in icons.GLYPHS or effect in icons.ALIAS:icons.paint(self,Vector2(679,y-6),effect,Color(tint),21)
+   else:draw_circle(Vector2(679,y-6),5,Color(tint))
    if labels:txt("   ·   ".join(labels),695,y+18,13,Color(tint),438)
    var pts=18
    while pts>12 and font.get_string_size(item,HORIZONTAL_ALIGNMENT_LEFT,-1,pts).x>433:pts-=1
    txt(item,695,y,pts,IVORY,438)
+ if not fitting and h.get("injuryText","")!="":
+  txt(h.injuryText,596,416,15,Color("ffad87"),548)
  if h.persona!="":
   box(Rect2(119,393,465,37),Color("8c6b4d"))
   center(h.persona,351,417,15,JADE,452)
@@ -2400,7 +2576,7 @@ func draw_camp():
  center("Привал    ·    "+NAMES[biome()],233,54,20,GOLD,394)
  center("Этаж %d    ·    Провизия ×%d"%[s.floor,s.food],233,80,15,IVORY,394)
  box(Rect2(304,526,672,72),GOLD)
- var note="У костра" if s.result=="" else s.result
+ var note="Привал · −1 провизия" if s.result=="" else s.result
  center("%s    ·    +%d здоровья    +%d маны"%[note,rest_stats(s,"hp")-rest_hp,rest_stats(s,"mp")-rest_mp],640,551,16,GOLD,652)
  center("Пауза  ·  P" if paused else ("Отдых   %d / %d    ·    Автопилот"%[rest_count-int(s.rest),rest_count] if camp_auto else "Собираем лагерь    ·    Enter   В путь"),640,576,16,JADE,650)
  bar(331,586,618,3,(1.-s.rest/maxf(1,rest_count)) if camp_auto else (t-rest_start)/maxf(.1,rest_until-rest_start),JADE)
@@ -2408,10 +2584,17 @@ func draw_camp():
 func rest_test():
  step("new5")
  command("go")
- for i in 500:
-  if camp_auto:break
-  step("tick")
- assert(camp_auto and camping())
+ command("m")
+ command("c")
+ assert(not camping() and s.food==1)
+ var side="down" if s.crossing.side>0 else "up"
+ for i in int((s.crossing.length-16)/2):step(side)
+ for i in 10:
+  if s.crossing.atFire:break
+  step("right")
+ assert(s.crossing.atFire)
+ command("c")
+ assert(camping() and s.manualRest and s.food==0)
  var tile=Vector2(s.x,s.y)
  district.update_world(0.)
  assert(district.scene_id=="rest")
@@ -2435,25 +2618,15 @@ func rest_test():
   assert(district.actors[i].Head.get_active_material(0).shader==preload("res://enamel.gdshader"))
  assert(seen.size()==5)
  await get_tree().process_frame
- for i in 16:
-  if not camp_auto:break
-  step("tick")
-  assert(tile==Vector2(s.x,s.y))
- assert(not camp_auto)
- t+=2
- district.update_world(.01)
- assert(district.scene_id=="map")
- command("m")
- command("c")
- assert(camping() and s.manualRest)
- district.update_world(.01)
- await get_tree().process_frame
- assert(district.scene_id=="rest")
  command("enter")
  assert(not camping() and tile==Vector2(s.x,s.y))
+ district.update_world(.01)
+ assert(district.scene_id=="map")
+ step("left")
+ step("right")
  command("c")
  assert(not camping() and not s.manualRest)
- print("Camp PASS · auto, manual, five sprites, return, cooldown")
+ print("Camp PASS · manual, five sprites, return, spent hearth")
  get_tree().quit()
 
 # A modal pauses both simulation and travel without changing the player's pause setting.
@@ -2533,7 +2706,13 @@ func pack_action(op):
  if op in ["up","down"]:
   pack_pos+=1 if op=="down" else -1
  elif pack_page==3:return
- elif op.begins_with("hero"):pack_hero=int(op.right(1))
+ elif op.begins_with("hero"):
+  var choice=int(op.right(1))
+  if not Formation.walking(s.party[choice]):
+   pack_msg="Герой недоступен для примерки"
+   queue_redraw()
+   return
+  pack_hero=choice
  elif op.begins_with("row"):pack_pos=int(op.substr(3))
  elif op.begins_with("filter"):
   var i=int(op.right(1))
@@ -2567,7 +2746,8 @@ func pack_input(e):
  var click=e is InputEventMouseButton and e.pressed
  if not pack_open:
   if key not in [KEY_U,KEY_O]:return false
-  pack_hero=clampi(slot,0,4)
+  pack_hero=Formation.next_slot(s.party,slot,1)
+  if pack_hero<0:return true
   pack_msg=""
   pack_open=true
   orientation=0
@@ -2610,7 +2790,10 @@ func draw_inventory():
  if pack_page==3:
   draw_outing()
   return
- for i in 5:pack_button(Rect2(43+i*240,94,230,41),str(i+1)+"   "+s.party[i].name+" · "+s.party[i].role,"hero"+str(i),i==pack_hero)
+ for i in 5:
+  var member=s.party[i]
+  var role=member.role if Formation.walking(member) else ("Погиб" if member.get("dead",false) else "Без сознания")
+  pack_button(Rect2(43+i*240,94,230,41),str(i+1)+"   "+member.name+" · "+role,"hero"+str(i),i==pack_hero)
  for i in 3:pack_button(Rect2(43+i*175,151,168,36),["F  ","M  ","T  "][i]+pack_choices[i][pack_filters[i]],"filter"+str(i),pack_filters[i]!=0)
  var first=clampi(pack_pos-3,0,maxi(0,pack_rows.size()-7))
  for i in range(first,mini(pack_rows.size(),first+7)):
@@ -2619,18 +2802,20 @@ func draw_inventory():
   var r=Rect2(43,y,518,52)
   pack_buttons.append([r,"row"+str(i)])
   box(r,JADE if i==pack_pos else Color("39344a"),Color("16303d") if i==pack_pos else INK)
-  txt(row.title,56,y+21,16,GOLD if row.lock else IVORY,495)
+  icons.item(self,row.title,56,y+21,16,GOLD if row.lock else IVORY,495)
   var source=s.party[int(row.owner)].name if row.owner>=0 else row.role
-  txt(("Защита   ·   " if row.lock else "")+source+"   /   "+row.slot+"    "+row.magic,56,y+43,14,JADE,488)
+  txt(("Защита   ·   " if row.lock else "")+source+"   /   "+row.slot+"   ·   %d%%   "%row.get("durability",100)+row.magic,56,y+43,14,JADE,488)
  if not pack_rows:
   center("Нет вещей по этому выбору",300,340,19,GOLD,500)
  else:txt("↑ ↓   %d из %d      ·      Tab   Разделы"%[pack_pos+1,pack_rows.size()],50,622,16,JADE)
  if pack_trial:
   var row=pack_rows[pack_pos]
   txt("НАДЕТО",590,171,14,JADE)
+  var condition=row.get("durability",100)
+  txt("Прочность %d%%   ·   Починка в кузнице [Q]"%condition,849,171,14,Color("f28b73") if condition<=50 else JADE,392)
   txt(pack_trial.wear,590,197,17,IVORY,636)
   txt("ЛЕГЕНДА    "+row.legend if row.get("legend","") else "ВЫБРАНО     "+row.magic,590,229,14,GOLD,641)
-  txt(row.title,590,255,17,IVORY,636)
+  icons.item(self,row.title,590,255,17,IVORY,636)
   angle_image(orientation,Vector2(748,409),2.16)
   pack_button(Rect2(605,549,56,36),"←","left")
   center("Ракурс  %d / 8"%(orientation+1),744,573,16,IVORY,154)
@@ -2668,7 +2853,12 @@ func draw_outing():
  txt("Пепел  +%d      Сердца  +%d      Разобрано  %d      Потеряно пепла  %d"%[o.Ash,o.Hearts,o.Salvaged,o.LostAsh],52,322,16,JADE,1100)
  txt("Состояние при возвращении",52,357,20,GOLD)
  for i in o.Health.size():txt(o.Health[i],52,396+i*39,17,IVORY,470)
- txt("Потрачено провизии   ·   %d"%o.Used,52,624,17,JADE)
+ if o.get("March",0)+o.get("Battle",0)+o.get("Rest",0)>0:
+  txt("Ходы    ·    путь %d    бой %d    отдых %d"%[o.March,o.Battle,o.Rest],637,143,17,JADE,590)
+  txt("После похода    ·    храм %d    ночлег %d зол."%[o.Church,o.Lodging],637,182,17,IVORY,590)
+  txt("Навыки %d  ·  Затраты %d MP  ·  Погибло %d"%[o.Skills,o.SkillMP,o.Deaths],52,584,16,GOLD,475)
+  txt("Зелья    HP %d    MP %d    Стресс %d    Из резерва %d"%[o.Healing,o.Mana,o.Calming,o.Shared],52,611,15,IVORY,480)
+ txt("Потрачено провизии   ·   %d"%o.Used,52,638,16,JADE)
  txt("Находки   ·   %d     ↑ ↓"%pack_rows.size(),555,352,20,GOLD)
  for i in range(pack_pos,mini(pack_rows.size(),pack_pos+9)):txt(pack_rows[i],555,396+31*(i-pack_pos),16,IVORY,660)
  center("Tab   Разделы       ·       Esc   Вернуться в игру",640,679,16,JADE,1000)

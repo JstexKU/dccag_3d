@@ -36,6 +36,9 @@ func (m *Model) legendAt(o *crossroads) legend {
 }
 
 func (m *Model) taleView() J {
+	if m.pledgePending() {
+		return m.pledgeView()
+	}
 	c := &m.Chronicle
 	o := c.Offer
 	if o == nil {
@@ -80,13 +83,27 @@ func (m *Model) chronicleView() J {
 	for i, h := range m.Party {
 		for j := i + 1; j < len(m.Party); j++ {
 			n := c.Bonds[pair(h, m.Party[j])]
-			bonds = append(bonds, J{"left": i, "right": j, "label": trust(n), "rank": n})
+			row := J{"left": i, "right": j, "label": trust(n), "rank": n}
+			p := pair(h, m.Party[j])
+			if memory := c.Memories[p]; memory != nil {
+				k := bondSide(p, h.RosterID)
+				row["history"] = fmt.Sprintf("Побед %d   ·   Испытаний страхом %d   ·   Конфликтов %d", memory.Wins, memory.Fear, memory.Conflicts)
+				row["rescues"] = []int{memory.Saved[k], memory.Saved[1-k]}
+				row["ready"] = []bool{memory.Ready[k], memory.Ready[1-k]}
+			}
+			bonds = append(bonds, row)
 		}
 	}
-	return J{"lords": m.Regalia.lordView(), "seal": m.Regalia.Seal, "items": items, "worn": c.Worn, "bonds": bonds, "entries": c.Entries, "vow": m.promise()}
+	return J{"memorial": m.memorial(), "lords": m.Regalia.lordView(), "seal": m.Regalia.Seal, "items": items, "worn": c.Worn, "bonds": bonds, "entries": c.Entries, "vow": m.promise()}
 }
 
 func (m *Model) validChronicle() bool {
+	if m.Chronicle.Personal != nil {
+		i, j := m.pledgePair()
+		if i < 0 || j < 0 || i == j || m.InTown || !m.owesGuard(m.Party[i], m.Party[j]) || m.pledgePending() && (m.Combat != nil || m.Chronicle.Offer != nil) {
+			return false
+		}
+	}
 	c := &m.Chronicle
 	if c.Worn < 0 || c.Worn > biomeCount || c.Worn > 0 && !c.Collection[c.Worn-1] || len(c.Entries) > 20 {
 		return false
@@ -111,24 +128,4 @@ func (m *Model) validChronicle() bool {
 		}
 	}
 	return true
-}
-
-func (m *Model) bondVictory() {
-	p := m.Combat.SavedPair
-	if p[0] == 0 {
-		return
-	}
-	var a, b *Hero
-	for _, h := range m.Party {
-		if h.RosterID == p[0] {
-			a = h
-		}
-		if h.RosterID == p[1] {
-			b = h
-		}
-	}
-	if a == nil || b == nil || !a.fit() || !b.fit() || m.Chronicle.Bonds[p] >= 2 || m.Training {
-		return
-	}
-	m.Chronicle.record(fmt.Sprintf("Спасение   /   %s и %s   ·   %s", a.DisplayName(m.Lang), b.DisplayName(m.Lang), trust(m.Chronicle.shift(a, b, 1))))
 }

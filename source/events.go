@@ -143,7 +143,7 @@ func (m *Model) eventIdol() {
 
 	dmg := max(6, h.HP*25/100)
 	dmg = max(0, min(dmg, h.HP-1)) // проклятие идола не убивает напрямую
-	h.HP -= dmg
+	h.loseHP(dmg)
 	h.Feats.DamageTaken += dmg
 	const curseStress = 35
 	m.addEvent(logDanger, "event.idol_curse", name, dmg, curseStress)
@@ -188,7 +188,7 @@ func (m *Model) eventVault() {
 	case brute != nil:
 		dmg := 8 + m.Floor
 		dmg = max(0, min(dmg, brute.HP-1))
-		brute.HP -= dmg
+		brute.loseHP(dmg)
 		brute.Feats.DamageTaken += dmg
 		gold := int(float64(20+m.Floor*4) * m.goldMult())
 		m.Gold += gold

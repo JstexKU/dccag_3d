@@ -70,8 +70,11 @@ func (m *Model) triage(h *Hero) *Hero {
 		if c := m.Combat; c != nil && c.Charged && !c.Evacuated && !m.Vigil.Candle && i == c.Marked {
 			score += 22
 		}
-		if h != a {
+		if h != a && a.HP*4 > a.MaxHP {
 			score += 2 * m.Chronicle.Bonds[pair(h, a)]
+			if m.owesGuard(h, a) {
+				score += 2
+			}
 		}
 		if score > bestScore {
 			best, bestScore = a, score
@@ -84,7 +87,9 @@ func (m *Model) noteHealing(h, a *Hero) {
 		return
 	}
 	line := a.DisplayName(m.Lang) + ", держись. Сейчас перевяжу."
-	if m.Chronicle.Bonds[pair(h, a)] > 0 {
+	if m.owesGuard(h, a) {
+		line = a.DisplayName(m.Lang) + ", помню, как ты меня выручил."
+	} else if m.Chronicle.Bonds[pair(h, a)] > 0 {
 		line = a.DisplayName(m.Lang) + ", мы вместе. Дыши ровно."
 	}
 	m.tell(h, "Лечение", line, fmt.Sprintf("После лечения у союзника %d из %d HP.", a.HP, a.MaxHP))
@@ -106,6 +111,7 @@ func (m *Model) attackPlan(h *Hero) *Monster {
 		}
 	}
 	// A wounded opponent about to fall usually takes precedence over a combo.
+	next := m.nextAttacker(h)
 	finish := max(4, h.TotalAtk()/2)
 	best := -1
 	for _, a := range c.Pack.Members {
@@ -115,6 +121,9 @@ func (m *Model) attackPlan(h *Hero) *Monster {
 		value := 0
 		if a.HP <= finish {
 			value += 65
+			if a == next {
+				value += 15
+			}
 		}
 		combo := comboFor(h, a) != ""
 		if combo {
@@ -130,6 +139,10 @@ func (m *Model) attackPlan(h *Hero) *Monster {
 			if a.HP <= h.TotalAtk()+4 {
 				value += 44
 			}
+		}
+		// Poison resolves before a monster attacks. Save the strike for a live threat.
+		if m.poisonWillFinish(a) {
+			value = -1
 		}
 		if value > best || value == best && a.HP < focus.HP {
 			best, focus = value, a
@@ -148,25 +161,22 @@ func (m *Model) partyAction(h *Hero, target *Monster) ManualCmd {
 	}
 	// Don't spend a healer's turn or reserve on a minor finish if someone
 	// needs that turn more. Leave resurrection priority to the class itself.
-	if h.Class == ClassCleric {
-		for _, a := range m.Party {
-			if a.IsDowned && !a.IsDead && h.MP >= m.skillPrice(h)+4 && h.ReviveCooldown <= 0 {
-				return ManualCmd{}
+	if m.readyToRevive(h) {
+		return ManualCmd{}
+	}
+	patient := m.triage(h)
+	if a := patient; a != nil {
+		if m.canHeal(h) {
+			return ManualCmd{}
+		}
+		if a != h && h.Affliction != AfflictionSelfish && a.HP*100 <= a.MaxHP*m.Tactics.PotionHPPct {
+			if cmd := m.planAid(h, a); cmd.Kind != CmdNone {
+				return cmd
 			}
 		}
 	}
-	if a := m.triage(h); a != nil {
-		if h.MP >= m.skillPrice(h) && (h.Class == ClassPaladin || h.Class == ClassCleric && h.Affliction != AfflictionSelfish) {
-			return ManualCmd{}
-		}
-		if a != h && a.HP*4 <= a.MaxHP && h.Affliction != AfflictionSelfish && a.HP*100 <= a.MaxHP*m.Tactics.PotionHPPct {
-			for i, p := range h.Potions {
-				if p != nil && p.Type == PotionHP && p.Power > 0 {
-					m.tell(h, "Помощь", a.DisplayName(m.Lang)+", бери моё зелье!", fmt.Sprintf("У союзника %d из %d HP. Трачу ход на помощь.", a.HP, a.MaxHP))
-					return ManualCmd{Kind: CmdPotion, Target: a, PotionIdx: i}
-				}
-			}
-		}
+	if a := m.guardPartner(h); a != nil && h.Affliction != AfflictionSelfish && (patient == nil || patient == a) && !c.Charged && m.needsPartnerGuard(h, a) {
+		return ManualCmd{Kind: CmdReturnGuard, Target: a}
 	}
 	if c.Pack.LivingCount() > 1 && c.Pack.Members[0].Hunter == bastion && target.Hunter == 0 {
 		m.tell(h, "Цель", "Сначала скелет. Он держит щит!", "Пока жив скелет, Бастион получает половину урона.")
@@ -235,6 +245,9 @@ func (m *Model) intervene(h *Hero) ManualCmdKind {
 		}
 		if a != victim {
 			score += 3 * m.Chronicle.Bonds[pair(a, victim)]
+			if m.owesGuard(a, victim) {
+				score += 3
+			}
 		}
 		if a.Role.CanGuard {
 			score += 3

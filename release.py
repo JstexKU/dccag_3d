@@ -1,10 +1,15 @@
 """Build the portable desktop ZIP, and optionally the developer archive."""
 import argparse
+import re
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.51.1"
+PROJECT = (ROOT / "game/project.godot").read_text(encoding="utf-8")
+version = re.search(r'^config/version="(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)"$', PROJECT, re.M)
+if not version:
+    raise ValueError("Missing or invalid config/version in game/project.godot")
+VERSION = version[1]
 REVIEW = {"turntable.gd", "pose_contacts.gd", "workshop.gd"}
 EXCLUDED = {".godot", ".git", "__pycache__", "runtime"}
 
@@ -56,6 +61,19 @@ def build(args, dev=False):
     for src in files.values():
         if not src.is_file():
             raise FileNotFoundError(src)
+    if not dev:
+        # Literal Godot dependencies can be missing even when tests pass in the checkout.
+        for path, src in files.items():
+            if src.suffix not in {".gd", ".tscn", ".godot", ".gdshader", ".tres"}:
+                continue
+            for ref in re.findall(r"""res://([\w./-]+\.\w+)["']""", src.read_text(encoding="utf-8")):
+                if ref == "dccag-core.exe" and not windows:
+                    continue
+                if "game/" + ref not in files:
+                    raise FileNotFoundError(f"{path} requires res://{ref}")
+    if args.check_only:
+        print(f"{name.name}: {len(files)} files checked, no archive written")
+        return
     temp = name.with_suffix(".zip.tmp")
     try:
         with ZipFile(temp, "w", compression=ZIP_DEFLATED, compresslevel=3) as archive:
@@ -73,6 +91,7 @@ def build(args, dev=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--check-only", action="store_true", help="Validate inputs without writing a ZIP")
     parser.add_argument("--play-only", action="store_true")
     parser.add_argument("--platform", choices=("linux", "windows"), default="linux")
     parser.add_argument("--core", type=Path, help="Prebuilt game core for the target system")

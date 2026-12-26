@@ -45,7 +45,7 @@ func (h BlackHunt) pending() bool { return h.Stage == crossroadsHunt || h.Stage 
 
 func (m *Model) huntAvailable() bool {
 	c := &m.Crossing
-	return m.State == StatePlaying && !m.InTown && !m.Training && m.Hunt.Stage == "" && !c.HuntPaid && !c.Passed && c.Fork.X > 0 && m.PartyPos == c.Fork && m.Combat == nil && m.Site == "" && m.Vigil.Stage == "" && !m.Vigil.Seen && !m.Journey.Summary && m.Chronicle.Offer == nil && m.Chronicle.Vow == nil && m.RestTurnsLeft == 0
+	return m.State == StatePlaying && !m.InTown && !m.Training && m.Hunt.Stage == "" && !c.HuntPaid && !c.Passed && c.Fork.X > 0 && m.PartyPos == c.Fork && m.Combat == nil && m.Site == "" && m.Vigil.Stage == "" && !m.Vigil.Seen && !m.Journey.Summary && !m.pledgePending() && m.Chronicle.Offer == nil && m.Chronicle.Vow == nil && m.RestTurnsLeft == 0
 }
 
 func (m *Model) huntMark(seed int64) int {
@@ -215,7 +215,7 @@ func (m *Model) hunterHit(a *Monster, v *Hero, d int) {
 		m.hpEvent(a, "heal")
 	case hoarfrost:
 		cost := min(5, v.MP)
-		v.MP -= cost
+		v.spendMP(cost)
 		m.emitBattle(a.ID, -1-m.heroIndex(v), "drain", cost)
 	}
 }

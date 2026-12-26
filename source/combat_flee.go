@@ -17,6 +17,7 @@ func (m *Model) shouldForceRetreatFromCombat(reason RetreatReason) bool {
 func (m *Model) forceRetreatToTown(reason RetreatReason) {
 	m.returnCall(reason)
 	m.Stats.EmergencyRetreats++
+	m.Combat.Pack.RepelledParty = true
 
 	// Штраф −20% золота за паническое бегство
 	goldPenalty := int(float64(m.Gold) * 0.20)
@@ -93,75 +94,11 @@ func (m *Model) attemptFlee() {
 	roll := m.randomSource().Intn(100)
 	if roll < chance {
 		m.Stats.FleeSuccesses++
+		m.Combat.Pack.RepelledParty = true
 		m.addEvent(logHeal, "combat.log.flee_success")
 
-		var survivors []*Hero
-		var downed []*Hero
-		for _, h := range m.Party {
-			if !h.IsDead && !h.IsDowned {
-				survivors = append(survivors, h)
-			} else if h.IsDowned && !h.IsDead {
-				downed = append(downed, h)
-			}
-		}
-
-		carryCapacity := len(survivors)
-		if len(downed) > 0 {
-			// Эвристическая сортировка поверженных по ценности
-			sort.Slice(downed, func(i, j int) bool {
-				score := func(hero *Hero) int {
-					if hero.IsLeader {
-						return 1 << 20 // лидера выносят первым
-					}
-					s := hero.Mutations.Total()*200 + hero.Level*50
-					if hero.Class == ClassTank || hero.Class == ClassPaladin {
-						s += 400
-					} else if hero.Class == ClassCleric || hero.Class == ClassBard {
-						s += 300
-					}
-					return s
-				}
-				return score(downed[i]) > score(downed[j])
-			})
-
-			rescuedCount := 0
-			for i, hero := range downed {
-				if i < carryCapacity || hero.IsLeader {
-					// Проверка 80% / 20%: донесут ли тяжелораненого бойца сквозь хаос отступления.
-					// Лидера не бросают: его доносят всегда.
-					if hero.IsLeader || m.randomSource().Intn(100) < 80 {
-						hero.HP = 0
-						hero.IsDowned = true // Тело спасено, ждет помощи в Храме
-						rescuedCount++
-					} else {
-						// 20% неудача при выносе
-						hero.IsDead = true
-						hero.LostInAbyss = true
-						hero.DeathCauseCode = "combat.log.evac_failed"
-						hero.CauseOfDeath = T(m.Lang, "combat.log.evac_failed")
-						m.recordFallenHero(hero)
-						m.addEvent(logDanger, "combat.log.evac_drop", hero.DisplayName(m.Lang))
-					}
-				} else {
-					// Не хватило свободных рук
-					hero.IsDead = true
-					hero.LostInAbyss = true
-					hero.DeathCauseCode = "combat.log.left_in_abyss"
-					hero.CauseOfDeath = T(m.Lang, "combat.log.left_in_abyss")
-					m.recordFallenHero(hero)
-				}
-			}
-
-			if rescuedCount > 0 {
-				m.addEvent(logAltar, "combat.log.evacuation", rescuedCount)
-			}
-			if len(downed) > rescuedCount {
-				m.addEvent(logDanger, "combat.log.left_behind", len(downed)-rescuedCount)
-			}
-		}
-
 		m.Combat = nil
-		m.enterTown(RetreatLowHP)
+		m.returnToTown(RetreatLowHP, true)
 		m.TownDialog = T(m.Lang, "combat.log.retreat_dialog")
 		m.addEvent(logDanger, "combat.log.retreat_town")
 	} else {
@@ -173,7 +110,7 @@ func (m *Model) attemptFlee() {
 				if chipDamage < 2 {
 					chipDamage = 2
 				}
-				h.HP -= chipDamage
+				h.loseHP(chipDamage)
 				m.hpEvent(h, "escape")
 				h.Feats.DamageTaken += chipDamage
 				m.addStress(h, 15)
@@ -195,5 +132,68 @@ func (m *Model) attemptFlee() {
 			}
 		}
 		m.Combat.FleeCooldown = 8
+	}
+}
+
+// rescueOrder is shared by the march preview and all town returns.
+// Equal scores preserve roster order.
+func (m *Model) rescueOrder() (int, []*Hero) {
+	var downed []*Hero
+	carriers := 0
+	for _, h := range m.Party {
+		if h.IsDead || h.LostInAbyss {
+			continue
+		}
+		if h.IsDowned {
+			downed = append(downed, h)
+		} else if h.HP > 0 {
+			carriers++
+		}
+	}
+	score := func(h *Hero) int {
+		s := h.Mutations.Total()*200 + h.Level*50
+		switch h.Class {
+		case ClassTank, ClassPaladin:
+			s += 400
+		case ClassCleric, ClassBard:
+			s += 300
+		}
+		return s
+	}
+	if len(downed) > 1 {
+		sort.SliceStable(downed, func(i, j int) bool {
+			if downed[i].IsLeader != downed[j].IsLeader {
+				return downed[i].IsLeader
+			}
+			return score(downed[i]) > score(downed[j])
+		})
+	}
+	return carriers, downed
+}
+
+func (m *Model) evacuate(flee bool) {
+	carriers, downed := m.rescueOrder()
+	rescued := 0
+	for i, h := range downed {
+		cause := "combat.log.left_in_abyss"
+		if h.IsLeader || i < carriers {
+			// Only the flee action risks dropping a passenger during pursuit.
+			if h.IsLeader || !flee || m.randomSource().Intn(100) < 80 {
+				rescued++
+				continue
+			}
+			cause = "combat.log.evac_failed"
+			m.addEvent(logDanger, "combat.log.evac_drop", h.DisplayName(m.Lang))
+		}
+		h.LostInAbyss = true
+		h.DeathCauseCode = cause
+		h.CauseOfDeath = T(m.Lang, cause)
+		m.recordFallenHero(h)
+	}
+	if rescued > 0 {
+		m.addEvent(logAltar, "combat.log.evacuation", rescued)
+	}
+	if lost := len(downed) - rescued; lost > 0 {
+		m.addEvent(logDanger, "combat.log.left_behind", lost)
 	}
 }

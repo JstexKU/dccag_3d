@@ -131,11 +131,11 @@ func (m *Model) sweep(a *Monster) {
 		}
 		damage = min(damage, max(0, h.HP-1))
 		if mana > 0 {
-			h.MP = max(0, h.MP-mana)
+			h.spendMP(min(h.MP,mana))
 			m.emitBattle(a.ID, -1-i, "drain", 0)
 		}
 		if damage > 0 {
-			h.HP -= damage
+			h.loseHP(damage)
 			h.Feats.DamageTaken += damage
 			m.hpEvent(h, "wave")
 			if a.Lord == willow && c.Rite.Second {

@@ -82,7 +82,9 @@ func (m *Model) GenerateAlchemistOffers() []AlchemistOffer {
 		maxPots := m.MaxPotionSlots()
 		if h.HasFreePotionSlot(maxPots) {
 			pType := PotionHP
-			if h.Stress > 30 || h.Affliction != AfflictionNone {
+			if !m.Tactics.ClassicPilot {
+				pType,_=m.supplyChoice(h)
+			} else if h.Stress > 30 || h.distressed() {
 				pType = PotionStress
 			} else if h.Class == ClassMage || h.Class == ClassCleric || h.Class == ClassWarlock || h.Class == ClassBard {
 				pType = PotionMP

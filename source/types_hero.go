@@ -381,8 +381,10 @@ type HeroHeroics struct {
 }
 
 type Hero struct {
+	Injury                       Injury
 	Recruit                      int
 	RosterID                     int
+	FieldTurns, ReserveTurns     int
 	Specialty, Planned, Retrains int
 	NameKey                      string
 	CustomName                   string
@@ -432,6 +434,7 @@ type Hero struct {
 	Chest  *EquipItem
 	Legs   *EquipItem
 
+	Use     SupplyUse
 	Potions []*Potion
 }
 
@@ -603,6 +606,9 @@ func (h *Hero) TotalSpeed() int {
 				spd++
 			}
 		}
+	}
+	if h.Injury.Kind == "fracture" {
+		spd -= 3
 	}
 	if spd < 1 {
 		spd = 1

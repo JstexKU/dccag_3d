@@ -149,7 +149,8 @@ func present(world,t):
  world.sun.light_color=Color("aaaac5")
  world.sun.light_energy=.45
  cam.environment.ambient_light_energy=.29
- tint=Color("c49aff") if o.rare!="" else Color(g.signs.data.regions[int(o.prize)].Tint).lerp(Color("43e9db"),.5)
+ if o.get("personal",false):tint=Color("d9a95c")
+ else:tint=Color("c49aff") if o.rare!="" else Color(g.signs.data.regions[int(o.prize)].Tint).lerp(Color("43e9db"),.5)
  glass.albedo_color=tint*.46
  glass.emission=tint*.43
  rim.emission=tint

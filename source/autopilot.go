@@ -39,6 +39,10 @@ func (m *Model) evaluateRetreat() RetreatReason {
 			return RetreatQuestDone
 		}
 	}
+	// A march order must never trigger the paid emergency escape in combat.
+	if m.adaptive() && m.PilotWithdraw && m.Combat == nil {
+		return RetreatLowHP
+	}
 	if m.Training && m.trainingFinished() {
 		return RetreatTrainingDone
 	}
@@ -121,9 +125,11 @@ func (m *Model) shouldSeekFountain(urgency HealingUrgency) bool {
 	return false
 }
 
-func (m *Model) isMonsterNearby() bool {
-	for y := m.PartyPos.Y - 3; y <= m.PartyPos.Y+3; y++ {
-		for x := m.PartyPos.X - 3; x <= m.PartyPos.X+3; x++ {
+func (m *Model) isMonsterNearby() bool { return m.monstersNear(m.PartyPos) }
+
+func (m *Model) monstersNear(pos Point) bool {
+	for y := pos.Y - 3; y <= pos.Y+3; y++ {
+		for x := pos.X - 3; x <= pos.X+3; x++ {
 			if x < 0 || x >= m.MapWidth || y < 0 || y >= m.MapHeight {
 				continue
 			}
@@ -150,29 +156,42 @@ func (m *Model) hasUndergearedHeroes() bool {
 }
 
 func (m *Model) findEmergencyStep(targetTile Tile) (Point, bool) {
-	return m.firstDungeonStep(dungeonBFSDirections[:], false, false, func(_ Point, t Tile) bool {
+	dirs := dungeonBFSDirections[:]
+	if step, ok := m.firstDungeonStep(dirs, false, false, func(_ Point, t Tile) bool {
 		return t == targetTile
-	})
+	}); ok {
+		return step, true
+	}
+	return m.firstDungeonStep(dirs, false, false, m.isFrontier)
 }
 
-// explorationRatio возвращает процент исследованных проходимых клеток (0.0..1.0)
+// Незнакомая клетка за границей разведки может оказаться и стеной.
+func (m *Model) isFrontier(p Point, _ Tile) bool {
+	for _, d := range dungeonBFSDirections {
+		x, y := p.X+d.X, p.Y+d.Y
+		if x >= 0 && x < m.MapWidth && y >= 0 && y < m.MapHeight && !m.Explored[y][x] {
+			return true
+		}
+	}
+	return false
+}
+
+// Оценка для автопилота по площади карты, включая открытые стены.
+// Условия задания на топографию проверяются отдельно при спуске.
 func (m *Model) explorationRatio() float64 {
-	totalWalkable := 0
-	exploredWalkable := 0
-	for y := 0; y < m.MapHeight; y++ {
-		for x := 0; x < m.MapWidth; x++ {
-			if m.Grid[y][x] != TileWall {
-				totalWalkable++
-				if m.Explored[y][x] {
-					exploredWalkable++
-				}
+	area := m.MapWidth * m.MapHeight
+	if area == 0 {
+		return 1
+	}
+	known := 0
+	for _, row := range m.Explored {
+		for _, seen := range row {
+			if seen {
+				known++
 			}
 		}
 	}
-	if totalWalkable == 0 {
-		return 1.0
-	}
-	return float64(exploredWalkable) / float64(totalWalkable)
+	return float64(known) / float64(area)
 }
 
 // lastTravelDirection uses the previous distinct adjacent position, not the
@@ -199,6 +218,14 @@ func (m *Model) lastTravelDirection() Point {
 
 func (m *Model) findNextStep() Point {
 	retreatReason := m.evaluateRetreat()
+	next := m.planMarch(retreatReason)
+	if retreatReason == RetreatNone && m.adaptive() && m.Packs[next] != nil {
+		return m.screenEncounter(next)
+	}
+	return next
+}
+
+func (m *Model) planMarch(retreatReason RetreatReason) Point {
 	retreat := retreatReason != RetreatNone
 	urgency := m.evaluateHealingUrgency()
 	seekingFountain := m.shouldSeekFountain(urgency)
@@ -219,8 +246,9 @@ func (m *Model) findNextStep() Point {
 	}
 	searchDirs = append(searchDirs, Point{-lastDir.X, -lastDir.Y})
 
+	routes := m.marchRoutes(searchDirs)
 	findPath := func(avoidMonsters bool, targetCondition func(Point, Tile) bool) (Point, bool) {
-		return m.firstDungeonStep(searchDirs, true, avoidMonsters, targetCondition)
+		return routes.find(routeRules{normal: true, avoidMonsters: avoidMonsters}, targetCondition)
 	}
 
 	// 1. Отступление к выходу при критическом уроне/стрессе/полной сумке
@@ -255,7 +283,14 @@ func (m *Model) findNextStep() Point {
 	}
 
 	if m.adaptive() && !forceDeeper && !retreat && !bagFull && !seekingFountain && m.Hunt.Stage == "" && m.Vigil.Stage == "" {
-		if step, ok := m.nearbyErrand(searchDirs); ok {
+		if m.provisions > 0 && m.partyNeedsRest() && m.wantsCamp() {
+			if step, ok := routes.find(routeRules{normal: true, avoidMonsters: true, errand: true, limit: 8}, func(p Point, t Tile) bool {
+				return t == TileHearth && m.Explored[p.Y][p.X] && !m.UsedCamps[campSite{m.Floor, p}] && !m.monstersNear(p)
+			}); ok {
+				return step
+			}
+		}
+		if step, ok := routes.nearbyErrand(); ok {
 			return step
 		}
 	}
@@ -283,8 +318,8 @@ func (m *Model) findNextStep() Point {
 		hasPurgeQuest := (m.CurrentQuest.Type == QuestPurgeBiome && !m.CurrentQuest.Completed)
 
 		// Монстров бьем, если открыты (при зачистке или тренировке — обязательно)
-		if _, hasPack := m.Packs[p]; hasPack {
-			return !needsGear || hasPurgeQuest || m.Training
+		if pack := m.Packs[p]; pack != nil {
+			return hasPurgeQuest || m.Training || (!needsGear && (routes.danger[p] == 0 || m.CurrentQuest.hunts(pack)))
 		}
 
 		if seekingFountain && t == TileAltar {
@@ -315,67 +350,33 @@ func (m *Model) findNextStep() Point {
 	}
 
 	// 5. РЕЖИМ ИССЛЕДОВАТЕЛЯ (Frontier Exploration):
-	exploredPct := m.explorationRatio()
-	hasPurgeTargets := (m.CurrentQuest.Type == QuestPurgeBiome && !m.CurrentQuest.Completed && len(m.Packs) > 0)
-	hasTrainingTargets := (m.Training && len(m.Packs) > 0)
-	needMoreExploration := (exploredPct < 0.65 || hasPurgeTargets || hasTrainingTargets) && !forceDeeper && !bagFull
-
-	isFrontier := func(p Point, t Tile) bool {
-		if !m.Explored[p.Y][p.X] || t == TileWall {
-			return false
+	purge := m.CurrentQuest.Type == QuestPurgeBiome && !m.CurrentQuest.Completed
+	training := m.isAutoTraining()
+	exploreFirst := !forceDeeper && !bagFull && (purge || training || m.explorationRatio() < 0.65)
+	explore := func() (Point, bool) {
+		if step, ok := findPath(true, m.isFrontier); ok {
+			return step, true
 		}
-		dirs := []Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
-		for _, d := range dirs {
-			nx, ny := p.X+d.X, p.Y+d.Y
-			if nx >= 0 && nx < m.MapWidth && ny >= 0 && ny < m.MapHeight {
-				if !m.Explored[ny][nx] && m.Grid[ny][nx] != TileWall {
-					return true
-				}
-			}
-		}
-		return false
+		return findPath(false, m.isFrontier)
 	}
-
-	if needMoreExploration {
-		if step, found := findPath(true, isFrontier); found {
-			return step
-		}
-		if step, found := findPath(false, isFrontier); found {
+	if exploreFirst {
+		if step, ok := explore(); ok {
 			return step
 		}
 	}
 
-	// Если на тренировке или зачистке стаи стоят в неразведанной части, куда нет границы тумана, идём прямо к ним
-	if hasPurgeTargets || hasTrainingTargets {
-		if step, found := findPath(false, func(p Point, t Tile) bool {
-			_, hasPack := m.Packs[p]
-			return hasPack
-		}); found {
-			return step
-		}
+	// Оставшиеся стаи проверяет сама лестница при попытке спуска.
+	leaveTile := TileStairs
+	if training {
+		leaveTile = TileExit
 	}
-
-	// 6. СПУСК ПО ЛЕСТНИЦЕ:
-	if !hasPurgeTargets {
-		leaveTile := TileStairs
-		if m.Training && !m.ManualMode {
-			leaveTile = TileExit
-		}
-		step, found := findPath(false, func(p Point, t Tile) bool {
-			return m.Explored[p.Y][p.X] && t == leaveTile
-		})
-		if found {
-			return step
-		}
-	}
-
-	// 7. Если лестница ещё не найдена в разведанной зоне, продолжаем открывать остатки карты
-	if step, found := findPath(true, isFrontier); found {
+	if step, ok := findPath(false, func(_ Point, t Tile) bool { return t == leaveTile }); ok {
 		return step
 	}
-	if step, found := findPath(false, isFrontier); found {
-		return step
+	if !exploreFirst {
+		if step, ok := explore(); ok {
+			return step
+		}
 	}
-
 	return m.PartyPos
 }

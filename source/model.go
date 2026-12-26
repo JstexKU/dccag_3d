@@ -44,6 +44,9 @@ type Model struct {
 	Decisions          []Decision
 	FieldNotes         []FieldNote
 	PilotCamp          int
+	PotionReserve      []*Potion
+	ClassDemand        map[HeroClass][3]int
+	PilotWithdraw      bool
 	AutoPurchases      int
 	rejected           bool
 	confirmQuest       int
@@ -101,7 +104,8 @@ type Model struct {
 	TickGen          int  // поколение цепочки тиков: устаревшие тики игнорируются
 	Tactics          Tactics
 	ManualMode       bool // ручное управление: игрок ходит по карте и командует в бою
-	ManualLastCamp   int  // Stats.TotalSteps на момент последнего ручного привала
+	provisions       int  // Сохраняется в expedition.Food
+	UsedCamps        map[campSite]bool
 	MarketState      MarketServiceState
 	MagistrateState  MagistrateServiceState
 	ChurchState      ChurchServiceState

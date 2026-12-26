@@ -16,8 +16,12 @@ func main() {
 	var m Model
 	var seed int64 = 42
 	goal := -1
-	rations := 0
 	drafting := true
+	// Draft edits replace whole heroes. Keep the original slots, item IDs
+	// and random stream so cancelling also restores the next roll.
+	var original []*Hero
+	var originalSerial int
+	var originalDraws int64
 	scan := bufio.NewScanner(os.Stdin)
 	enc := json.NewEncoder(os.Stdout)
 	nextPackID := 0
@@ -39,12 +43,12 @@ func main() {
 				}
 				loaded = e
 				m = e.World
+				original = nil
 				m.placeCrypts()
 				if len(m.Surveyed) == 0 {
 					m.revealFog()
 				}
 				goal = e.Goal
-				rations = e.Food
 				nextPackID = e.Next
 				seed = e.Seed
 				drafting = e.Draft
@@ -53,7 +57,7 @@ func main() {
 				rotate = true
 			}
 			if strings.HasPrefix(k, "save ") && drawsSource != nil {
-				reply := checkpoint(path, k[5:], m, drawsSource, seed, goal, rations, nextPackID, drafting, rotate)
+				reply := checkpoint(path, k[5:], m, drawsSource, seed, goal, m.provisions, nextPackID, drafting, rotate)
 				if reply["ok"] == true {
 					rotate = true
 				}
@@ -62,11 +66,15 @@ func main() {
 			}
 		}
 		if strings.HasPrefix(k, "cityview ") {
-			enc.Encode(m.cityView(k, rations))
+			enc.Encode(m.cityView(k, m.provisions))
 			continue
 		}
 		if k == "chronicle" {
 			enc.Encode(m.chronicleView())
+			continue
+		}
+		if k == "metrics" {
+			enc.Encode(m.outingMetrics())
 			continue
 		}
 		if k == "atlas" {
@@ -104,7 +112,6 @@ func main() {
 			goal = -1
 		}
 		if strings.HasPrefix(k, "new") {
-			rations = 0
 			seed, _ = strconv.ParseInt(strings.TrimPrefix(k, "new"), 10, 64)
 			if seed == 0 {
 				seed = 42
@@ -118,6 +125,7 @@ func main() {
 			m.State = StatePlaying
 			m.InTown = true
 			drafting = true
+			original = nil
 			goal = -1
 			m.TownWalking = true
 			m.TownPhase = TownPhaseDepart
@@ -128,6 +136,8 @@ func main() {
 				m.Journey.Summary = false
 			case m.Journey.Summary:
 				result = "Enter · продолжить"
+			case m.pledgePending() && k != "m":
+				result = m.decidePledge(k)
 			case m.Hunt.pending() || strings.HasPrefix(k, "hunt "):
 				result = m.chooseHunt(k, seed)
 			case m.Chronicle.Offer != nil && k != "m":
@@ -141,17 +151,32 @@ func main() {
 			case m.Vigil.pending() && k != "m":
 				result = m.chooseBell(k)
 			case !drafting && strings.HasPrefix(k, "deal "):
-				result = m.trade(k, &rations)
+				result = m.trade(k, &m.provisions)
 			case !drafting && strings.HasPrefix(k, "path "):
 				result = m.pickPath(k)
 			case !drafting && strings.HasPrefix(k, "bag "):
 				result = m.changeGear(k)
+			case drafting && k == "edit begin" && original == nil:
+				original = append([]*Hero(nil), m.Party...)
+				originalSerial, originalDraws = m.City.Serial, drawsSource.N
+			case drafting && k == "edit cancel" && original != nil:
+				m.Party, m.City.Serial = original, originalSerial
+				drawsSource = stream(seed, originalDraws)
+				m.random = rand.New(drawsSource)
+				original = nil
+			case drafting && k == "edit accept":
+				original = nil
+			case drafting && k == "edit random":
+				m.Party = buildStartingPartyWithRNG(m.randomSource(), m.Legacy.SmithyLevel, nil)
+				m.Party[0].IsLeader = true
 			case drafting && strings.HasPrefix(k, "edit "):
 				m.editMember(k)
 			case k == "city" && m.InTown:
+				original = nil
 				drafting = false
 				m.ManualMode = true
 			case k == "go" && m.InTown:
+				original = nil
 				drafting = false
 				m.departFromTown(m.planDeparture())
 			case k == "route1" || k == "route2":
@@ -162,6 +187,8 @@ func main() {
 				result = m.interact(k == "offer")
 			case k == "rescue":
 				result = m.rescue()
+			case k == "partner":
+				m.orderPartnerGuard()
 			case k == "cover":
 				m.coverMarked()
 			case strings.HasPrefix(k, "focus "):
@@ -172,14 +199,12 @@ func main() {
 				if m.TownVisit {
 					if strings.HasPrefix(k, "order:") {
 						if idx, err := strconv.Atoi(k[6:]); err == nil {
-							result = m.confirmOrder(&rations, idx)
+							result = m.confirmOrder(&m.provisions, idx)
 						}
 					} else if m.TownPhase == TownPhaseGuild && k != "back" {
 						result = m.boardKey(k, &goal)
 					} else if k == "stock" && m.TownPhase == TownPhaseTavern {
-						if m.Gold >= 10 && rations < 8 {
-							m.Gold -= 10
-							rations++
+						if m.buyRation() {
 							result = "Провизия добавлена в рюкзак"
 						} else {
 							result = "Нужно 10 золота и место в рюкзаке"
@@ -202,18 +227,14 @@ func main() {
 			case k == "tick":
 				m.advanceAutomaticTick(m.TickGen)
 			case !m.InTown:
-				last := m.ManualLastCamp
+				before := m.provisions
+				if k == "c" && m.manualDungeon() && m.Combat == nil {
+					result = m.campBlock()
+				}
 				m.performManualAction(manualActionForKey(k))
-				manualRest = k == "c" && m.ManualLastCamp != last
-				if manualRest && rations > 0 {
-					for _, h := range m.Party {
-						if !h.IsDead && !h.IsDowned {
-							h.HP = min(h.MaxHP, h.HP+max(1, h.MaxHP/4))
-							h.MP = min(h.MaxMP, h.MP+max(1, h.MaxMP/4))
-						}
-					}
-					rations--
-					result = "Сытный привал · +25% HP и MP"
+				manualRest = k == "c" && m.provisions < before
+				if manualRest {
+					result = "Привал · −1 провизия"
 				}
 			}
 		}
@@ -232,7 +253,7 @@ func main() {
 		if m.State == StateDefeat && m.Vigil.Stage != "" {
 			m.endVigil()
 		}
-		m.trackOuting(loaded != nil, rations)
+		m.trackOuting(loaded != nil, m.provisions)
 		p := m.PartyPos
 		var grid []string
 		var survey []string
@@ -276,6 +297,12 @@ func main() {
 		for _, h := range m.Party {
 			party = append(party, m.heroCard(h))
 		}
+		carriers, passengers := m.rescueOrder()
+		for rank, h := range passengers {
+			card := party[m.heroIndex(h)]
+			card["rescueRank"] = rank
+			card["noCarrier"] = !m.InTown && rank >= carriers
+		}
 		round := 0
 		if c := m.Combat; c != nil {
 			round = c.Round
@@ -310,7 +337,17 @@ func main() {
 		if m.InTown && m.TownVisit && !m.ManualMode {
 			service = J{"before": m.entryGold, "rows": m.receipts, "leaving": m.TownLeaving, "summary": m.autoSummary()}
 		}
-		reply := J{"orders": m.orderRows(&rations), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": rations, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
+		reply := J{"orders": m.orderRows(&m.provisions), "sharedPotions": m.reserveCards(), "camp": m.campHint(), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": m.provisions, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
+		if a := m.manualPartner(); a != nil {
+			reply["partner"] = a.DisplayName(m.Lang)
+		}
+		if m.awaitingCommand() && m.Combat.PotionMenu {
+			for i, h := range m.Party {
+				if h == m.Combat.PotionTo {
+					reply["beltTarget"] = i
+				}
+			}
+		}
 		reply["hunt"] = m.huntView(seed)
 		reply["voice"] = m.fieldVoice()
 		reply["vigil"] = m.vigilInfo()
@@ -364,8 +401,10 @@ func (m *Model) heroCard(h *Hero) J {
 	}
 	items := []string{label, "—", "—", "—"}
 	forms := make([]int, 4)
+	durability := [4]int{-1, -1, -1, -1}
 	for i, piece := range []*EquipItem{h.Weapon, h.Head, h.Chest, h.Legs} {
 		if piece != nil {
+			durability[i] = 100 - piece.Wear
 			key := piece.BaseNameKey
 			forms[i], _ = strconv.Atoi(key[strings.LastIndexByte(key, '.')+1:])
 		}
@@ -375,5 +414,5 @@ func (m *Model) heroCard(h *Hero) J {
 			items[i+1] = piece.DisplayName(m.Lang)
 		}
 	}
-	return J{"guard": h.IsGuarding, "persona": h.nature(), "roster": h.RosterID, "paths": h.pathCards(), "path": h.Specialty, "planned": h.Planned, "tuition": h.tuition(), "guild": m.canRetrain(), "state": heroStatus(h), "cost": m.skillPrice(h), "wardrobe": wardrobe(h), "forms": forms, "items": items, "gear": equipment(h), "xp": h.Exp, "need": h.NextLevelExp(), "potions": len(h.Potions), "skin": skin, "style": w, "weapon": label, "sex": h.Gender, "class": h.Class, "lineage": h.RaceName(m.Lang), "name": h.DisplayName(m.Lang), "role": T(m.Lang, "class."+string(h.Class)+".name"), "race": h.Race, "hp": h.HP, "max": h.MaxHP, "mp": h.MP, "mana": h.MaxMP, "level": h.Level, "stress": h.Stress, "active": m.pendingHero() == h}
+	return J{"dead": h.IsDead, "downed": h.IsDowned, "injury": h.Injury.Kind, "injuryText": h.injuryText(), "durability": durability, "guard": h.IsGuarding, "persona": h.nature(), "reservePct": h.reservePercent(), "roster": h.RosterID, "paths": h.pathCards(), "path": h.Specialty, "planned": h.Planned, "tuition": h.tuition(), "guild": m.canRetrain(), "state": m.heroStatus(h), "cost": m.skillPrice(h), "wardrobe": wardrobe(h), "forms": forms, "items": items, "gear": equipment(h), "xp": h.Exp, "need": h.NextLevelExp(), "supplies": m.supplyCard(h), "potions": len(h.Potions), "skin": skin, "style": w, "weapon": label, "sex": h.Gender, "class": h.Class, "lineage": h.RaceName(m.Lang), "name": h.DisplayName(m.Lang), "role": T(m.Lang, "class."+string(h.Class)+".name"), "race": h.Race, "hp": h.HP, "max": h.MaxHP, "mp": h.MP, "mana": h.MaxMP, "level": h.Level, "stress": h.Stress, "active": m.pendingHero() == h}
 }

@@ -44,12 +44,13 @@ func CalculatePotionCost(basePrice, floor int) int {
 	return cost
 }
 
+const smallPotionPower = 20
+
 func createPotion(pType PotionType, size PotionSize, floor int) Potion {
 	baseCost := 40
-	power := 20
+	power := smallPotionPower
 	switch size {
 	case SizeSmall:
-		power = 20
 		baseCost = 35
 	case SizeMedium:
 		power = 45

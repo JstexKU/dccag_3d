@@ -210,7 +210,7 @@ func (m *Model) regionHit(a *Monster, h *Hero, dmg int) int {
 			}
 		case BiomeGrotto:
 			if !a.ChillWeak {
-				h.MP = max(0, h.MP-2)
+				h.spendMP(min(h.MP,2))
 			}
 		case BiomeInferno:
 			if h.Race != RaceDragonkin {
@@ -229,7 +229,7 @@ func (m *Model) regionHit(a *Monster, h *Hero, dmg int) int {
 				heal = max(1, a.MaxHP/20)
 			}
 		case BiomeArchives:
-			h.MP = max(0, h.MP-3)
+			h.spendMP(min(h.MP,3))
 		case BiomeMines:
 			a.Carpace = true
 		case BiomeSanctuary:

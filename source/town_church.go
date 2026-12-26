@@ -82,6 +82,9 @@ func (m *Model) ExecuteChurchAction(offer ChurchOffer) bool {
 	h := m.Party[offer.HeroIdx]
 	churchName := T(m.Lang, m.TownEst.ChurchKey)
 
+	if h.IsDead {
+		return false
+	}
 	if offer.Type == ChurchActionStabilize {
 		if !h.IsLeader && m.Gold < offer.Cost {
 			return false

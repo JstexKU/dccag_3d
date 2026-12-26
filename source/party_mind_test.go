@@ -169,6 +169,8 @@ func TestMarchDecisions(t *testing.T) {
 	m.Packs = map[Point]*MonsterPack{}
 	m.Stats.TotalSteps = 41
 	hero.HP = 21
+	m.PartyPos = m.Crossing.Fire
+	m.provisions = 1
 	if !m.stepCamp() {
 		t.Fatal("waiting for fixed rest tick")
 	}
@@ -193,7 +195,7 @@ func TestKnownDetour(t *testing.T) {
 	m.Grid[p.Y][p.X+9] = TileChest
 	check := func(expected bool) {
 		t.Helper()
-		step, ok := m.nearbyErrand(dungeonBFSDirections[:])
+		step, ok := m.marchRoutes(dungeonBFSDirections[:]).nearbyErrand()
 		if ok != expected || ok && step != (Point{p.X + 1, p.Y}) {
 			t.Fatal(step, ok, expected)
 		}

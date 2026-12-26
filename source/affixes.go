@@ -155,7 +155,7 @@ func (m *Model) tickHeroStatuses(h *Hero) bool {
 	if h.PoisonTurns > 0 {
 		h.PoisonTurns--
 		if dmg := min(h.PoisonDmg, h.HP-1); dmg > 0 {
-			h.HP -= dmg
+			h.loseHP(dmg)
 			m.hpEvent(h, "poison")
 			m.addEvent(logStress, "combat.log.poison_tick", name, dmg)
 		}

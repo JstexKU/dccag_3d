@@ -1,4 +1,5 @@
 extends RefCounted
+const Formation=preload("res://formation.gd")
 
 const TABS=["Наём","Заказы","Кузница","Портной","Алхимик","Рынок","Врата"]
 const TITLES=["Наёмники Марты","Таверна у Врат","Оружие Бранна","Мастерская Руны","Тёмная аптека","Меновой двор","Последний дар"]
@@ -125,6 +126,11 @@ func args():
  return "%d %d %d %d"%[tab,hero,land,time_arg]
 
 func refresh(g):
+ var available_slot=Formation.next_slot(g.s.party,hero,1)
+ if available_slot<0:
+  opened=false
+  return
+ hero=available_slot
  time_arg=int(g.district.hour*60.)%1440
  board=g.bridge("cityview "+args())
  if board.is_empty():
@@ -217,7 +223,7 @@ func flip(g,n):
   refresh(g)
 
 func change_hero(g,n):
- hero=posmod(hero+n,5)
+ hero=Formation.next_slot(g.s.party,hero+n,n)
  refresh(g)
 
 func new_time(g):
@@ -246,7 +252,10 @@ func handle(g,e):
    if confirm:confirm=false
    else:close(g)
   KEY_TAB:switch_to(g,tab+(-1 if e.shift_pressed else 1))
-  KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:hero=key-KEY_1;refresh(g)
+  KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
+   if Formation.walking(g.s.party[key-KEY_1]):
+    hero=key-KEY_1
+    refresh(g)
   KEY_UP,KEY_DOWN:select(g,pick+(1 if key==KEY_DOWN else -1))
   KEY_LEFT,KEY_RIGHT:flip(g,1 if key==KEY_RIGHT else -1)
   KEY_A,KEY_D:yaw+=.49 if key==KEY_D else -.49

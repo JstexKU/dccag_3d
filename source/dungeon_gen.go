@@ -583,6 +583,30 @@ func (m *Model) generateDungeonWithRNG(random *rand.Rand) {
 	m.buildApproach(exitPos)
 	m.completeObjectives()
 	m.placeCrypts()
+	// По одному костру в комнатах средней и дальней части этажа.
+	for _, target := range []int{m.MapWidth / 3, 2 * m.MapWidth / 3} {
+		best := Point{}
+		distance := m.MapWidth / 6
+		for _, room := range rooms[1:] {
+			for _, x := range []int{room.X + 1, room.X + room.W - 2} {
+				dx := absInt(x - target)
+				if dx >= distance {
+					continue
+				}
+				for y := room.Y + 1; y < room.Y+room.H-1; y++ {
+					p := Point{x, y}
+					if m.Grid[y][x] != TileFloor || m.Grid[y][x-1] != TileFloor || m.Grid[y][x+1] != TileFloor || m.Packs[p] != nil {
+						continue
+					}
+					best, distance = p, dx
+					break
+				}
+			}
+		}
+		if best.X > 0 {
+			m.Grid[best.Y][best.X] = TileHearth
+		}
+	}
 }
 
 func (m *Model) revealFog() {

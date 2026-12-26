@@ -1,4 +1,7 @@
 extends Node3D
+const Formation=preload("res://formation.gd")
+var march=[]
+var evacuation=preload("res://evacuation.gd").new()
 const DOORS=[Vector2(16,11),Vector2(45,11),Vector2(74,11),Vector2(74,25),Vector2(74,39),Vector2(45,39),Vector2(16,39),Vector2(16,25),Vector2(45,25)]
 const COLORS=["e06932","3a83b9","d6384a","875dbc","469d65","de9243","257783","b66b81","534861","456c35"]
 var camera=Camera3D.new()
@@ -22,10 +25,10 @@ func _ready():
  add_child(ritual)
  ritual.setup()
  add_child(moon_rim)
- moon_rim.omni_range=7.6
+ moon_rim.omni_range=8.6
  moon_rim.omni_attenuation=1.38
  moon_rim.light_color=Color("afd7fe")
- moon_rim.light_energy=2.65
+ moon_rim.light_energy=3.45
  capital=model("Capital")
  add_child(capital)
  get_viewport().msaa_3d=Viewport.MSAA_4X
@@ -88,7 +91,7 @@ func _ready():
  add_child(ring)
  print("Capital 3D loaded · ",actors.size()," articulated actors")
 
-func pose(a,p,dt):
+func pose(a,p,dt,injury=""):
  var root=a.root
  var gait=a.gait
  var move=p-root.position if a.placed else Vector3.ZERO
@@ -100,25 +103,23 @@ func pose(a,p,dt):
   root.rotation.y=lerp_angle(root.rotation.y,yaw,minf(1,dt*14))
   a.phase+=minf(distance/a.size,dt*3.3)*TAU/(4.*gait[0])
  a.amount=move_toward(a.amount,1.0 if distance>.0001 else 0.0,dt*8)
- HeroMotion.walk(a)
+ HeroMotion.walk(a,injury)
 
-func frame(target,trail,offset,dt,party):
+func frame(target,trail,offset,dt):
  for i in actors.size():
   var a=actors[i]
-  var p=target
   if i>=5:
    daily.citizen(self,a,i,dt)
    continue
-  elif i>0:
-   if trail.size()>i:
-    p=trail[i].lerp(trail[i+1],minf(offset.length(),1)) if trail.size()>i+1 else trail[i]
-   else:p=trail.back()+Vector2(i-trail.size()+1,0)
+  var rank=march.find(i)
+  if rank<0:continue
+  var p=Formation.street(target,trail,offset,rank)
   if p.y>=2 and p.y<42:
    for row in [12,26,40]:
     if absf(p.y-row)<1.24:
      for center in ([16] if row==12 else ([16,74] if row==26 else [16,45])):
       if absf(p.x-center)<3.8:p.y=maxf(p.y,row+1.1-.22*maxf(0,absf(p.x-center)-2.5))
-  pose(a,Vector3(p.x,a.root.position.y,p.y),dt)
+  pose(a,Vector3(p.x,a.root.position.y,p.y),dt,game.s.party[i].get("injury",""))
  ring.position=Vector3(target.x,.09,target.y)
  focus=focus.lerp(target,1-exp(-dt*9)) if warm else target
  warm=true
@@ -140,6 +141,8 @@ var layout={}
 var beasts=[]
 var pigments=preload("res://appearance.gd").new()
 var millinery=JSON.parse_string(FileAccess.get_file_as_string("res://millinery.json"))
+const ArmorFit=preload("res://armor_fit.gd")
+const Anatomy=preload("res://anatomy/outfit.gd")
 const HeroMotion=preload("res://hero_motion.gd")
 const Physique=preload("res://physique.gd")
 const Wardrobe=preload("res://wardrobe.gd")
@@ -315,16 +318,32 @@ func put(node,key,tier=0,dye=""):
     mat.emission_energy_multiplier=bonus*.055
    node.set_surface_override_material(slot,mat)
 
+# Upgrade a short campaign palette only for rendering. The save and editor
+# keep their original values, including when previewing another outfit.
+func dress_hero(a,race,sex,job,weapon,gear,index,picks,details):
+ dress(a,race,sex,job,weapon,gear,index,Anatomy.Design.values(race,picks),details)
+
 func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  var id=race+str(int(sex))
  if picks==null:picks=pigments.roll(hash([race,int(sex),index]))
  var sig=id+job+weapon+str(a.get("specialty",0))+str(gear)+str(index)+str(picks)+str(details)
  if a.signature==sig:return
  a.signature=sig
+ if a.get("anatomy",false):ArmorFit.clear(a)
+ a.anatomy=picks.size()>=Anatomy.Design.LABELS.size()
+ a.body.visible=not a.anatomy
+ if not a.anatomy and a.has("figure_key"):
+  a.erase("figure_key")
+  a.erase("design")
+  a.Head.position.z=0.
+  a.wristL.scale=Vector3.ONE
+  a.wristR.scale=Vector3.ONE
  var dye=COLORS[index%10] if job=="civil" else ["4b6884","ad5232","5b3645","4568a8","caad6c","254c94","3a7441","ad3b29","267774","582660"][["tank","warrior","rogue","mage","cleric","paladin","ranger","monk","bard","warlock"].find(job)]
  a.drake=race=="dragonkin"
  a.tail.visible=race in ["beastman","dragonkin"]
- if a.tail.visible:put(a.tail,"tail_"+id)
+ if a.anatomy:
+  a.tail.visible=(a.tail.visible or race=="demonkin") and int(picks[15])!=3
+ elif a.tail.visible:put(a.tail,"tail_"+id)
  a.cape.visible=job!="civil"
  if a.cape.visible:put(a.cape,("mantle_" if a.tail.visible else "cape_")+job,gear[2],dye)
  var covered=gear[1]>=0 and (job!="civil" or index%3==0)
@@ -333,10 +352,11 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  var legendary=details.size()==4 and details[1].get("crown",0)>0
  if legendary:style="circlet"
  var liner=covered and race in ["dragonkin","dwarf","human"] and style not in ["circlet","tiara","crown","wrap","ribbon","mask"]
- put(a.Head,("helmed_" if liner else "face_")+id)
- put(a.body,"base_"+id)
- put(a.Spine,("vent_" if a.tail.visible else "coat_")+job,gear[2],dye)
- var stone=race=="olongr"
+ if not a.anatomy:
+  put(a.Head,("helmed_" if liner else "face_")+id)
+  put(a.body,"base_"+id)
+  put(a.Spine,("vent_" if a.tail.visible else "coat_")+job,gear[2],dye)
+ var stone=race=="olongr" and not a.anatomy
  a.stone.visible=stone
  if stone:put(a.stone,"rock_chest"+str(int(sex)))
  var cut="plate" if job in ["warrior","tank","paladin"] else ("mystic" if job in ["cleric","mage","warlock","bard"] else "trail")
@@ -358,6 +378,10 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  a.Hat.visible=covered
  a.Pack.visible=job=="civil" and index%4==0
  for side in ["L","R"]:
+  if a.anatomy:
+   a["guard"+side].visible=false
+   a["cuirass_knee"+side].visible=false
+   continue
   put(a["wrist"+side],"grip_"+race+side,gear[2],dye)
   put(a["Knee"+side],"boot_"+job if race=="human" else "shoe_"+race,gear[3],dye)
   put(a["Sleeve"+side],"sleeve_"+job,0,dye)
@@ -382,13 +406,13 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  Wardrobe.outfit(self,a,race,job,gear,details)
  Wardrobe.tailor(self,a,race,sex,style,gear,details,picks)
  if legendary:crowns.wear(self,a,race,details[1])
- pigments.apply(a,id,race,picks)
+ if not a.anatomy:pigments.apply(a,id,race,picks)
  for node in a.solids:
   if not node.mesh:continue
   for slot in node.mesh.get_surface_count():
    var src=node.get_active_material(slot)
    if src is StandardMaterial3D:node.set_surface_override_material(slot,enamel(src))
- pigments.individual(a,id,race,picks,liner)
+ if not a.anatomy:pigments.individual(a,id,race,picks,liner)
  # Branch colours stay local to the worn plates, never change the inventory materials.
  if a.get("specialty",0) and a.bib.visible:
   var tint=Color("4aefdf") if a.specialty==1 else Color("ff9947")
@@ -403,14 +427,19 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
      piece.set_surface_override_material(slot,mark)
  a.fabric=[]
  for node in [a.tail,a.cape]:
-  if not node.visible:continue
+  if not node.visible or (a.anatomy and node==a.tail):continue
   node.extra_cull_margin=.55
   for slot in node.mesh.get_surface_count():
    var cloth=node.get_active_material(slot).duplicate()
    cloth.set_shader_parameter("motion_kind",1 if node==a.tail else (2 if a.tail.visible else 3))
    node.set_surface_override_material(slot,cloth)
    a.fabric.append(cloth)
- Physique.fit(a,race,sex,job,index)
+ if a.anatomy:
+  a.gait=Physique.WALK[race]
+  a.physique=id
+  var design=Anatomy.fit(a,race,sex,picks)
+  ArmorFit.apply(a,design,details)
+ else:Physique.fit(a,race,sex,job,index)
 
 func surface(b,col):
  var idx=b*4+col
@@ -617,6 +646,7 @@ func daylight(dt):
  springs.run(dt,day)
 
 func update_world(dt):
+ evacuation.restore()
  if not game.menu and game.preview<0 and game.book<0:
   hour=fposmod(hour+dt*24./DAY_SECONDS,24.)
  refresh_stage(dt)
@@ -661,8 +691,13 @@ func update_world(dt):
    a.Head.rotation.x+=.019*sin(game.t*2.7+a.phase)
   if scene_id in ["town","map","gate"]:
    carry(a,beat,sway)
+   if i<5 and scene_id!="gate":
+    HeroMotion.condition_pose(a,game.s.party[i],game.t,i)
   var movement=Vector4(game.t*2.8+i*1.31,a.phase,walk,attack)
   for cloth in a.fabric:cloth.set_shader_parameter("motion",movement)
+ evacuation.apply(self)
+ for i in 5:
+  if actors[i].root.visible:ArmorFit.shoulders(actors[i])
 
 func carry(a,beat,sway):
  HeroMotion.carry(a,beat,sway)
@@ -782,6 +817,7 @@ func refresh_stage(dt):
   camera.environment.background_color=Color("222437") if outdoors else Color("070915")
   if mode not in ["rest","exhibit"] and not returning_to_map:path_history.clear()
   stage=""
+ march=Formation.order(s.party)
  for i in 5:
   if mode=="exhibit" and i>0:
    actors[i].root.visible=false
@@ -797,8 +833,9 @@ func refresh_stage(dt):
    attire=h.wardrobe.duplicate(true)
    attire[1]={"crown":s.hunt.mark,"bound":s.hunt.bound,"category":"light","material":"iron","upgrade":0}
    outfit[1]=0
-  dress(a,h.race,h.sex,h["class"],h.skin,outfit,i,outfit_colors,attire)
-  a.root.visible=h.hp>0 or mode=="arena" or mode=="gate"
+  dress_hero(a,h.race,h.sex,h["class"],h.skin,outfit,i,outfit_colors,attire)
+  a.root.visible=Formation.visible_in(h,mode)
+  if not a.root.visible:a.placed=false
   a.root.scale=Vector3(a.width,1,1)*a.size
   a.wristL.rotation=a.gripL
   a.wristR.rotation=a.gripR
@@ -814,7 +851,6 @@ func refresh_stage(dt):
   crowns.tableau(self,game,b)
   return
  if mode=="exhibit":
-  actors[0].root.visible=true
   night_hall.exhibit(self,game.city_ui,changed)
   return
  if mode in ["chapel","observatory"]:
@@ -847,13 +883,16 @@ func refresh_stage(dt):
   if mode=="rest":focus_camp=Vector3(0,1.16 if b in [8,9,10] else .83,.03)
   camera.position=focus_camp+Vector3(1.16*sin(game.t*.14),9,15)
   camera.look_at(focus_camp)
-  for i in 5:
+  for rank in march.size():
+   var i=march[rank]
    var a=actors[i]
-   var angle_camp=(i-2)*.945
+   var center_rank=rank-(march.size()-1)*.5
+   var angle_camp=center_rank*.945
    var pos=Vector3(2.38*sin(angle_camp),.04,-2.16*cos(angle_camp))
    if mode=="rest":
-    angle_camp=(i-2)*1.12
-    pos=Vector3(2.67*sin(angle_camp),.04,[.97,-1.34,-2.6,-1.34,.97][i])
+    angle_camp=center_rank*1.12
+    var z=lerpf(-2.6,-1.34,absf(center_rank)) if absf(center_rank)<=1 else lerpf(-1.34,.97,absf(center_rank)-1.)
+    pos=Vector3(2.67*sin(angle_camp),.04,z)
     a.main.visible=false
     a.off.visible=false
    place(a,camera.unproject_position(pos),atan2(-pos.x,-pos.z) if resting else -angle_camp*.79,0,1.04)
@@ -892,7 +931,7 @@ func refresh_stage(dt):
   room(int(s.phase),dt,changed)
   return
  if mode=="town":
-  frame(game.street(s)+game.town_offset,game.trail,game.town_offset,dt,s.party)
+  frame(game.street(s)+game.town_offset,game.trail,game.town_offset,dt)
   return
  var origin=Vector2(s.x,s.y)
  if not outdoors:
@@ -906,7 +945,7 @@ func refresh_stage(dt):
     build(b,"map",sample.grid,Vector2(sample.x,sample.y))
    else:build(b,mode,s.grid,origin if mode=="map" else Vector2.ZERO,lord)
   sun.light_energy=.53
-  camera.environment.ambient_light_energy=.34
+  camera.environment.ambient_light_energy=.45 if mode=="arena" else .34
   vault.pulse(self,game.t)
   sanctum.pulse(self,mode,game.t,origin)
  var aim=Vector3.ZERO
@@ -960,9 +999,6 @@ func refresh_stage(dt):
     if h.hp<=0:
      var falling=game.action.has("before") and game.action.before[i].hp>0
      a.root.rotation.z=1.49*(smoothstep(.47,.91,u) if falling else 1.)
-    if h.active:
-     ring.position=ground(pt)+Vector3.UP*.04
-     ring.visible=true
    var line=s.enemies
    if not game.action.is_empty() and game.progress()<.82:line=game.action.lineup
    if line:
@@ -1006,9 +1042,6 @@ func refresh_stage(dt):
       if fall>0.:
        body.disperse(fall,herald.tint)
        fx[i].scale*=maxf(.001,1.-fall)
-     if h.target and not ring.visible:
-      ring.position=ground(pt)+Vector3.UP*.04
-      ring.visible=true
   else:
    for i in 5:place(actors[i],game.hero_pos(i),1.41,0.0,.9)
    for i in 3:
@@ -1024,18 +1057,12 @@ func refresh_stage(dt):
  if path_history.size()>7:path_history.pop_back()
  var delta_world=origin-last_tile
  last_tile=origin
- for i in 5:
-  var a=actors[i]
+ for rank in march.size():
+  var a=actors[march[rank]]
   if delta_world.length()>0:a.root.position-=Vector3(delta_world.x*2,0,delta_world.y*2)
-  var point=origin-offset
-  if i>0:
-   if path_history.size()>i:
-    var tail=path_history[i]+Vector2(.41 if i%2 else -.41,.41 if i<3 else -.41)
-    point=path_history[i].lerp(path_history[i+1] if path_history.size()>i+1 else tail,offset.length())
-   else:
-    point=path_history.back()+Vector2(.41 if i%2 else -.41,.41 if i<3 else -.41)
+  var point=Formation.dungeon(origin,path_history,offset,rank)
   var rel=(point-origin)*2
-  pose(a,Vector3(rel.x,a.root.position.y,rel.y),dt)
+  pose(a,Vector3(rel.x,a.root.position.y,rel.y),dt,s.party[march[rank]].get("injury",""))
   a.root.position.y+=.043
   a.root.scale*=.79
  var m=0
@@ -1045,7 +1072,7 @@ func refresh_stage(dt):
    var ch=s.grid[y][x]
    if ch in [" ",".","#","|","v","i","V"]:continue
    var pos=Vector3((x-12)*2,.1,(y-7)*2)
-   var icon={"%":"ϟ","H":"C","K":"◆","S":"!","$":"◆","T":"!","<":"↑",">":"↓","o":"","_":"✦","~":"≈"}.get(ch,ch)
+   var icon=ch
    if ch=="!":
     var mob=s.sightings.get(str(y*25+x))
     if not mob:continue
@@ -1155,15 +1182,17 @@ func room(n,dt,changed):
    else:game.talk(n,contact_id-6)
    contact_id=-1
  for i in range(6+indoor_count):
+  var rank=march.find(i) if i<5 else -1
+  if i<5 and rank<0:continue
   var a=actors[i]
   var j=i-6
   var side=-1 if j%2==0 else 1
   var phase=game.t*1.76+i*1.85
-  a.root.visible=true
+  if i>=5:a.root.visible=true
   var p=Vector3(walk.x,a.root.position.y,walk.y)
   var yaw=PI
-  if i>0 and i<5:
-   p=Vector3((-1 if i%2 else 1)*(1.12 if i<3 else 2.26),.086,3.36 if i<3 else 3.04)
+  if rank>0:
+   p=Formation.companion(rank)
    yaw=PI+.18*signf(p.x)
   elif i==5:
    p=Vector3(0,.05,-3.05 if n==4 else -2.23)
@@ -1180,7 +1209,7 @@ func room(n,dt,changed):
    if n==3 and j==4:
     p=Vector3(5.3+1.37*sin(phase*.48),a.root.position.y,2.66)
     yaw=1.57
-  if i==0 or (n==3 and j==4):
+  if rank==0 or (n==3 and j==4):
    if not a.placed:a.root.rotation.y=yaw
    pose(a,p,dt)
    a.root.position.y+=.065
@@ -1188,7 +1217,7 @@ func room(n,dt,changed):
     a.SleeveL.rotation.x=-1.13
     a.ElbowL.rotation.x=-.54
     a.wristL.rotation.x=1.67
-   if i==0 and a.amount<.1:a.root.rotation.y=lerp_angle(a.root.rotation.y,PI if walk.x==0 else signf(walk.x)*1.45,dt*7)
+   if rank==0 and a.amount<.1:a.root.rotation.y=lerp_angle(a.root.rotation.y,PI if walk.x==0 else signf(walk.x)*1.45,dt*7)
    continue
   a.root.position=p
   a.root.rotation.y=yaw
@@ -1212,7 +1241,7 @@ func room(n,dt,changed):
     if hand=="L" or n in [2,6,7]:
      a["Sleeve"+hand].rotation.x=-.26-gesture*work
      a["Elbow"+hand].rotation.x=-.64-.38*cos(phase)
-  if i in [1,2,3,4]:daily.companion(a,n,i,game.t)
+  if rank>0:daily.companion(a,n,rank,game.t)
   if n==4 and j>=0:daily.guild(a,j,side,game.t,indoor_count==10)
   if n==3 and j>=0:daily.tavern(a,j,game.t)
  ring.visible=true
@@ -1226,9 +1255,10 @@ var city_paints=[]
 var cut_centres=PackedVector2Array()
 func cutaway():
  var points=PackedVector2Array()
- if scene_id=="town" and not overview:
-  for i in 5:
-   var p=actors[i].root.position
+ if scene_id=="town" and not overview and not march.is_empty():
+  # The street shader always takes five centres. Pad with the leader.
+  for rank in 5:
+   var p=actors[march[rank] if rank<march.size() else march[0]].root.position
    points.append(Vector2(p.x,p.z))
  if points==cut_centres:return
  cut_centres=points

@@ -1337,6 +1337,7 @@ var dictRU = map[string]string{
 	"spend.gear":        "Покупка снаряжения",
 	"spend.magistrate":  "Инвестиции в Магистрат",
 	"spend.church":      "Храм (стабилизация/очищение)",
+	"spend.provisions":  "Провизия",
 	"spend.tavern_inn":  "Таверна (ночлег)",
 	"spend.tavern_barn": "Таверна (сарай)",
 	"spend.recruit":     "Найм ветеранов",

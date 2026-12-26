@@ -35,7 +35,7 @@ func (m *Model) addStress(h *Hero, amt int) {
 		return
 	}
 	amt = m.reduceStress(h, amt)
-	h.Stress += amt
+	h.gainStress(amt)
 	m.applyStressSplash(h, amt)
 	m.checkBreakingPoint(h)
 	m.checkHeartAttack(h)
@@ -83,7 +83,7 @@ func (m *Model) applyStressSplash(h *Hero, amt int) {
 	splash := amt / 2
 	for _, ally := range m.Party {
 		if !ally.IsDead && !ally.IsDowned && ally != h {
-			ally.Stress += splash
+			ally.gainStress(splash)
 		}
 	}
 }
@@ -122,6 +122,12 @@ func (m *Model) checkBreakingPoint(h *Hero) {
 		return
 	}
 
+	if m.Combat != nil {
+		if m.Combat.Frightened == nil {
+			m.Combat.Frightened = map[int]bool{}
+		}
+		m.Combat.Frightened[h.RosterID] = true
+	}
 	affs := []AfflictionType{AfflictionParanoid, AfflictionSelfish, AfflictionManiac}
 	h.Affliction = affs[m.randomSource().Intn(len(affs))]
 	verb := TVerb(m.Lang, h.Gender, "broken")
@@ -138,7 +144,7 @@ func (m *Model) checkHeartAttack(h *Hero) {
 	h.Stress = stressHeartAttack
 
 	if h.HP <= 1 {
-		h.HP = 0
+		h.loseHP(h.HP)
 		m.hpEvent(h, "stress")
 		h.IsDowned = true
 		h.IsGuarding = false
@@ -152,26 +158,32 @@ func (m *Model) checkHeartAttack(h *Hero) {
 		m.onLeaderDowned(h)
 		for _, ally := range m.Party {
 			if !ally.IsDead && !ally.IsDowned {
-				ally.Stress += 35
+				ally.gainStress(35)
 			}
 		}
 		return
 	}
 
-	h.HP = 1
+	h.loseHP(h.HP - 1)
 	m.hpEvent(h, "stress")
 	h.Stress = 160
 	verb := TVerb(m.Lang, h.Gender, "clutch")
 	m.addEvent(logDanger, "dungeon.log.heart_attack", h.FullName(m.Lang), verb)
 	for _, ally := range m.Party {
 		if !ally.IsDead && !ally.IsDowned && ally != h {
-			ally.Stress += 20
+			ally.gainStress(20)
 		}
 	}
 }
 
+const calmThreshold = 70
+
+func (h *Hero) needsMana(cost, power int) bool {
+	return h.MP < h.MaxMP && (h.MP < cost || 10*h.MP <= 3*h.MaxMP || h.MaxMP-h.MP >= power)
+}
+
 func (m *Model) checkAndDrinkPotions(h *Hero) {
-	if h.IsDead || h.IsDowned || len(h.Potions) == 0 || m.InTown {
+	if h.IsDead || h.IsDowned || (len(h.Potions) == 0 && len(m.PotionReserve) == 0) || m.InTown {
 		return
 	}
 	if m.ManualMode && m.Combat != nil {
@@ -188,44 +200,27 @@ func (m *Model) checkAndDrinkPotions(h *Hero) {
 		switch p.Type {
 		case PotionHP:
 			missingHP := h.MaxHP - h.HP
-			if float64(h.HP)/float64(h.MaxHP) <= float64(m.Tactics.PotionHPPct)/100 || missingHP >= p.Power {
+			if float64(h.HP)/float64(h.MaxHP) <= float64(m.Tactics.PotionHPPct)/100 || missingHP >= m.potionPower(p) {
 				shouldDrink = true
 			}
 		case PotionMP:
-			missingMP := h.MaxMP - h.MP
-			skillNeeded := h.SkillCost
-			if h.MP < skillNeeded || (h.MaxMP > 0 && float64(h.MP)/float64(h.MaxMP) <= 0.30) || missingMP >= p.Power {
-				shouldDrink = true
-			}
+			shouldDrink = h.needsMana(m.skillPrice(h), m.potionPower(p))
 		case PotionStress:
-			if h.Stress >= 70 || h.Affliction != AfflictionNone {
+			if h.Stress >= calmThreshold || h.distressed() {
 				shouldDrink = true
 			}
 		}
 
 		if shouldDrink {
-			verb := TVerb(m.Lang, h.Gender, "drink")
-			pName := getPotionName(*p, m.Lang)
-			hName := h.DisplayName(m.Lang)
-			switch p.Type {
-			case PotionHP:
-				h.HP = min(h.MaxHP, h.HP+p.Power)
-				m.hpEvent(h, "potion")
-				m.addEvent(logPotion, "dungeon.log.potion_hp", hName, verb, pName, p.Power)
-			case PotionMP:
-				h.MP = min(h.MaxMP, h.MP+p.Power)
-				m.addEvent(logPotion, "dungeon.log.potion_mp", hName, verb, pName, p.Power)
-			case PotionStress:
-				h.Stress = max(0, h.Stress-p.Power)
-				h.Affliction = AfflictionNone
-				verbStress := TVerb(m.Lang, h.Gender, "take")
-				m.addEvent(logPotion, "dungeon.log.potion_stress", hName, verbStress, pName, p.Power)
-			}
+			m.applyPotion(h, h, p)
 		} else {
 			remainingPotions = append(remainingPotions, p)
 		}
 	}
 	h.Potions = remainingPotions
+	if !m.ManualMode {
+		m.useReserve(h)
+	}
 }
 
 type classBase struct {
@@ -497,7 +492,24 @@ func (m *Model) equipOrBag(item EquipItem) {
 // СТИРАЮТСЯ: павший ничего не оставляет отряду (мёртвый герой не возвращает вещи в сумку).
 // Если у отряда реликвия «Корона мученика», остальные получают бонус к атаке.
 func (m *Model) recordFallenHero(h *Hero) {
+	if h.IsDead {
+		return
+	}
+	tribute := m.tribute(h)
+	if p := m.Chronicle.Personal; p != nil && (p.Speaker == h.RosterID || p.Partner == h.RosterID) {
+		m.Chronicle.Personal = nil
+		m.Chronicle.record("Обещание снято после гибели · " + h.DisplayName(m.Lang))
+	}
+	if tribute.Witness != "" {
+		line := "Памяти героя · " + h.DisplayName(m.Lang) + " / " + tribute.Witness + " · «" + tribute.Words + "»"
+		m.Chronicle.record(line)
+		m.addTextLog(logSubtle, line)
+	}
+	if m.Outing != nil {
+		m.Outing.Deaths++
+	}
 	m.Stats.FallenHeroes = append(m.Stats.FallenHeroes, FallenHeroRecord{
+		Tribute:   tribute,
 		FullName:  h.FullName(m.Lang),
 		Class:     h.Class,
 		Cause:     h.CauseOfDeath,

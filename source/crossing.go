@@ -100,12 +100,7 @@ func (m *Model) crossTile(p Point) {
 		m.checkQuestProgress(QuestSecrets, "", 1)
 		m.Grid[c.Seal.Y][c.Seal.X] = TileFloor
 		m.Grid[c.Cache.Y][c.Cache.X] = TileCoffer
-		m.ManualLastCamp = m.Stats.TotalSteps - manualCampCooldown
 		m.addEvent(logHeal, "wing.secret")
-		if !m.ManualMode && m.partyNeedsRest() {
-			m.RestTurnsLeft = 6
-			m.PilotCamp = m.Stats.TotalSteps
-		}
 	}
 }
 func (m *Model) safeWay() bool {
@@ -140,10 +135,20 @@ func (m *Model) approachStep() (Point, bool) {
 			}
 		case !c.Found:
 			target = c.Fire
-		case m.Grid[c.Cache.Y][c.Cache.X] == TileCoffer && !m.bagFull():
+		case m.Explored[c.Cache.Y][c.Cache.X] && m.Grid[c.Cache.Y][c.Cache.X] == TileCoffer && !m.bagFull():
 			target = c.Cache
 		case p.X < c.Join.X:
 			target = Point{c.Join.X, c.Fire.Y}
+		}
+	}
+	// The fork signposts distant waypoints. Follow the known part of each leg.
+	for !m.Explored[target.Y][target.X] {
+		if target.X != p.X {
+			target.X -= signOf(target.X - p.X)
+		} else if target.Y != p.Y {
+			target.Y -= signOf(target.Y - p.Y)
+		} else {
+			return p, false
 		}
 	}
 	return m.firstDungeonStep(dungeonBFSDirections[:], false, false, func(q Point, _ Tile) bool { return q == target })

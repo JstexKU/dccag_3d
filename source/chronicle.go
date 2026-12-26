@@ -32,6 +32,8 @@ func (m *Model) accord(o *crossroads) int {
 }
 
 type Chronicle struct {
+	Personal   *PersonalPromise
+	Memories   map[fellowship]*BondMemory
 	Seen       map[int]bool
 	Offer      *crossroads
 	Vow        *crossroads
@@ -91,6 +93,9 @@ func (c *Chronicle) shift(a, b *Hero, delta int) int {
 		c.Bonds = map[fellowship]int{}
 	}
 	k := pair(a, b)
+	if delta < 0 {
+		c.memory(k).Conflicts++
+	}
 	c.Bonds[k] = clampInt(c.Bonds[k]+delta, -2, 2)
 	return c.Bonds[k]
 }
@@ -99,7 +104,7 @@ func (c *Chronicle) shift(a, b *Hero, delta int) int {
 // must never change the encounter, initiative, loot, or the next dungeon.
 func (m *Model) meet(seed int64) {
 	c := &m.Chronicle
-	if m.State != StatePlaying || m.InTown || m.Training || m.PartyPos.X < wingWidth || m.Site != "" || m.Combat != nil || m.Vigil.pending() || m.Journey.Summary || m.RestTurnsLeft > 0 || c.Seen[m.Floor] || c.Offer != nil || c.Vow != nil {
+	if m.State != StatePlaying || m.InTown || m.Training || m.PartyPos.X < wingWidth || m.Site != "" || m.Combat != nil || m.Vigil.pending() || m.Journey.Summary || m.RestTurnsLeft > 0 || m.pledgePending() || c.Seen[m.Floor] || c.Offer != nil || c.Vow != nil {
 		return
 	}
 	var alive []int
@@ -190,6 +195,20 @@ func (m *Model) decideEncounter(k string) string {
 	return m.promise()
 }
 func (m *Model) promise() string {
+	vow := m.relicVow()
+	if p := m.Chronicle.Personal; p != nil && p.Accepted {
+		i, j := m.pledgePair()
+		if i >= 0 && j >= 0 {
+			line := "Y · " + m.Party[i].DisplayName(m.Lang) + " → " + m.Party[j].DisplayName(m.Lang) + " · 3 MP"
+			if vow != "" {
+				line += "    /    " + vow
+			}
+			return line
+		}
+	}
+	return vow
+}
+func (m *Model) relicVow() string {
 	c := &m.Chronicle
 	o := c.Vow
 	if o == nil {

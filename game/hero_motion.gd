@@ -11,7 +11,7 @@ const RHYTHM={
  "dragonkin":Vector3(.119,.018,1.74),
  "olongr":Vector3(.086,.041,1.26)}
 
-static func walk(a):
+static func walk(a,injury=""):
  var u=a.amount
  var gait=a.gait
  var rhythm=a.rhythm
@@ -20,21 +20,63 @@ static func walk(a):
  # Sink just after each footfall. Solve the knee against the same change
  # in hip height so the planted foot does not bounce with the shoulders.
  var sink=(.068*contact*contact+rhythm.y*pow(maxf(0.,cos(2.*phase-.56)),3))*u
+ # Unload the right leg after heel strike. Include the dip in both knee
+ # solves so the supporting foot stays on the ground.
+ var limping=injury=="fracture"
+ var load=pow(maxf(0.,-sin(phase)),2)*u if limping else 0.
+ sink+=.048*load
  a.root.position.y=.035-sink*a.size*a.ThighL.scale.y
  a.Spine.rotation=Vector3(gait[2]+.32*rhythm.y*sin(2.*phase),rhythm.x*contact,gait[3]*sin(phase-.22))*u
+ if limping:a.Spine.rotation+=Vector3(.085*load,0,.065+.105*load)
+ elif injury=="burn":a.Spine.rotation.y*=.32
  a.Head.rotation=Vector3(-.72*a.Spine.rotation.x,-.77*a.Spine.rotation.y,-.73*a.Spine.rotation.z)
  for side in ["L","R"]:
   var p=phase+(PI if side=="R" else 0.)
   var v=fposmod(p,TAU)/PI
   var reach=(1.-2.*v if v<1 else -1.+2.*smoothstep(1,2,v))*gait[0]*u
   var lift=gait[1]*pow(maxf(0.,-sin(p)),2)*u
+  if limping:lift*=.56 if side=="R" else 1.12
   var drop=.715-lift-sink
   var knee=2.*acos(clampf(Vector2(drop,reach).length()/.72,0.,1.))
   a["Thigh"+side].rotation=Vector3(-atan2(reach,drop)-knee*.5,0,0)
   a["Knee"+side].rotation=Vector3(knee,0,0)
   var swing=.37*cos(p-.17)*u
+  if injury=="burn":swing*=.28
   a["Sleeve"+side].rotation=Vector3(swing-.18,0,-.16 if side=="L" else .16)
   a["Elbow"+side].rotation.x=-.23-.14*u+.45*minf(0.,swing)
+
+# Apply after weapon grips and before evacuation takes control of the arm.
+static func condition_pose(a,h,time,index):
+ var phase=time*3.65+index*1.73
+ var breath=sin(phase)+.18*sin(2.*phase)
+ match h.get("injury",""):
+  "wound":
+   a.Spine.rotation+=Vector3(.16+.021*breath,-.045,-.075)
+   if a.off.visible:
+    # Keep an equipped shield or second weapon outside the rib cage.
+    a.SleeveR.rotation.x=-.39
+    a.ElbowR.rotation.x=-.89
+    if a.shield:aim(a,"R",Vector3(-.08,.44,-.16))
+   else:
+    reach_string(a,Vector3(.055,.185+.009*breath,.225),1.)
+    a.wristR.rotation=Vector3(-.12,.15,-.22)
+  "burn":
+   a.Spine.rotation.x+=.057
+   a.Head.rotation.x+=.075
+   if not a.off.visible:
+    a.SleeveR.rotation.z+=.17
+    a.ElbowR.rotation.x-=.21
+   if not a.main.visible:a.SleeveL.rotation.z-=.17
+ if h.hp*4<=h.max:
+  a.Spine.rotation.x+=.105+.052*breath
+  a.Head.rotation.x+=.19-.035*breath
+ if h.stress>=70:
+  var t=fposmod(time+index*1.31,5.6)
+  var glance=smoothstep(.15,.43,t)-smoothstep(.76,1.18,t)
+  glance-=smoothstep(3.1,3.34,t)-smoothstep(3.51,3.87,t)
+  var tension=lerpf(.65,1.,smoothstep(70.,100.,h.stress))
+  a.Head.rotation.y+=tension*(.54*glance+.027*sin(phase*2.7))
+  a.Spine.rotation.y+=.087*glance*tension
 
 # Use the game clock for all secondary motion, including a short closing
 # phase and a slower reopening. Pausing or sampling twice gives the same pose.
