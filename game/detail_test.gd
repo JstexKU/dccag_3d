@@ -31,14 +31,14 @@ func run():
  var s=game.district
  game.menu=false
  game.step("new42")
- game.command("go")
+ game.command("city")
  s.update_world(0.)
  for i in 5:
   var h=game.s.party[i]
   print(h.name," ",h.role," ",count(s.actors[i]))
  var totals=[]
  for i in range(5,53):
-  assert(s.street_kit.values().has(s.actors[i].Head.mesh))
+  assert(s.actors[i].anatomy and not s.actors[i].body.visible)
  var a=s.actors[0]
  for race in s.RACES:
   for sex in 2:

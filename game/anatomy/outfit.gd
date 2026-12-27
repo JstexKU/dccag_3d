@@ -27,12 +27,15 @@ static func scale_at(x,y,z,at=Vector3.ZERO):
 
 # The workshop figure uses head lengths. Map it to the Walker pivots once,
 # independently of the chest and leg slots. Armour only reads this pose.
-static func fit(a,race,sex,picks):
+# Match the former adult human height in the city, keeping race proportions.
+const WORLD_SCALE=1.95/1.81
+
+static func fit(a,race,sex,picks,templates=null):
  var key=[race,sex,picks,a.Hat.visible,a.main.visible,a.off.visible,a.gripL,a.gripR,a.weapon,a.shield,a.main.mesh,a.off.mesh]
  if a.get("figure_key")!=key:
   a.figure_key=key.duplicate(true)
   a.design=Design.new(race,sex,picks)
-  build(a,a.design)
+  build(a,a.design,templates)
  if a.tail.visible:a.fabric.append(a.tail.get_active_material(0))
  return a.design
 
@@ -62,16 +65,31 @@ static func socket_scale(a,figure,side,arm):
  var p=figure.p
  return scale_factor*(p.heads*arm)/p.h
 
-static func build(a,p):
+static func build(a,p,templates=null):
  var sculpt=Figure.new(p)
  var face=Portrait.new(p)
  var skin=ShaderMaterial.new()
  skin.shader=Figure.Studio
  a.blink=0.
  a.eyes=[skin] if p.race!="olongr" else []
- a.size=p.h/1.8
+ a.size=p.h*WORLD_SCALE/1.8
  a.width=1.
  a.root.scale=Vector3.ONE*a.size
+ # Unarmed townspeople share geometry, never poses or animated materials.
+ var key=[p.race,p.female,p.v,a.Hat.visible]
+ if templates!=null and templates.has(key):
+  for part in templates[key]:
+   var node=a[part]
+   var entry=templates[key][part]
+   node.mesh=entry[0]
+   node.position=entry[1]
+   node.scale=entry[2]
+   var mat=skin
+   if part=="tail":
+    mat=skin.duplicate()
+    mat.set_shader_parameter("tail",true)
+   for i in node.mesh.get_surface_count():node.set_surface_override_material(i,mat)
+  return
  var unit=1.8/p.heads
  var torso=.466/sculpt.length
  a.Spine.position.y=unit*sculpt.hip
@@ -120,3 +138,13 @@ static func build(a,p):
   surface(leg,[[sculpt.leg(s),scale_at(length,upper,length)]],skin)
   var ankle=Vector3.DOWN*lower*(sculpt.knee-.236)
   surface(shin,[[sculpt.shinbone(s),scale_at(length,lower,length)],[sculpt.foot(s),scale_at(length,lower,length,ankle)]],skin)
+ if templates!=null:
+  var parts=["Spine","Head"]
+  if p.is_tail:parts.append("tail")
+  for side in ["L","R"]:
+   for part in ["Sleeve","Elbow","wrist","Thigh","Knee"]:parts.append(part+side)
+  var snapshot={}
+  for part in parts:
+   var node=a[part]
+   snapshot[part]=[node.mesh,node.position,node.scale]
+  templates[key]=snapshot

@@ -39,7 +39,7 @@ func apply(scene):
   for slot in available:
    if party[slot].max>party[best].max:best=slot
   available.erase(best)
-  shoulder(scene.actors[best],scene.actors[i],scene.game.t, .79 if scene.scene_id=="map" else 1.)
+  shoulder(scene.actors[best],scene.actors[i],scene.game.t)
 
 func prepare(b):
  for node in [b.root,b.Spine,b.Head,b.Hat]:poses[node]=node.transform
@@ -55,7 +55,7 @@ func prepare(b):
    var node=b[part+side]
    poses[node]=node.transform
 
-func shoulder(a,b,time,scale_factor):
+func shoulder(a,b,time):
  prepare(b)
  for node in [a.Spine,a.Head,a.SleeveR,a.ElbowR,a.wristR]:poses[node]=node.transform
  hide_gear(a,["off","Pack","cape"])
@@ -70,10 +70,10 @@ func shoulder(a,b,time,scale_factor):
  # Patient faces down, head behind the carrier. Anchor the abdomen to the
  # shoulder in world space so the carrier's width never stretches the patient.
  var frame=a.Spine.global_basis.orthonormalized()
- var size=b.size*scale_factor
+ var size=b.size
  # Give broad armour clearance beside a smaller carrier's face.
- var overhang=maxf(0.,b.SleeveR.position.x*b.width*size-a.SleeveR.position.x*a.width*a.size*scale_factor)
- var support=a.SleeveR.global_position+frame*Vector3(.13*size+.55*overhang,.13*a.size*scale_factor+.14*size,0)
+ var overhang=maxf(0.,b.SleeveR.position.x*b.width*size-a.SleeveR.position.x*a.width*a.size)
+ var support=a.SleeveR.global_position+frame*Vector3(.13*size+.55*overhang,.13*a.size+.14*size,0)
  b.root.global_basis=frame*Basis(Vector3.LEFT,Vector3.FORWARD,Vector3.DOWN).scaled_local(Vector3(b.width,1,1)*size)
  b.Spine.rotation=Vector3(.37+breath+.026*sway,0,0)
  b.root.global_position+=support-b.Spine.to_global(Vector3(0,.19,0))
@@ -94,7 +94,7 @@ func lie_down(b,bed,time):
  var side=-1 if bed%2==0 else 1
  var x=side*3.94 if on_roll else (side*1.94 if bed<4 else 0.)
  var floor_y=.105 if on_roll else .03
- var size=b.size*1.04
+ var size=b.size
  var breath=sin(time*1.65+bed)
  b.root.rotation=Vector3(-PI*.5,0,0)
  b.root.scale=Vector3(b.width,1,1)*size

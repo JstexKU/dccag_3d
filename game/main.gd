@@ -1148,8 +1148,8 @@ var faces={}
 func update_portraits():
  for i in 6:
   var actor=district.actors[i]
-  var gate=i==5 and s.town and s.visit and s.phase==8
-  var key="captain" if gate else actor.signature
+  if i==5 and not district.scene_id.begins_with("hall"):continue
+  var key=actor.signature
   if faces.has(i) and faces[i].key==key:continue
   if faces.has(i):faces[i].view.queue_free()
   var view=SubViewport.new()
@@ -1180,11 +1180,6 @@ func update_portraits():
   head.position=Vector3.ZERO
   head.rotation=Vector3(.09,.23,0)
   head.visible=true
-  if gate:
-   head.mesh=district.kit.face_olongr0
-   for child in head.get_children():child.visible=false
-   for slot in head.mesh.get_surface_count():
-    head.set_surface_override_material(slot,district.enamel(head.mesh.surface_get_material(slot)))
   faces[i]={"key":key,"view":view}
 
 func draw_face(i,rect,fallen=false):
@@ -1464,7 +1459,14 @@ func town_view():
  if not s.manual and s.phase==8:return
  if not trading:
   var n=int(s.phase)
-  var pt=district.camera.unproject_position(district.actors[5].root.position+Vector3.UP*2.36)
+  var host=district.actors[5]
+  var pt=district.camera.unproject_position(host.Head.global_position)
+  for node in [host.Head,host.Hat]:
+   if not node.visible:continue
+   var bounds=node.mesh.get_aabb()
+   for corner in 8:
+    var top=district.camera.unproject_position(node.to_global(bounds.get_endpoint(corner)))
+    pt.y=minf(pt.y,top.y-10.)
   box(Rect2(pt.x-129,pt.y-27,258,32),GOLD)
   center(HOSTS[n][0]+"  ·  "+HOSTS[n][1],pt.x,pt.y-5,16,GOLD,250)
   if n in [3,5] and s.manual:

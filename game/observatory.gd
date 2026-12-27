@@ -175,7 +175,7 @@ func present(world,t):
   a.root.visible=i==o.speaker or i==o.partner
   if not a.root.visible:continue
   var side=-1 if i==o.speaker else 1
-  world.place(a,Vector2(319+side*156,523),-side*.78,0.,1.05)
+  world.place(a,Vector2(319+side*156,523),-side*.78,0.)
   world.HeroMotion.idle(a,t,i,.84)
   a.Head.rotation.x-=.21
   a.Head.rotation.y-=.14*side

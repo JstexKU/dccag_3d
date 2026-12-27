@@ -287,7 +287,6 @@ func setup(owner_game):
   a.signature=""
   if i>=5:
    for part in a.solids:part.set_meta("street",true)
-   dress(a,RACES[i%7],i%2,"civil","",[-1,0,0,0],i)
  for i in 12:
   var lamp=OmniLight3D.new()
   lamp.omni_range=6
@@ -322,6 +321,19 @@ func put(node,key,tier=0,dye=""):
 # keep their original values, including when previewing another outfit.
 func dress_hero(a,race,sex,job,weapon,gear,index,picks,details):
  dress(a,race,sex,job,weapon,gear,index,Anatomy.Design.values(race,picks),details)
+
+var citizen_templates={}
+
+func dress_resident(a,race,sex,job,index,tool=""):
+ var picks=Anatomy.Design.sample(Anatomy.Design.RACES.find(race),sex)
+ if job=="civil":
+  dress_hero(a,race,sex,job,"",[-1,-1,0,0],index,picks,[])
+ else:
+  var form=maxi(1,Wardrobe.WEAPONS[job].find(tool)+1)
+  var outfit=Wardrobe.sample(job,form,1,0)
+  if tool=="":outfit.kit[0]=-1
+  if job not in ["tank","paladin"]:outfit.kit[1]=-1
+  dress_hero(a,race,sex,job,tool,outfit.kit,index,picks,outfit.parts)
 
 func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  var id=race+str(int(sex))
@@ -437,8 +449,9 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  if a.anatomy:
   a.gait=Physique.WALK[race]
   a.physique=id
-  var design=Anatomy.fit(a,race,sex,picks)
+  var design=Anatomy.fit(a,race,sex,picks,citizen_templates if job=="civil" else null)
   ArmorFit.apply(a,design,details)
+  if job=="civil":ArmorFit.civilian(a,Color(dye))
  else:Physique.fit(a,race,sex,job,index)
 
 func surface(b,col):
@@ -696,8 +709,8 @@ func update_world(dt):
   var movement=Vector4(game.t*2.8+i*1.31,a.phase,walk,attack)
   for cloth in a.fabric:cloth.set_shader_parameter("motion",movement)
  evacuation.apply(self)
- for i in 5:
-  if actors[i].root.visible:ArmorFit.shoulders(actors[i])
+ for a in actors:
+  if a.root.visible:ArmorFit.shoulders(a)
 
 func carry(a,beat,sway):
  HeroMotion.carry(a,beat,sway)
@@ -798,8 +811,8 @@ func refresh_stage(dt):
    a.placed=false
    a.amount=0
    if i>=5 and mode=="town":
-    if i>=41 and i<45:dress(a,RACES[i%7],i%2,"tank","blade",[0,0,0,0],i)
-    else:dress(a,RACES[i%7],i%2,"civil","",[-1,0,0,0],i)
+    if i>=41 and i<45:dress_resident(a,RACES[i%7],i%2,"tank",i,"blade")
+    else:dress_resident(a,RACES[i%7],i%2,"civil",i)
    if i<17:
     a.Head.rotation=Vector3.ZERO
     a.shade.visible=true
@@ -895,7 +908,7 @@ func refresh_stage(dt):
     pos=Vector3(2.67*sin(angle_camp),.04,z)
     a.main.visible=false
     a.off.visible=false
-   place(a,camera.unproject_position(pos),atan2(-pos.x,-pos.z) if resting else -angle_camp*.79,0,1.04)
+   place(a,camera.unproject_position(pos),atan2(-pos.x,-pos.z) if resting else -angle_camp*.79,0)
    if mode=="rest":
     for hand in ["L","R"]:
      a["Thigh"+hand].rotation.x=-1.37
@@ -967,7 +980,7 @@ func refresh_stage(dt):
    var a=actors[i]
    a.root.visible=not game.edit_mode or game.slot==i
    var pt=Vector2(327,447) if game.edit_mode else Vector2(214+213*i,501+abs(i-2)*9)
-   place(a,pt,game.hero_angle if game.edit_mode else -.10+.19*sin(game.t*.64+i),0.0,1.04)
+   place(a,pt,game.hero_angle if game.edit_mode else -.10+.19*sin(game.t*.64+i),0.0)
   return
  if mode=="arena":
   if not gallery:
@@ -982,7 +995,7 @@ func refresh_stage(dt):
     var result=game.action.a.get("outcome","hit") if target else ""
     pt+=Vector2(-51,16)*recoil if result=="dodge" else Vector2(-13,0)*recoil
     var a=actors[i]
-    place(a,pt,1.41,0.,.94)
+    place(a,pt,1.41,0.)
     var style=game.action.a.style if active else ""
     var critical=game.action.get("a",{}).get("critical",false)
     if h.hp>0:HeroMotion.idle(a,game.t,i,.58)
@@ -1064,7 +1077,6 @@ func refresh_stage(dt):
   var rel=(point-origin)*2
   pose(a,Vector3(rel.x,a.root.position.y,rel.y),dt,s.party[march[rank]].get("injury",""))
   a.root.position.y+=.043
-  a.root.scale*=.79
  var m=0
  var seen_packs={}
  for y in 15:
@@ -1107,7 +1119,7 @@ func meet(id):
 
 func room_click(screen):
  for i in range(5,6+indoor_count):
-  var center=camera.unproject_position(actors[i].root.position+Vector3.UP*.94)
+  var center=camera.unproject_position(actors[i].Spine.global_position)
   if center.distance_to(screen)<59:
    meet(i)
    return
@@ -1133,7 +1145,7 @@ func room(n,dt,changed):
   for x in [-2.26,2.26,-5.35,5.35]:shine(Vector3(x,2.13,-1 if abs(x)<3 else .22),Color(tones[n]),5)
   shine(Vector3(0,2.1,-2.98),Color("ff782e" if n in [3,5] else "68cdff"),5)
   shine(Vector3(0,3.8,3),Color("ffe1aa"),7)
-  dress(actors[5],RACES[[1,0,1,0,4,2,3,5,6][n]],int(n in [0,2,3,6,7]),JOBS[n],"",[-1,0,0,0],n)
+  dress_resident(actors[5],RACES[[1,0,1,0,4,2,3,5,6][n]],int(n in [0,2,3,6,7]),JOBS[n],n)
  var count=daily.guests(n,hour)
  if count!=indoor_count:
   if n==3:game.change_score()
@@ -1144,7 +1156,7 @@ func room(n,dt,changed):
    if n==3 and j<game.city_ui.guests.size():
     var h=game.city_ui.guests[j]
     a.placed=false
-    dress(a,h.race,h.sex,h["class"],h.skin,h.gear+h.forms,6+j,game.city_ui.colors_for(game,h),h.wardrobe)
+    dress_hero(a,h.race,h.sex,h["class"],h.skin,h.gear+h.forms,6+j,game.city_ui.colors_for(game,h),h.wardrobe)
     continue
    var job="civil"
    var tool=""
@@ -1155,7 +1167,7 @@ func room(n,dt,changed):
     job="bard"
     tool="song"
    a.placed=false
-   dress(a,RACES[(j+2*n)%7],j%2,job,tool,[0,0,0,0],6+j)
+   dress_resident(a,RACES[(j+2*n)%7],j%2,job,6+j,tool)
   indoor_count=count
  for i in light_count:lamps[i].light_energy=2.24+.18*sin(5*game.t+i)
  rooms.frame(n,game.t)
@@ -1203,7 +1215,7 @@ func room(n,dt,changed):
    if n==1:p=Vector3(side*3.42,.05,1.46)
    if n==2:p=Vector3(side*3.01,.05,2.16)
    if n==4:p=Vector3.ZERO
-   if n==3:p=Vector3(side*(3.64 if j<2 else 7.06),-.081,.30)
+   if n==3:p=Vector3(side*(3.64 if j<2 else 7.06),.72-a.Spine.position.y*a.size,.30)
    if n==3 and j>=2:yaw=side*-1.54
    if n==3 and j<2:yaw=side*1.54
    if n==3 and j==4:

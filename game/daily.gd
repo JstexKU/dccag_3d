@@ -66,6 +66,13 @@ func citizen(world,a,i,dt):
  if not a.root.visible:
   a.placed=false
   return
+ # Workers step back towards the shop while the party passes the counter.
+ if a.activity=="Работа":
+  var room=0.
+  for slot in world.march:
+   var delta=world.actors[slot].root.position-p
+   room=maxf(room,1.-smoothstep(.85,2.,Vector2(delta.x,delta.z).length()))
+  p.z-=1.36*room
  if p.distance_to(a.root.position)>2:a.placed=false
  world.pose(a,p,dt)
  if a.activity!="Работа" or a.amount>.08:return

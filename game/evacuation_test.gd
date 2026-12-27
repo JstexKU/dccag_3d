@@ -49,7 +49,7 @@ func run():
  for y in 15:game.s.grid.append(".".repeat(25))
  scene.update_world(.016)
  assert(scene.scene_id=="map" and patient.root.visible)
- assert(is_equal_approx(patient.root.scale.y,.79*patient.size))
+ assert(is_equal_approx(patient.root.scale.y,patient.size))
  game.rest_until=game.t+3.
  scene.update_world(.016)
  assert(scene.scene_id=="rest" and not scene.actors[2].root.visible)

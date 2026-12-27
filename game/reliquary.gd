@@ -149,7 +149,7 @@ func frame(world,t,won):
   var a=world.actors[i]
   var offset=rank-(world.march.size()-1)*.5
   var p=Vector3(offset*1.24,.05,3.4-.31*offset*offset)
-  world.place(a,cam.unproject_position(p),PI+offset*.34,0.,.94)
+  world.place(a,cam.unproject_position(p),PI+offset*.34,0.)
   a.Head.rotation.y=.12*sin(t+i)
   a.Spine.rotation.x=.063+.02*cos(t+i)
 

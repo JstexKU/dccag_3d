@@ -106,7 +106,7 @@ func exhibit(world,ui,changed):
   ash[i].position=Vector3((-1. if i%2 else 1.)*(.92+.83*sin(i*9.15)+.15*sin(t+i)),u*3.,-.37+.75*cos(i*4.48))
   ash[i].scale=Vector3.ONE*sin(PI*u)*(.75+flash)
  var a=world.actors[0]
- world.place(a,Vector2(278,490),ui.yaw+.078*sin(t*.71),0.,1.05)
+ world.place(a,Vector2(278,490),ui.yaw+.078*sin(t*.71),0.)
  a.Head.rotation.y=.093*sin(t*1.17)
  a.Spine.rotation.x=.021*sin(t*2.35)
  world.carry(a,0.,sin(t*2.1))

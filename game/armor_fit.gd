@@ -39,6 +39,23 @@ static func section(node,low,high,surface=0):
   else:box=box.expand(v)
  return node.mesh.get_aabb() if first else box
 
+static func civilian(a,color):
+ var leather={"material":"raw_leather"}
+ var shirt=lining({"material":"linen"},.48,true)
+ shirt.set_shader_parameter("fabric",color.darkened(.24))
+ shirt.set_shader_parameter("belt",true)
+ var sleeves=lining({"material":"linen"},-.23)
+ sleeves.set_shader_parameter("fabric",color.darkened(.39))
+ var trousers=lining(leather,-.29)
+ a.Spine.material_overlay=shirt
+ for side in ["L","R"]:
+  a["Sleeve"+side].material_overlay=sleeves
+  a["Elbow"+side].material_overlay=sleeves
+  a["Thigh"+side].material_overlay=trousers
+  var knee=a["Knee"+side]
+  knee.material_overlay=trousers
+  boot(a,side,section(knee,-1.,0.,1),section(knee,-.365,-.289),leather)
+
 static func apply(a,p,parts):
  if a.Hat.visible:
   var contour=p.skull/p.FRAME[p.race][6]
