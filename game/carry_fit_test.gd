@@ -18,6 +18,7 @@ func run():
  for r in races.size():
   for sex in 2:
    if not ["monk",4,r,sex] in cases:cases.append(["monk",4,r,sex])
+ var excessive=0
  var hits=0
  var checks=0
  for row in cases:
@@ -30,7 +31,10 @@ func run():
   scene.travel_gear.stow(a)
   a.amount=1.
   var peak=0.
+  # The peak on a short, wide arm can occur between the usual samples.
+  var dwarf_blade=race=="dwarf" and a.weapon in ["blade","thrust"]
   var phases=16 if job=="monk" else 8
+  if dwarf_blade:phases=32
   for n in phases:
    a.phase=n*TAU/phases
    scene.HeroMotion.walk(a)
@@ -49,6 +53,9 @@ func run():
        if overlaps(node,limb):
         hits+=1
         print("HIT ",row," phase ",n," ",entry[0]," ",node.name," ",tag,side)
+  if dwarf_blade and rad_to_deg(peak)>=30.:
+   print("Excessive shoulder correction ",row," ",rad_to_deg(peak))
+   excessive+=1
   print("FIT ",job,row[1]," ",race,row[3]," ",snappedf(rad_to_deg(peak),.1))
  print("TOTAL ",cases.size()," outfits, ",checks," checks, ",hits," intersections")
- quit(1 if hits or not checks else 0)
+ quit(1 if hits or excessive or not checks else 0)

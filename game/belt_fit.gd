@@ -51,7 +51,17 @@ static func mount(a,side,item,carrier,on_hip):
    var envelope=item.transform*carrier.get_aabb()
    for band in sections(item.mesh):
     envelope=envelope.merge(item.transform*band)
-   boxes.append(envelope)
+   # Model the rounded end of the bracer when it sweeps past a long hilt.
+   if a.weapon in ["blade","thrust"] and a["cuff"+hand].visible:
+    var load=a.belt_load[hand]
+    var cuff=load.lower.merge(load.upper)
+    load.sword=envelope
+    load.radius=maxf(cuff.size.x,cuff.size.z)*.5
+    # A short bell-shaped cuff pivots about its middle. On a longer
+    # bracer track the elbow end, allowing for the rounded lip.
+    var offset=maxf(0.,minf(cuff.size.y-2.*load.radius,(cuff.size.y-load.radius)*.5))
+    load.axis=cuff.get_center()+Vector3.UP*offset
+   else:boxes.append(envelope)
    continue
   var sign_x=-1. if hand=="L" else 1.
   var pivot=a["Sleeve"+hand].position
@@ -93,6 +103,19 @@ static func clear_path(a):
   var lower=fore*load.lower
   var upper=fore*load.upper
   var angle=0.
+  if load.has("sword"):
+   var gear=load.sword
+   var center=fore*load.axis
+   var radius=fore.basis.x.length()*load.radius
+   var edge=gear.end.x if s>0. else -gear.position.x
+   var v=Vector2(s*(center.x-arm.position.x),arm.position.y-center.y)
+   var goal=asin(clampf((edge+.01+radius-s*arm.position.x)/maxf(v.length(),.18),-1.,1.))
+   var gap=maxf(gear.position.z-upper.end.z,upper.position.z-gear.end.z)
+   var avoid=clampf(goal-atan2(v.x,v.y),0.,.54)*(1.-smoothstep(radius,.14+radius,gap))
+   # A round section can release the elbow sooner. Keep the original
+   # wrist clearance and never increase the correction for this blade.
+   var sleeve=maxf(clearance(gear,lower,arm.position,s),clearance(gear,upper,arm.position,s))
+   angle=maxf(minf(avoid,sleeve),clearance(gear,hand,arm.position,s))
   for gear in load.gear:
    angle=maxf(angle,clearance(gear,hand,arm.position,s))
    angle=maxf(angle,clearance(gear,lower,arm.position,s))
