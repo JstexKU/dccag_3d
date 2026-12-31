@@ -1,5 +1,14 @@
 extends RefCounted
 
+# Add one shared vertex for a continuous coloured surface. Shading
+# follows the final positions when the triangles are connected.
+static func vertex(g,point,tint):
+ g.vertices.append(point)
+ g.colours.append(tint)
+ g.normals.append(Vector3.ZERO)
+ g.uv.append(Vector2.ZERO)
+ return g.vertices.size()-1
+
 # A cage can be reflected without splitting vertices at a seam. The source
 # must use clockwise faces. Normals follow the final fit, including morphs.
 static func build_faces(g,triangles,mirror,first=0):

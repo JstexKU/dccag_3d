@@ -102,6 +102,7 @@ static func choices(r,i):
  if i==4 and r=="beastman":return FUR
  if i==4 or i==5:return Appearance.traits(r)[i-3].slice(1)
  if i==13:return CREST if r in ["dragonkin","olongr"] else HAIR
+ if i==15 and r=="dragonkin":return ["Мощный","Гибкий","Панцирный","Без хвоста"]
  if i==14:return BEARD if r in ["human","dwarf","elf"] else FORMS
  return CHOICES[i]
 

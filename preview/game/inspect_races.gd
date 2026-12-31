@@ -75,6 +75,7 @@ func run():
 var body_id=0
 var linen_id=0
 var bust_id=0
+var dragon_tail=0
 func select():
  var race=SPECIES[current/2]
  var race_id=scene.Anatomy.Design.RACES.find(race)
@@ -92,6 +93,7 @@ func select():
  actor.signature=""
  actor.erase("figure_key")
  var picks=scene.Anatomy.Design.sample(race_id,sex)
+ if race=="dragonkin":picks[15]=dragon_tail
  picks[16]=mini(body_id,7 if sex else 6)
  picks[17]=bust_id
  picks[19]=linen_id
@@ -128,6 +130,8 @@ func label():
  describe()
  caption.text+="\nG Кисть/рука   U Слой · %s   Y Веса   X Оси   T ×¼   . Шаг   F1–F7 Раса   F8 Пол" % ["Комплект","Без экипировки руки","Перчатка","Наруч","Рукав"][layer_id]
  caption.text+="\nM Телосложение · %s    I Бельё · %s    O Объём груди · %s"%[scene.Anatomy.Design.Shape.NAMES[current%2][mini(body_id,7 if current%2 else 6)],scene.Anatomy.Design.choices("",19)[linen_id],scene.Anatomy.Design.choices("",17)[bust_id]]
+ if SPECIES[current/2]=="dragonkin":
+  caption.text+="    R Хвост · "+scene.Anatomy.Design.choices("dragonkin",15)[dragon_tail]
 func describe():
  if fitting:
   caption.text="%s · %s    /    %s    /    %d. %s    /    %s%s\n1–8 Герой   C Класс   Q/E Набор   L Ноги   H Убор   V Оружие   B Броня   Tab Поза   ← → Поворот   ↑ ↓ Зум   W/S Высота   Пробел Пауза   Esc Выход"%[NAMES_RU[current/2],"Ж" if current%2 else "М",LABELS[profession],cut,COATS[profession][cut-1]+" · "+LEGS[profession][(leg_cut if leg_cut else cut)-1] if armor else "Без брони",MODES[state]," · Пауза" if stopped else ""]
@@ -159,6 +163,9 @@ func frame():
  if pressed(KEY_I):linen_id=(linen_id+1)%5;select()
  if pressed(KEY_O):bust_id=(bust_id+1)%6;select()
  if pressed(KEY_B):armor=not armor;select()
+ if pressed(KEY_R) and SPECIES[current/2]=="dragonkin":
+  dragon_tail=(dragon_tail+1)%scene.Anatomy.Design.choices("dragonkin",15).size()
+  select()
  if pressed(KEY_SPACE):stopped=not stopped;label()
  yaw+=dt*2.*(int(Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_LEFT)))
  size=clampf(size+dt*2.*(int(Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_UP))),.85,4.6)

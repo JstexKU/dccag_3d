@@ -357,6 +357,7 @@ func ink_colour():
  return shade.darkened(.521) if dragon or demon or beast else light
 
 func leg(s):
+ if dragon:return preload("res://anatomy/dragon_legs.gd").thigh(self,s)
  if dwarf:return dwarf_body.thigh(s)
  if anatomy:return anatomy.thigh(s)
  if demon:return preload("res://anatomy/humanoid_body.gd").new(self).thigh(s)
@@ -371,6 +372,7 @@ func leg(s):
  return finish()
 
 func shinbone(s):
+ if dragon:return preload("res://anatomy/dragon_legs.gd").shin(self,s)
  if dwarf:return dwarf_body.shin(s)
  if anatomy:return anatomy.shin(s)
  if demon:return preload("res://anatomy/humanoid_body.gd").new(self).shin(s)
@@ -382,11 +384,12 @@ func shinbone(s):
   [-l*.184,u*.913,u*.991,-.037],[-.024,u*.899,u*.88],[u*.435,u*.791,u*.782],[u*.787,u*.416,u*.426]],skin,16 if mineral else 24,1.,p.Shape.limb.bind(p,l,2))
  if not mineral:soften(0,.719)
  oval(Vector3(0,.014,u*.647),Vector3(.624*u,.652*u,.348*u),skin.lerp(light,.193),8)
- if mineral or dragon:
+ if mineral:
   for i in 3:plate(s,-l*(.252+i*.19),u*(.975-.062*i),skin.lerp(light,.387-.082*i))
  return finish()
 
 func foot(s):
+ if dragon:return preload("res://anatomy/dragon_foot.gd").build(self,s)
  if demon or beast:return preload("res://anatomy/human_foot.gd").build(self,s)
  if dwarf:return preload("res://anatomy/human_foot.gd").build(dwarf_body,s)
  if p.shared_anatomy:return preload("res://anatomy/human_foot.gd").build(anatomy,s)
@@ -403,7 +406,7 @@ func foot(s):
   var a=Vector3(s*w*[-.372,-.139,.077,.263,.421][i],-.164,tip-.147)
   var b=a+Vector3(.008*s,-.008,.268-.028*i)
   sweep([a,a.lerp(b,.472)+Vector3.UP*.016,b-Vector3.BACK*.044,b],[radius*1.141,radius*1.212,radius,radius*.658],skin,.986,7,Vector3.UP)
-  sweep([b+Vector3(0,radius*.79,-.063),b+Vector3.UP*radius*.748,b+Vector3(0,-.002,.097 if dragon or beast else .013)],
+  sweep([b+Vector3(0,radius*.79,-.063),b+Vector3.UP*radius*.748,b+Vector3(0,-.002,.097 if beast else .013)],
    [radius*.583,radius*.673,.003],ink_colour(),.521,6,Vector3.UP)
  # Flatten only the plantar surface, keeping every stance on the same plane.
  for i in vertices.size():
