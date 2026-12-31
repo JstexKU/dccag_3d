@@ -1,5 +1,36 @@
 extends RefCounted
 
+# Split once in weapon space, preserving edges that span several bands
+# (staff shafts, bowstrings and long blades often have no middle vertices).
+static func sections(mesh):
+ if mesh.has_meta("carry_sections"):return mesh.get_meta("carry_sections")
+ var bounds=mesh.get_aabb()
+ var count=clampi(ceili(bounds.size.y/.115),1,16)
+ if count==1:return [bounds]
+ var step=bounds.size.y/count
+ var bands=[]
+ bands.resize(count)
+ var points=mesh.get_faces()
+ for i in range(0,points.size(),3):
+  for j in 3:
+   var p=points[i+j]
+   var q=points[i+(j+1)%3]
+   if p.y>q.y:
+    var temp=p
+    p=q
+    q=temp
+   var first=clampi(floori((p.y-bounds.position.y)/step),0,count-1)
+   var last=clampi(floori((q.y-bounds.position.y)/step),first,count-1)
+   var start=p
+   for k in range(first,last+1):
+    var end=q if k==last else p.lerp(q,(bounds.position.y+step*(k+1)-p.y)/(q.y-p.y))
+    var box=bands[k] if bands[k]!=null else AABB(start,Vector3.ZERO)
+    bands[k]=box.expand(start).expand(end)
+    start=end
+ while bands.has(null):bands.erase(null)
+ mesh.set_meta("carry_sections",bands)
+ return bands
+
 # Cache local bounds when stowing. No mesh reads in the walk cycle.
 static func mount(a,side,item,carrier,on_hip):
  if not a.has("belt_load"):a.belt_load={}
@@ -7,22 +38,26 @@ static func mount(a,side,item,carrier,on_hip):
   if not a.belt_load.has(hand):
    var cuff=a["cuff"+hand]
    var sleeve=cuff.transform*cuff.get_aabb() if cuff.visible else a["Elbow"+hand].get_aabb()
-   a.belt_load[hand]={"gear":[],"hand":a["wrist"+hand].get_aabb(),"sleeve":sleeve}
+   # A bent forearm sweeps a diagonal. Track the cuff ends separately
+   # so its wrist end cannot force the elbow past a high guard.
+   sleeve.size.y*=.5
+   var upper=AABB(sleeve.position+Vector3.UP*sleeve.size.y,sleeve.size)
+   a.belt_load[hand]={"gear":[],"hand":a["wrist"+hand].get_aabb(),"lower":sleeve,"upper":upper}
   var boxes=a.belt_load[hand].gear
   if on_hip:
-   boxes.append((item.transform*item.get_aabb()).merge(item.transform*carrier.get_aabb()))
+   # Keep one continuous envelope for the blade and its suspension.
+   # Rotate the sections first so the crossguard cannot artificially
+   # extend the pommel upwards into the elbow.
+   var envelope=item.transform*carrier.get_aabb()
+   for band in sections(item.mesh):
+    envelope=envelope.merge(item.transform*band)
+   boxes.append(envelope)
    continue
-  # Split long diagonal items along the shaft. A single rotated box would
-  # force both arms wide even where the shaft passes behind the spine.
   var sign_x=-1. if hand=="L" else 1.
   var pivot=a["Sleeve"+hand].position
   for node in [item,carrier]:
-   var b=node.get_aabb()
-   var count=clampi(ceili(b.size.y/.19),1,12)
-   b.size.y/=count
-   for i in count:
-    var piece=item.transform*b
-    b.position.y+=b.size.y
+   for band in sections(node.mesh):
+    var piece=item.transform*band
     if piece.position.y>pivot.y-.14:continue
     var edge=piece.end.x if hand=="R" else -piece.position.x
     if edge>sign_x*pivot.x-.16:boxes.append(piece)
@@ -55,10 +90,12 @@ static func clear_path(a):
   var arm=a["Sleeve"+side]
   var fore=arm.transform*a["Elbow"+side].transform
   var hand=fore*a["wrist"+side].transform*load.hand
-  var sleeve=fore*load.sleeve
+  var lower=fore*load.lower
+  var upper=fore*load.upper
   var angle=0.
   for gear in load.gear:
    angle=maxf(angle,clearance(gear,hand,arm.position,s))
-   angle=maxf(angle,clearance(gear,sleeve,arm.position,s))
+   angle=maxf(angle,clearance(gear,lower,arm.position,s))
+   angle=maxf(angle,clearance(gear,upper,arm.position,s))
   if angle>0.:
    arm.quaternion=Quaternion(Vector3.BACK,s*angle)*arm.quaternion

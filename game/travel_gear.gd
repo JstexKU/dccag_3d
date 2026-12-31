@@ -12,6 +12,11 @@ const BLADES=BladeFit.TYPES
 const DRAW_TIME=.36
 var leather={}
 
+# Use the same belt arc for the suspension straps and their keeper.
+func hip_angle(kind):
+ if kind in BLADES:return PI*.5+.28
+ return PI-(.61 if kind=="claw" else .94)
+
 # Reuse the equipped mesh and its heraldry. Socket scale already compensates
 # for the wielder's height, including the shorter dwarf skeleton.
 func mount(a,side,item,kind):
@@ -23,8 +28,8 @@ func mount(a,side,item,kind):
  var end=item.get_aabb().end.y*scale
  if a.has("belt_anchor"):width=maxf(width,a.belt_anchor.x)
  var pos=Vector3(s*(width+.055),.127,-.02)
- if a.has("belt_ring") and (kind in BLADES or kind in ["claw","fist"]):
-  var loop=Surface.sample(a.belt_ring,s*(PI*.5+.28))
+ if a.has("belt_ring") and kind in BLADES:
+  var loop=Surface.sample(a.belt_ring,s*hip_angle(kind))
   pos=loop+Vector3(s*(.012+item.get_aabb().size.z*scale*.32),-.048,-.022)
  var basis=Basis.IDENTITY
  match kind:
@@ -34,10 +39,13 @@ func mount(a,side,item,kind):
    basis=Basis(Vector3.RIGHT,PI+tilt)*Basis(Vector3.UP,s*PI*.5)
   "claw","fist":
    # Keep the wide knuckle bar along the hip, blades trailing the step.
+   # Seat the claw keeper level with the belt. The long prongs slope
+   # rearwards, clearing the upper thigh as it swings behind the pelvis.
    basis=Basis(Vector3.RIGHT,1.77)
+   if kind=="claw":basis=Basis(Vector3.BACK,s*.065)*Basis(Vector3.RIGHT,2.1)
    if a.has("belt_ring"):
-    var hook=Surface.sample(a.belt_ring,s*(PI-.94))
-    pos=hook+Vector3(s*.039,-.04,-.033)
+    var hook=Surface.sample(a.belt_ring,s*hip_angle(kind))
+    pos=hook+Vector3(s*.039,0. if kind=="claw" else -.04,-.033)
   "book":
    basis=Basis(Vector3.UP,s*PI*.5)
    pos.y=.024
@@ -135,7 +143,7 @@ func sling(a,item,kind,carrier,at,side):
    target=Vector3(0.,center+.088*s,-.042)
    if kind=="spell" and s<0.:source=Surface.sample(a.belt_ring,PI+.48)
   if waist:
-   var angle=PI*.5+.28 if kind in BLADES else PI-.94
+   var angle=hip_angle(kind)
    source=Surface.sample(a.belt_ring,sign_x*(angle-s*.24))
    target=Vector3(0,.236 if s>0. else .346,.032) if kind in BLADES else Vector3(.06*s,.036,.012)
   if kind=="book":
