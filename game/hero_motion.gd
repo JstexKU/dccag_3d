@@ -1,4 +1,5 @@
 extends RefCounted
+const Grasp=preload("res://grasp.gd")
 
 # Shoulder rotation, weight on landing, breathing rate.
 # Stride length still comes from Physique and distance travelled.
@@ -11,39 +12,116 @@ const RHYTHM={
  "dragonkin":Vector3(.119,.018,1.74),
  "olongr":Vector3(.086,.041,1.26)}
 
-static func walk(a,injury=""):
+# Arm excursion, stance yield, heel and toe pitch. Stride and clearance
+# stay in Physique.WALK, shared with the distance-driven march clock.
+const FREE_GAIT={
+ "human":Vector4(.425,.018,.145,.31),"elf":Vector4(.377,.024,.145,.31),
+ "dwarf":Vector4(.332,.014,.105,.23),"beastman":Vector4(.394,.028,.102,.32),
+ "demonkin":Vector4(.402,.021,.134,.29),"dragonkin":Vector4(.346,.019,.106,.25),
+ "olongr":Vector4(.284,.012,.09,.19)}
+
+static func free_walk(a):
+ return a.get("anatomy",false) and not a.has("drawing") and (a.has("stowed") or (not a.main.visible and not a.off.visible))
+
+static func walk(a,injury="",turn=0.):
+ var limping=injury=="fracture"
+ Grasp.reset(a)
  var u=a.amount
  var gait=a.gait
  var rhythm=a.rhythm
  var phase=a.phase
  var contact=cos(phase)
+ var swing_size=a.free_gait.x if a.get("anatomy",false) else 0.
+ var relaxed=free_walk(a)
+ var blend=smoothstep(0.,1.,u)
  # Sink just after each footfall. Solve the knee against the same change
  # in hip height so the planted foot does not bounce with the shoulders.
  var sink=(.068*contact*contact+rhythm.y*pow(maxf(0.,cos(2.*phase-.56)),3))*u
- # Unload the right leg after heel strike. Include the dip in both knee
- # solves so the supporting foot stays on the ground.
- var limping=injury=="fracture"
- var load=pow(maxf(0.,-sin(phase)),2)*u if limping else 0.
- sink+=.048*load
+ var load=pow(maxf(0.,-sin(phase)),2)*u
+ if limping:sink+=.048*load
+ var soft_step=relaxed and a.has("ankles")
+ if soft_step:
+  # Keep the reach at contact. A yielding support knee reduces the
+  # vertical bounce, especially for the narrower, lighter stride.
+  var cushion=a.free_gait.y
+  sink+=u*(1.-contact*contact)*(cushion+.009*sin(2.*phase))
+  # Heel contact adds ankle height. Avoid a double knee dip.
+  sink-=.013*u*pow(contact,4)
  a.root.position.y=.035-sink*a.size*a.ThighL.scale.y
  a.Spine.rotation=Vector3(gait[2]+.32*rhythm.y*sin(2.*phase),rhythm.x*contact,gait[3]*sin(phase-.22))*u
+ if relaxed:
+  # Counter-rotate the chest against the leading leg and settle over
+  # the supporting hip. The head anticipates the heading during a turn.
+  a.Spine.rotation.x+=.014*sin(2.*phase-.53)*blend
+  a.Spine.rotation.y=(-rhythm.x*cos(phase-.24)+.34*turn)*blend
+  a.Spine.rotation.z=(gait[3]*sin(phase-.12)-.19*turn)*blend
  if limping:a.Spine.rotation+=Vector3(.085*load,0,.065+.105*load)
  elif injury=="burn":a.Spine.rotation.y*=.32
  a.Head.rotation=Vector3(-.72*a.Spine.rotation.x,-.77*a.Spine.rotation.y,-.73*a.Spine.rotation.z)
+ if relaxed:a.Head.rotation.y+=.55*turn*blend
  for side in ["L","R"]:
   var p=phase+(PI if side=="R" else 0.)
   var v=fposmod(p,TAU)/PI
   var reach=(1.-2.*v if v<1 else -1.+2.*smoothstep(1,2,v))*gait[0]*u
   var lift=gait[1]*pow(maxf(0.,-sin(p)),2)*u
   if limping:lift*=.56 if side=="R" else 1.12
-  var drop=.715-lift-sink
-  var knee=2.*acos(clampf(Vector2(drop,reach).length()/.72,0.,1.))
-  a["Thigh"+side].rotation=Vector3(-atan2(reach,drop)-knee*.5,0,0)
-  a["Knee"+side].rotation=Vector3(knee,0,0)
+  if soft_step:
+   var heel=-a.free_gait.z
+   var toe=a.free_gait.w
+   var pitch=heel*(1.-smoothstep(0.,.21,v))+toe*smoothstep(.70,1.,v)
+   if v>=1.:
+    pitch=lerpf(toe,heel,smoothstep(1.16,1.81,v))
+    lift*=.43+.16*cos(PI*(v-1.))
+   if limping and side=="R":pitch*=.58
+   plant(a,side,reach,lift,sink,pitch*u)
+  else:
+   var drop=.715-lift-sink
+   var knee=2.*acos(clampf(Vector2(drop,reach).length()/.72,0.,1.))
+   a["Thigh"+side].rotation=Vector3(-atan2(reach,drop)-knee*.5,0,0)
+   a["Knee"+side].rotation=Vector3(knee,0,0)
+  if relaxed and injury!="burn":
+   # Positive X sends the arm back as the leg on this side advances.
+   # The forearm trails the shoulder and folds more on the forward arc.
+   var arc=cos(p-.09)-.055*sin(2.*p)
+   var spread=.16+(.048*arc-.021+.021*sin(p-.32))*blend
+   a["Sleeve"+side].rotation=Vector3(-.18+(.266+.89*swing_size*arc)*blend,0.,
+    -spread if side=="L" else spread)
+   a["Elbow"+side].rotation.x=-.23+(.212*cos(p-.56)-.119+.028*sin(2.*p))*blend
+   continue
   var swing=.37*cos(p-.17)*u
   if injury=="burn":swing*=.28
   a["Sleeve"+side].rotation=Vector3(swing-.18,0,-.16 if side=="L" else .16)
   a["Elbow"+side].rotation.x=-.23-.14*u+.45*minf(0.,swing)
+
+# The bare humanoid ankle lies above the end of the shin. Account for
+# non-uniform thigh scale before solving the two-link chain in the YZ plane.
+static func plant(a,side,reach,lift,sink,pitch):
+ var thigh=a["Thigh"+side]
+ var knee=a["Knee"+side]
+ var ankle=a.ankles[side]
+ var upper=-knee.position.y
+ var lower=ankle.length
+ var sy=thigh.scale.y
+ var sz=thigh.scale.z
+ var offset=ankle.roll.offset(pitch)
+ reach+=offset.x
+ var height=offset.y
+ var drop=thigh.position.y-height-(lift+sink)*sy
+ # Squared distance yields A*cos(k)^2 + 2B*cos(k) + C = 0.
+ var aa=(sy*sy-sz*sz)*lower*lower
+ var b=sy*sy*upper*lower
+ var c=sy*sy*upper*upper+sz*sz*lower*lower-drop*drop-reach*reach
+ var cosine=clampf(-c/(b+sqrt(maxf(0.,b*b-aa*c))),-1.,1.)
+ var bend=acos(cosine)
+ thigh.rotation=Vector3(-atan2(reach,drop)-atan2(sz*lower*sin(bend),sy*(upper+lower*cosine)),0,0)
+ knee.rotation=Vector3(bend,0,0)
+ # Cancel the leg rotations and apply just the intended sole angle.
+ var target=Basis(Vector3.RIGHT,pitch).scaled_local(thigh.scale)
+ var correction=(thigh.basis*knee.basis).inverse()*target
+ if ankle.has("material"):ankle.material.set_shader_parameter("ankle_basis",correction)
+ if ankle.has("shoe"):
+  var pivot=Vector3.DOWN*ankle.length
+  ankle.shoe.transform=Transform3D(correction,pivot-correction*pivot)*ankle.rest
 
 # Apply after weapon grips and before evacuation takes control of the arm.
 static func condition_pose(a,h,time,index):
@@ -52,7 +130,7 @@ static func condition_pose(a,h,time,index):
  match h.get("injury",""):
   "wound":
    a.Spine.rotation+=Vector3(.16+.021*breath,-.045,-.075)
-   if a.off.visible:
+   if a.off.visible and not a.has("stowed"):
     # Keep an equipped shield or second weapon outside the rib cage.
     a.SleeveR.rotation.x=-.39
     a.ElbowR.rotation.x=-.89
@@ -63,10 +141,10 @@ static func condition_pose(a,h,time,index):
   "burn":
    a.Spine.rotation.x+=.057
    a.Head.rotation.x+=.075
-   if not a.off.visible:
+   if not a.off.visible or a.has("stowed"):
     a.SleeveR.rotation.z+=.17
     a.ElbowR.rotation.x-=.21
-   if not a.main.visible:a.SleeveL.rotation.z-=.17
+   if not a.main.visible or a.has("stowed"):a.SleeveL.rotation.z-=.17
  if h.hp*4<=h.max:
   a.Spine.rotation.x+=.105+.052*breath
   a.Head.rotation.x+=.19-.035*breath
@@ -95,8 +173,7 @@ static func idle(a,time,index,weight):
  a.SleeveL.rotation.x+=.028*breath*weight
  a.SleeveR.rotation.x+=.034*breath*weight
 
-# Aim the shaft in torso space. Only the wrist turns, so an ornament, weapon
-# and glove always share the very same socket. Do not copy the arm scale.
+# Author the target in torso space. Resolve joint limits after all attack layers.
 static func aim(a,side,angles):
  var wrist=a["wrist"+side]
  var arm=a["Sleeve"+side].quaternion*a["Elbow"+side].quaternion
@@ -105,6 +182,21 @@ static func aim(a,side,angles):
 static func carry(a,beat,sway):
  a.wristL.rotation=a.gripL
  a.wristR.rotation=a.gripR
+ if free_walk(a):
+  # Free palms follow the forearm with a small delayed flexion. Start
+  # from the fitted rest frame each tick, including after dropping gear.
+  var flow=smoothstep(0.,1.,a.amount)
+  for side in ["L","R"]:
+   var left=side=="L"
+   var sign_x=-1. if left else 1.
+   var phase=a.phase+(0. if left else PI)
+   var lag=sin(phase-.76)
+   var angles=Vector3(.158*lag,sign_x*.187*cos(phase-.54),sign_x*.069*sin(phase-.24))
+   var wrist=a["wrist"+side]
+   wrist.quaternion=Quaternion.from_euler(angles*flow*(a.free_gait.x/.425))*Quaternion.from_euler(a["grip"+side])
+   if a.has("digits") and a.digits.has(side):a.digits[side].relax(flow,phase)
+  return
+ if a.has("stowed") or a.has("return_pose"):return
  var bow=a.weapon=="bow"
  if a.main.visible:
   var steady=.56 if a.weapon=="spell" else (.35 if bow else .17)
@@ -127,6 +219,8 @@ static func carry(a,beat,sway):
  if a.weapon in ["axe","hammer","mace","blade"] and a.main.visible:
   aim(a,"L",Vector3(.51+.15*beat,-.12,.43+.048*sway))
  if a.off.visible and a.shield:aim(a,"R",Vector3(-.08,.44,-.16))
+ if a.main.visible:Grasp.constrain(a,"L")
+ if a.off.visible:Grasp.constrain(a,"R")
 
 # A shared ready stance is also the first and last frame of every action.
 static func combat(a,style,u,impact,result,recoil,critical):
@@ -218,10 +312,28 @@ static func combat(a,style,u,impact,result,recoil,critical):
  elif heavy or a.weapon=="blade":
   var pitch=.49-.99*wind+1.02*strike+.29*follow
   aim(a,"L",Vector3(pitch,-.07-.38*wind+.17*strike,.35+.32*wind-.16*strike))
+ elif a.weapon in ["fist","claw"]:
+  # The crossbar runs along Y. Point local +Z down the forearm,
+  # including when the elbow bends to recover from a punch.
+  a.wristL.rotation=Vector3(PI*.5,0.,.20)
+  if paired:a.wristR.rotation=Vector3(PI*.5,0.,-.20)
  elif paired:
   aim(a,"L",Vector3(.93+.56*strike,-.14,.36))
   aim(a,"R",Vector3(.93+.56*strike,.14,-.36))
  if a.shield:aim(a,"R",Vector3(-.08+.11*brace,.46-.14*brace,-.13+.10*brace))
+ if a.weapon!="bow":Grasp.constrain(a,"L")
+ if a.off.visible:Grasp.constrain(a,"R")
+ elif not a.has("drawing") and a.weapon in ["axe","hammer","song","spell"]:
+  var support=.34 if a.weapon!="spell" else -.32
+  var grip="shaft"
+  var point=Vector3(0,support,0)
+  var grip_weight=1.
+  if a.weapon=="song":
+   grip="pluck"
+   point=Vector3(.034*sin(u*TAU*3.)*strike,-.345,.145)
+  elif a.weapon=="spell":grip_weight=1.-smoothstep(.0,.24,u)*(1.-smoothstep(.61,.96,u)) if active else 1.
+  var item=Grasp.shared(a,point,grip_weight)
+  Grasp.contact(a,"R",item*point,item.basis.y,grip,grip_weight,reach_hand)
 
 # The four ranger bows and the plain bow share the same string plane.
 const STRING_GRIP=Vector3(0,-.18,-.27)
@@ -239,21 +351,27 @@ static func bow_pose(a,u,shoot):
  if a.drake:a.SleeveL.rotation.z-=.45*arc
  a.ElbowL.rotation.x=lerpf(a.ElbowL.rotation.x,-.18,ready)
  aim(a,"L",Vector3(.18+.41*ready,-.42-.87*ready-.45*arc,.52-.59*ready-.24*arc))
+ Grasp.constrain(a,"L")
  # Bring the string hand to the nock, then follow through past the cheek.
  var pull=smoothstep(.0,.23,u)*(1.-smoothstep(.46,.81,u)) if shoot else 0.
  if pull>0.:
-  var bow=a.SleeveL.transform*a.ElbowL.transform*a.wristL.transform
-  var target=bow*STRING_GRIP+Vector3(.20,.04,-.11)*release
-  reach_string(a,target,pull)
+  var nock=STRING_GRIP+Vector3.FORWARD*.31*pull*(1.-smoothstep(.29,.34,u))
+  if not Grasp.Bow.pull(a,nock,smoothstep(.29,.4,u)):nock=STRING_GRIP
+  var bow=Grasp.shared(a,nock,pull)
+  var target=bow*nock+Vector3(.20,.04,-.11)*release
+  Grasp.contact(a,"R",target,bow.basis.y,"string",pull,reach_hand)
 
 static func reach_string(a,target,weight):
- var arm=a.SleeveR
- var elbow=a.ElbowR
+ reach_hand(a,"R",target,weight)
+
+static func reach_hand(a,side,target,weight,pole_hint=Vector3.ZERO):
+ var arm=a["Sleeve"+side]
+ var elbow=a["Elbow"+side]
  var delta=target-arm.position
  var upper=elbow.position.length()*arm.scale.y
  # Arms are scaled differently along and across the sleeve. The wrist
  # traces an ellipse in the elbow plane. Solve for the bend before scaling.
- var offset=a.wristR.position
+ var offset=Grasp.pivot(a["wrist"+side])
  var long_axis=offset.length()*arm.scale.y
  var short_axis=offset.length()*arm.scale.z
  var length=clampf(delta.length(),.04,upper+long_axis-.001)
@@ -262,10 +380,17 @@ static func reach_string(a,target,weight):
  var disc=b*b-(long_axis*long_axis-short_axis*short_axis)*c
  var flex=acos(clampf(-c/(b+sqrt(maxf(0.,disc))),-1.,1.))
  var axis=delta.normalized()
- var pole=Vector3(.8,-.72,0.).slide(axis).normalized()
+ var guide=Vector3(.8 if side=="R" else -.8,-.72,0.)
+ if pole_hint.length_squared()>.001:guide=pole_hint
+ var pole=guide.slide(axis).normalized()
  var joint=axis*(upper+long_axis*cos(flex))+pole*short_axis*sin(flex)
  var x=axis.cross(pole).normalized()
  var y=-joint.normalized()
  var basis=Basis(x,y,x.cross(y))
  arm.quaternion=arm.quaternion.slerp(basis.get_rotation_quaternion(),weight)
  elbow.rotation.x=lerpf(elbow.rotation.x,-flex+atan2(offset.z,-offset.y),weight)
+
+static func touch(a,side,point,axis,kind,amount=1.,hint=Vector3.ZERO,pole=Vector3.ZERO):
+ var chest=a["Sleeve"+side].get_parent()
+ var inv=chest.global_basis.inverse()
+ Grasp.contact(a,side,chest.to_local(point),inv*axis,kind,amount,reach_hand,inv*hint,pole)

@@ -30,6 +30,9 @@ const HAND_SIZE={
  "human":.74,"elf":.69,"dwarf":.78,"beastman":.75,
  "demonkin":.72,"dragonkin":.76,"olongr":.77}
 
+const WeaponFit=preload("res://weapon_fit.gd")
+const Wardrobe=preload("res://wardrobe.gd")
+
 static func fit_arm_mesh(key:String,source:Mesh) -> Mesh:
  var scale=Vector3.ONE
  if key.begins_with("grip_"):
@@ -40,6 +43,15 @@ static func fit_arm_mesh(key:String,source:Mesh) -> Mesh:
  elif key=="vambrace" or key.begins_with("cuff_") or key.begins_with("rock_bracer"):
   var radius=.85 if key=="cuff_olongr" or key.begins_with("rock_bracer") else .81
   scale=Vector3(radius,1.,radius)
+ elif key=="item_shield" or key.begins_with("item_guard_"):
+  # Preserve coverage in XY. Only thin the grip, board and boss.
+  scale=WeaponFit.section("shield")
+ elif key.begins_with("item_"):
+  var kind=key.trim_prefix("item_")
+  var job=kind.left(-1)
+  if Wardrobe.WEAPONS.has(job) and kind.right(1) in ["1","2","3","4"]:
+   kind=Wardrobe.WEAPONS[job][int(kind.right(1))-1]
+  scale=WeaponFit.section(kind)
  if scale==Vector3.ONE:return source
 
  # The grips are centred on the shaft. Taper only the transverse axes
@@ -49,7 +61,7 @@ static func fit_arm_mesh(key:String,source:Mesh) -> Mesh:
  for i in source.get_surface_count():
   var data=source.surface_get_arrays(i)
   data[Mesh.ARRAY_VERTEX]=transform*data[Mesh.ARRAY_VERTEX]
-  if scale.x!=scale.y:
+  if scale.x!=scale.y or scale.z!=scale.y:
    var normals=data[Mesh.ARRAY_NORMAL]
    for j in normals.size():normals[j]=(normals[j]/scale).normalized()
    data[Mesh.ARRAY_NORMAL]=normals

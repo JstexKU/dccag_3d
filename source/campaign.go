@@ -119,6 +119,7 @@ func (e *expedition) restore() (err error) {
 	if m.Regalia.Seal < 0 || m.Regalia.Seal > biomeCount || m.Regalia.Seal > 0 && m.Regalia.Crowns[m.Regalia.Seal-1] <= 0 || !m.validChronicle() || !m.validHunt() {
 		return invalid
 	}
+	m.Town.openSquares()
 	m.entryGold = e.Entry
 	m.receipts = e.Receipts
 	m.columns = e.Columns

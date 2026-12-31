@@ -3,6 +3,13 @@ from pathlib import Path
 exec(Path('atelier.py').read_text().split('pigments={}')[0])
 base='637591';trim='e4a452';silver='b8d3e2';jewel='63efdb'
 # A stamp is modelled in a local plane. Fold it around the band at each socket.
+def cuff_band(z,r,h,tint,wall,bevel):
+ # Follow the outer bevel, turn in at the lip and return along the lining.
+ # The palm can rotate through the opening without meeting a filled disc.
+ sections=[(0,r-wall),(0,r-bevel*.7),(bevel,r),(h-bevel,r),
+           (h,r-bevel*.7),(h,r-wall),(0,r-wall)]
+ loft([(z+t,w,w*.98,0,0) for t,w in sections],tint,n=36,sub=1,caps=False)
+
 def stamp(r):
  if r=='human':
   outline=[(-.83,.76),(0,.57),(.83,.76),(.74,-.17),(0,-1),(-.74,-.17)]
@@ -90,8 +97,8 @@ for r in races:
  radius=.144 if r=='olongr' else .121
  for i in range(2 if broad else 1):
   z=-.244+i*.067
-  loft([(z,radius*.92,radius*.91,0,0),(z+.008,radius,radius,0,0),(z+.051,radius,radius,0,0),(z+.06,radius*.94,radius*.94,0,0)],base,n=36)
-  cyl(0,0,z+.044,radius+.004,.012,trim,1,18)
+  cuff_band(z,radius,.06,base,.014,.006)
+  cuff_band(z+.044,radius+.004,.012,trim,.006,.0017)
  mount(r,0,radius+.005,-.186,.071,.091,0,1,.072)
  save('cuff_'+r)
  radius=.167 if broad else .144

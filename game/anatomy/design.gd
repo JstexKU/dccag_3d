@@ -21,9 +21,16 @@ const FEMALE_FRAME={
  "beastman":[.861,.806,1.139,.238],
  "olongr":[.865,.836,1.175,.141]}
 var bust=0.
+const Shape=preload("res://anatomy/body_shape.gd")
+var dyes
+var relief
+var seat
+var thigh
+var thigh_depth
+const RANGE=["Средне","Меньше","Больше"]
 
 # The first six entries deliberately match existing campaign colours and traits.
-const LABELS=["Тон","Волосы","Глаза","Контур","Тип","Рисунок","Рост","Масса","Мышцы","Возраст","Челюсть","Нос","Разрез глаз","Причёска","Детали","Хвост"]
+const LABELS=["Тон","Волосы","Глаза","Контур","Тип","Рисунок","Рост","Масса","Мышцы","Возраст","Челюсть","Нос","Разрез глаз","Причёска","Детали","Хвост","Телосложение","Объём груди","Форма груди","Бельё","Рельеф","Мягкость тела","Ширина плеч","Грудная клетка","Талия","Таз","Ягодицы","Бёдра","Руки"]
 const CHOICES=[[],[],[],["Классика","Квадрат","Узкий","Рельеф"],
  [],[],["Средний","Ниже","Выше"],["Средняя","Лёгкая","Плотная","Крупная"],
  ["Средние","Мягкие","Выражены"],["Взрослый","Зрелый","Пожилой"],
@@ -86,6 +93,11 @@ static func sample(i,sex):
  return picks
 
 static func choices(r,i):
+ if i==16:return Shape.NAMES[1]
+ if i==17:return ["Базовый","Очень малый","Малый","Средний","Большой","Очень большой"]
+ if i==18:return ["Естественная","Высокая","Широкая","Низкая"]
+ if i==19:return ["Лён","Кант","Вышивка","Шёлк","Шнуровка"]
+ if i>=20:return RANGE
  if i<3:return MINERALS if r=="olongr" and i==0 else Appearance.choices(r)[i]
  if i==4 and r=="beastman":return FUR
  if i==4 or i==5:return Appearance.traits(r)[i-3].slice(1)
@@ -105,11 +117,13 @@ func _init(r,sex,picks):
  shared_anatomy=r=="human" or elf
  female=bool(sex)
  v=values(r,picks)
+ dyes=preload("res://anatomy/underwear.gd").palette(self)
  var p=FRAME[r]
  age=v[9]
  cut=v[13]
  muscle=[1.,.87,1.13][v[8]]
  mass=[1.,.89,1.125,1.24][v[7]]
+ var build=Shape.build(self)
  feline=r=="beastman" and v[4] in [1,3]
  ear=v[4]
  beard=v[14] if not female and r in ["human","dwarf","elf"] else 1
@@ -118,10 +132,14 @@ func _init(r,sex,picks):
  if r=="beastman":heads+=[0.,.33,.47,.12][ear]
  var slim=.926 if feline or (r=="beastman" and ear==2) else 1.
  var frame=FEMALE_FRAME[r]
- bust=frame[3]*lerpf(1.,mass,.65) if female else 0.
+ bust=frame[3]*[1.,.32,.64,.94,1.25,1.54][v[17]] if female else 0.
  width=p[2]*slim*(frame[0] if female else 1.)*lerpf(1.,mass,.49)*lerpf(1.,muscle,.45)
  waist=p[3]*slim*(frame[1] if female else 1.)*pow(mass,1.48)
- pelvis=p[4]*(frame[2] if female else 1.)*lerpf(1.,mass,.82)
+ var hip_gain=lerpf(1.,mass,.82)*(1.+build[4]+.048*Shape.delta(v[25]))
+ width*=1.+build[2]+.045*Shape.delta(v[22])
+ waist*=1.+build[3]+.052*Shape.delta(v[24])
+ pelvis=p[4]*(frame[2] if female else 1.)*Shape.soften_gain(hip_gain,1.12,.122)
+ thigh_depth=smoothstep(1.11,1.38,hip_gain+thigh+.25*(muscle-1.))
  skull=p[6]*(.957 if female else 1.)*[1.,1.086,.953,1.018][v[3]]
  jaw=p[5]*(.88 if female else 1.)*[1.,1.115,.897,1.04][v[3]]*[1.,.87,1.1][v[10]]
  if elf:
@@ -130,7 +148,8 @@ func _init(r,sex,picks):
  elif shared_anatomy:
   head_width=skull*(.905 if female else .933)
   mandible=clampf(jaw*(1.019 if female else 1.081),.179,head_width*.916)
- arm=p[7]*slim*muscle*lerpf(1.,mass,.7)*(.86 if female else 1.)
+ var arm_gain=muscle*lerpf(1.,mass,.7)*(1.+.057*Shape.delta(v[28]))
+ arm=p[7]*slim*Shape.soften_gain(arm_gain,1.20,.19)*(.86 if female else 1.)
  palm=p[8]*(.93 if female else 1.)*lerpf(1.,mass,.32)
  foot=p[9]*(.954 if female else 1.)
  skin=Color((STONE if r=="olongr" else Appearance.SKIN[r])[v[0]])

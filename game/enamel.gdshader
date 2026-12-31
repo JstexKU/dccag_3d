@@ -306,12 +306,65 @@ vec3 enamel(vec3 base,vec3 normal_in,vec3 p,float steel,float glow){
  body=mix(vec3(.060,.037,.103),body,smoothstep(.205-rim,.205+rim,edge));
  return clamp(floor(body*31.+.5)/31.,0.,1.);
 }
+#ifdef HEAD_PORTS
+// Finite tapered segments in head space. A union gives adjacent crystals
+// a single border, including where two cuts meet on the reverse side.
+uniform vec4 channels[60];
+uniform int segment_count;
+uniform mat4 to_head;
+uniform bool faceted;
+uniform bool sewn;
+uniform vec3 binding : source_color;
+float cut_distance(vec3 q){
+ float nearest=2.;
+ for(int i=0;i<segment_count;i++){
+  vec4 a=channels[i*2];
+  vec4 b=channels[i*2+1];
+  vec3 axis=b.xyz-a.xyz;
+  vec3 v=q-a.xyz;
+  float t=dot(v,axis)/max(0.000001,dot(axis,axis));
+  if(faceted){
+   // Match the three bevel rings and the pointed end of Portrait.crystal.
+   if(t<0. || t>=1.)continue;
+   vec3 delta=v-t*axis;
+   if(dot(delta,delta)>0.058)continue;
+   float r=t<.383?mix(.829,1.,t/.383):mix(1.,.743,clamp((t-.383)/.366,0.,1.));
+   r*=a.w*min(1.,(1.-t)/.251);
+   vec3 x=normalize(cross(axis,vec3(1.,0.,0.)));
+   vec3 z=cross(x,normalize(axis));
+   vec2 f=vec2(dot(delta,x),dot(delta,z));
+   vec2 line=vec2(sin(b.w),cos(b.w));
+   vec2 local=abs(vec2(dot(f,line),dot(f,vec2(line.y,-line.x))));
+   float edge=max(local.y,dot(local,vec2(.8660254,.5)));
+   nearest=min(nearest,edge-.875*r);
+  }else{
+   t=clamp(t,0.,1.);
+   nearest=min(nearest,length(v-t*axis)-mix(a.w,b.w,t));
+  }
+ }
+ return nearest;
+}
+#endif
 void fragment(){
  vec3 pigment=dye.rgb;
  if(relief){
   pigment=dye.rgb*COLOR.r+edging.rgb*COLOR.g+stone.rgb*COLOR.b;
   pigment+=dye.rgb*.23*(1.-max(COLOR.r,max(COLOR.g,COLOR.b)));
  }
+#ifdef HEAD_PORTS
+ vec3 q=(to_head*vec4(rest_position,1.)).xyz;
+ float gap=cut_distance(q)-(faceted?.005:.009);
+ if(gap<0.)discard;
+ float width=faceted?.028:.038;
+ if(gap<width){
+  float t=gap/width;
+  float gleam=smoothstep(.12,.32,t)*(1.-smoothstep(.59,.87,t));
+  float thread=step(.49,fract(dot(q,vec3(16.,21.,13.))));
+  vec3 edge=binding*(.22+.78*gleam);
+  if(sewn)edge*=.64+.42*thread;
+  pigment=mix(edge,pigment,smoothstep(.83,1.,t));
+ }
+#endif
  vec3 base=OUTPUT_IS_SRGB?pigment:pow(pigment,vec3(.4545));
  if(features.w>0.)base=markings(base,rest_position,features);
  vec3 rgb=enamel(base,FRONT_FACING?NORMAL:-NORMAL,rest_position,metal,shine);

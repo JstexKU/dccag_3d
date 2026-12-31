@@ -167,7 +167,14 @@ func mane():
    strand([Vector3(x*.627,.726,-.284),Vector3(x,.506,-.519+x*x),
     Vector3(x*1.159,.303,-.587+x*x),Vector3(x*1.089+.036,.086+.071*cos(i*3.1),-.498+x*x)],
     [.038,.098,.067,.002],6,i,Vector3(x,0,-1.))
- if bob:return
+ if bob:
+  for s in [-1,1]:
+   var x=s*w
+   strand([Vector3(x*.89,.762,-.203),Vector3(x*1.06,.688,-.06),
+    Vector3(x*1.087,.629,.054),Vector3(x*1.061,.554,.123),
+    Vector3(x*.993,.465,.143)],
+    [.066,.098,.069,.032,.003],6,1,Vector3(s,0,.29),.72)
+  return
  for s in [-1,1]:
   if cut==14 and s<0:continue
   var x=s*w

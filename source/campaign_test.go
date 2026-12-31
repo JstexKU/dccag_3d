@@ -71,3 +71,34 @@ func TestCampaignReferences(t *testing.T) {
 	}
 	t.Fatal("no packs")
 }
+
+func TestCampaignSquares(t *testing.T) {
+	d := stream(42, 0)
+	m := initialModelWithRNG(rand.New(d), TownLegacy{}, nil)
+	m.State = StatePlaying
+	points := []Point{{40, 28}, {49, 29}, {15, 15}, {72, 14}, {71, 42}, {73, 45}}
+	for _, p := range points {
+		if !m.Town.walkable(p) {
+			t.Fatal("new square is blocked", p)
+		}
+		m.Town.setWall(p.X, p.Y)
+	}
+	path := t.TempDir() + "/old-map"
+	if r := checkpoint(path, "{}", m, d, 42, -1, 0, 0, false, false); r["ok"] != true {
+		t.Fatal(r)
+	}
+	e, r := recoverExp(path)
+	if e == nil || e.Draws != d.N {
+		t.Fatal(r)
+	}
+	for _, p := range points {
+		if !e.World.Town.walkable(p) {
+			t.Fatal("old map still blocked", p)
+		}
+	}
+	for _, p := range []Point{{14, 12}, {43, 40}, {70, 42}} {
+		if e.World.Town.walkable(p) {
+			t.Fatal("obstacle removed", p)
+		}
+	}
+}

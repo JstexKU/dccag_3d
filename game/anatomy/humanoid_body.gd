@@ -29,9 +29,9 @@ func _init(figure):
  shoulder=figure.breadth
  skin=p.skin
  joint_tone=skin.lerp(p.shade,.067 if p.race=="human" else .24)
- leggings=Wear.CLOTH.srgb_to_linear()
- piping=Wear.EDGE.srgb_to_linear()
- welts=Wear.BAND.srgb_to_linear()
+ leggings=p.dyes[0]
+ piping=p.dyes[1]
+ welts=p.dyes[2]
 
 func torso(head_frame=null):
  var a=p.pelvis*(1.094 if female else 1.029)
@@ -39,7 +39,13 @@ func torso(head_frame=null):
  var chest=shoulder*(.93 if female else .983)
  var d=(.429 if female else .485)*lerpf(1.,p.mass,.824)
  var neck=(.18 if female else .219)*lerpf(1.,p.muscle,.564)*lerpf(1.,p.mass,.41)
- if p.elf:
+ var demon=p.race=="demonkin"
+ if demon:
+  # Narrow rib cage, stronger sternum and trapezius than the elf.
+  d*=.943
+  neck*=.937
+  chest*=.982
+ elif p.elf:
   d*=.919
   neck*=.88
   chest*=.974
@@ -73,8 +79,17 @@ func torso(head_frame=null):
  if female:
   rows[12][2]+=pecs*.088
   rows[14][2]+=pecs*.071
+ if p.shared_anatomy or demon:preload("res://anatomy/human_form.gd").trunk_rows(p,rows,d,pecs)
+ # Spread the added projection across adjacent sections on narrow rib cages.
+ var spread=smoothstep(.55,1.05,pecs/d) if female else 0.
+ if spread>0.:
+  rows[11][2]+=pecs*.052*spread
+  rows[12][2]+=pecs*.091*spread
+  rows[13][2]-=pecs*.058*spread
+  rows[14][2]+=pecs*.073*spread
  var prev=[]
  var old=Vector3.ZERO
+ var dorsal=[]
  var first=vertices.size()
  var sides=48
  for i in rows.size():
@@ -93,7 +108,7 @@ func torso(head_frame=null):
    if v<0:
     # Paired shoulder blades and the lumbar curve flank the spine.
     var back=smoothstep(.471,.712,y/l)*(1.-smoothstep(.856,.974,y/l))
-    z-=ridge*(back*.121*p.muscle+.027*maxf(0.,1.-y*.97))*absf(v)
+    z-=ridge*(back*(.086 if p.elf else .121)*p.muscle+.027*maxf(0.,1.-y*.97))*absf(v)
     z+=.038*exp(-side*7.)*smoothstep(.163,.443,y/l)*(1.-smoothstep(.91,1.06,y/l))
     if i<4:z-=.064*ridge
     if i in [13,14,15]:y+=.114*absf(.596-side)
@@ -113,8 +128,6 @@ func torso(head_frame=null):
      else:z+=relief*(ridge-.375)*p.muscle
      if i in [11,12]:y+=.17*absf(.481-side)
     if i>=8 and i<=11:
-     z+=.056*p.muscle*sin(side*TAU)*v
-     z+=.018*float(i%2)*v*v
      y-=.053*v*v
     if i>=15 and i<=20:
      # The notch between the collar bones sits below the acromion.
@@ -137,9 +150,17 @@ func torso(head_frame=null):
     if i==19:y-=.009*side
    if i==20 and v>0:y+=.018*ridge
    var point=Vector3(x,y,z)
-   if p.race=="human":point=preload("res://anatomy/human_form.gd").torso(p,i,point,side,v)
-   ring.append(point)
+   if p.shared_anatomy or demon:point=preload("res://anatomy/human_form.gd").torso(p,i,point,side,v)
+   ring.append(p.Shape.trunk(p,point,u,v,l))
+  # Sample the back beside the spine so each pair follows build and sex.
+  if demon and i>=13 and i<=18:
+   var k=floori(ring.size()*.48) # Just lateral to the dorsal midline.
+   var level=l-.36+.18*dorsal.size()
+   if dorsal.size()<3 and prev[k].y<=level and level<=ring[k].y:
+    dorsal.append(prev[k].lerp(ring[k],inverse_lerp(prev[k].y,ring[k].y,level)))
   if i==0:cap(ring,mid,leggings,Vector3.DOWN)
+  elif p.v[19]==4 and female and i>=8 and i<=10:Wear.corset(self,prev,ring,(old+mid)*.5)
+  elif i==6 and p.v[19] in [2,4]:Wear.braid(self,prev,ring,(old+mid)*.5,welts)
   elif female and i in [11,15]:Wear.bodice(self,prev,ring,(old+mid)*.5,int(i==15))
   else:
    var tint=leggings if i<=4 or (female and i in [12,13,14]) else (welts if i<=7 else skin)
@@ -160,7 +181,7 @@ func torso(head_frame=null):
       point.z-=.009*forward
      else:
       var rise=.117 if i==14 else (.084 if i==13 else -.053)
-      point.z+=pecs*rise*forward*(.65+.74*crest)
+      point.z+=pecs*rise*(1.-spread*.39)*forward*(.65+.74*crest)
       point.x*=1.006 if i!=12 else .991
      half.append(point)
    for k in sides:
@@ -180,17 +201,34 @@ func torso(head_frame=null):
   prev=ring
  preload("res://anatomy/neck.gd").build(self,p,l+.258,p.heads-hip-1.,neck,head_frame,prev,old)
  soften(first,.806)
- if p.race=="human":preload("res://anatomy/human_form.gd").sockets(self)
+ preload("res://anatomy/human_form.gd").sockets(self)
+ for root in dorsal:
+  for side in [-1,1]:
+   var base=Vector3(side*root.x,root.y,root.z)
+   lock(base+Vector3.BACK*.045,base+Vector3(0.,.065,-.076),
+    base+Vector3(-side*.039,.152,-.128),.069,p.shade)
  return finish()
 
 # Sections follow the muscle bellies as they shift around the bone. Each row
 # has a lateral drift in addition to the anterior / posterior offset.
-func volume(s,rows,colors,n=12,square=.951,strength=.661):
+func volume(s,rows,colors,n=12,square=.951,strength=.661,profile=null):
  var start=vertices.size()
  for r in rows:
   if r.size()==5:r[4]*=s
- limb(rows,colors,28 if n==14 else 24,square)
+ limb(rows,colors,28 if n==14 else 24,square,profile)
  soften(start,strength)
+
+func section_profile(method:Callable,s,length):
+ var gain=lerpf(.81,1.08,p.relief)*p.muscle*(.59 if female else 1.)
+ if method==Sections.thigh:
+  if p.race=="demonkin":return Sections.femoral.bind(s,length,gain,Sections.knee_radius(p),socket)
+  if p.elf:gain*=.77
+  return method.bind(s,length,gain,Sections.knee_radius(p))
+ if p.elf:
+  return method.bind(s,length,gain*.78,p.arm*(.782 if female else .805))
+ return method.bind(s,length,gain,p.arm*(.766 if female else .837))
+
+const Sections=preload("res://anatomy/limb_sections.gd")
 
 func upper_arm(s):
  var u=p.arm
@@ -199,14 +237,15 @@ func upper_arm(s):
  if p.race=="human":
   u*=1.022 if female else 1.123
   d*=.963 if female else 1.039
+ var hinge=skin.lerp(p.shade,.055) if p.elf or p.race=="demonkin" else joint_tone
  volume(s,[[-b-u*.756,u*.311,u*.346,-.012],[-b-u*.422,u*.678,u*.713,-.016,.005],
   [-b*.963,u*.805,u*.824,-.009,.008],[-b*.775,u*.853,u*.974,.019,-.009],
   [-b*.64,u*.967,u*1.146,.036,-.018],[-b*.504,u*1.011,u*1.187,.027,-.023],
   [-b*.384,u*1.031,u*1.093,-.012,-.018],[-b*.291,u*1.082,u*1.048,-.018,-.008],
   [-b*.196,d*.934,d*.927,-.015,.001],[-.098,d,d*.976,-.016,.005],
-  [.048,d*.983,d*.965,-.021,-.012],[.147,d*.848,d*.778,-.028,-.06],
-  [.189,d*.524,d*.512,-.028,-.124],[.2,d*.226,d*.274,-.026,-.168]],
-  [joint_tone,joint_tone,joint_tone,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin])
+  [.048,d*.983,d*.965,-.021,-.012],[.147,d*.848,d*.778,-.028,.028 if p.elf else -.06],
+  [.189,d*.524,d*.512,-.028,.028 if p.elf else -.124],[.2,d*.226,d*.274,-.026,.028 if p.elf else -.168]],
+  [hinge,hinge,hinge,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin],12,.951,.661,section_profile(Sections.upper_arm,s,b))
  # In the A-pose the medial deltoid slopes down from the clavicle.
  for i in vertices.size():
   var v=vertices[i]
@@ -218,31 +257,44 @@ func upper_arm(s):
    v.x-=s*.026*pow(maxf(0.,v.x*s/d),3.)*k
    v.y-=.007*k+.029*pow(maxf(0.,v.x*s/d),2.)*k
    v.z+=.033*smoothstep(-.85,-.56,v.y)*(1.-smoothstep(-.54,-.22,v.y))
+  if p.elf:
+   # Tuck the medial cap under the clavicle. Keep the shaft and pivot fixed.
+   var outer=maxf(0.,v.x*s/d)
+   v.x-=s*k*(.009+.017*outer*outer)
+   v.y-=k*(.006+.021*outer*outer)
   vertices[i]=v
   var normal=normals[i]
   normal.x+=s*k*.438*normal.y
   if p.race=="human":normal.y+=.31*k*maxf(0.,s*normal.x)
+  if p.elf:normal.y+=.23*k*maxf(0.,s*normal.x)
   normals[i]=normal.normalized()
  if p.race=="human":preload("res://anatomy/human_form.gd").joint(self,-b,0.,.226)
- if p.race=="human":preload("res://anatomy/human_form.gd").sockets(self,"arm",s)
+ preload("res://anatomy/human_form.gd").sockets(self,"arm",s)
+ if p.elf or p.race=="demonkin":preload("res://anatomy/human_form.gd").joint(self,-b,0.,p.arm*.93)
+ if p.race=="demonkin":preload("res://anatomy/demon_arms.gd").shoulder(self,s)
  return finish()
 
 func forearm(s):
  var u=p.arm
  var b=forearm_length
  var r=p.palm*.329
- var taper=.92 if p.race=="human" else 1.
+ var taper=.933 if p.elf else .92
  if p.race=="human":
   u*=.957 if female else 1.052
+ # Spread the flexor bulge along the longer elven forearm.
+ if p.elf:u*=.957
+ var hinge=skin.lerp(p.shade,.055) if p.elf or p.race=="demonkin" else joint_tone
  volume(s,[[-b-.056,r*.931,r*.793,.003],[-b*.99,r*.995,r*.872,.004],
   [-b*.927,r*1.032,r*.881,.001],[-b*.85,r*1.049,r*.947,.0,.004],
   [-b*.672,u*.716,u*.695,-.009,.014],[-b*.526,u*.865,u*.817,.004,.021],
   [-b*.38,u*.977,u*.938,.022,.028],[-b*.277,u*1.003,u*.979,.017,.021],
   [-b*.154,u*.981*taper,u*.939*taper,.009,.017*taper],[-b*.069,u*.794,u*.789,-.006,.006],
   [-.022,u*.749,u*.752,-.019],[u*.41,u*.654,u*.669,-.021],[u*.702,u*.317,u*.356,-.016]],
-  [skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,joint_tone,joint_tone,joint_tone],12,.886)
+  [skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,hinge,hinge,hinge],12,.886,.661,section_profile(Sections.forearm,s,b))
  if p.race=="human":preload("res://anatomy/human_form.gd").joint(self,0.,0.,.213)
- if p.race=="human":preload("res://anatomy/human_form.gd").socket_end(self,b,false)
+ preload("res://anatomy/human_form.gd").socket_end(self,b,false)
+ if p.elf or p.race=="demonkin":preload("res://anatomy/human_form.gd").joint(self,0.,0.,p.arm*.93)
+ if p.race=="demonkin":preload("res://anatomy/demon_arms.gd").forearm(self,s)
  return finish()
 
 func thigh(s):
@@ -250,6 +302,13 @@ func thigh(s):
  var l1=hip-knee_height
  var quad=u*(1.056 if female else 1.017)*lerpf(1.,p.muscle,.38)
  var knee=p.foot*.484*lerpf(1.,p.mass,.419)
+ if p.elf:
+  quad*=.964 if female else 1.012
+  knee=Sections.knee_radius(p)
+ elif p.race=="demonkin":
+  # Broad pelvis, but keep the adductors clear of the opposite thigh.
+  quad*=.952 if female else 1.023
+  knee=Sections.knee_radius(p)
  if p.race=="human":
   quad*=.986 if female else 1.046
   knee*=1.037
@@ -266,14 +325,18 @@ func thigh(s):
   [-l1*.114,quad*1.11,quad*1.334,-.057,-s*.005],
   [.006,quad*1.046,quad*1.248,-.077,-s*.012],
   [.167,quad*.823,quad*.975,-.068,-s*.024],[.244,quad*.651,quad*.889,-.05,-s*.042]],
-  s,32)
+  s,32,section_profile(Sections.thigh,s,l1))
  if p.race=="human":preload("res://anatomy/human_form.gd").joint(self,-l1,-s*.051,.221)
- if p.race=="human":preload("res://anatomy/human_form.gd").sockets(self,"leg",s)
+ if p.elf or p.race=="demonkin":preload("res://anatomy/human_form.gd").joint(self,-l1,-s*.051,knee*1.17)
+ preload("res://anatomy/human_form.gd").sockets(self,"leg",s)
  return finish()
 
 func shin(s):
+ if p.elf or p.race=="demonkin":
+  preload("res://anatomy/human_form.gd").slender_shin(self,s)
+  return finish()
  var u=p.foot*.504*lerpf(1.,p.mass,.428)
- var calf=u*1.169*lerpf(1.,p.muscle,.674)
+ var calf=u*lerpf(.969,1.023,p.relief)*1.169*lerpf(1.,p.muscle,.674)
  var b=knee_height-.236
  var r=p.foot*.309
  if p.race=="human":
@@ -433,10 +496,12 @@ func foot(s):
   prev=ring
  cap(prev,old,skin,Vector3.BACK)
  soften(first,.782)
- for e in [-1,1]:
-  first=vertices.size()
-  oval(Vector3(s*e*w*.274,-.016-.028*e,-.047),Vector3(.038,.054,.064),joint_tone,7)
-  soften(first,.741)
+ # The profiled elven shin already carries both ankle bones.
+ if not p.elf:
+  for e in [-1,1]:
+   first=vertices.size()
+   oval(Vector3(s*e*w*.274,-.016-.028*e,-.047),Vector3(.038,.054,.064),joint_tone,7)
+   soften(first,.741)
  for i in 5:
   var r=w*[.136,.104,.094,.084,.076][i]
   var x=w*s*[-.374,-.132,.069,.254,.415][i]

@@ -38,9 +38,10 @@ static func wear(a,slot,kind,race,palette,factor=1.):
  n.mesh=library[key]
  n.set_surface_override_material(0,Relief.paint(palette))
  n.scale=Vector3(-1 if slot in ["plateL","shinL"] else 1,1,1)*factor
+ if slot in ["main","off"]:n.scale*=preload("res://weapon_fit.gd").section(a.weapon)
  n.visible=true
 
-static func fit(a,race,job,finishes,heavy):
+static func fit(a,race,job,finishes,heavy,weapon_form):
  for n in a.reliefs.values():n.visible=false
  if finishes.is_empty():return
  for side in ["L","R"]:
@@ -54,10 +55,17 @@ static func fit(a,race,job,finishes,heavy):
  var style=a.weapon
  if style in ["blade","thrust","knives","dagger"]:style="blade"
  if style in ["mace","hammer"]:style="hammer"
- if style in ["claw","fist"]:style="claw"
+ # Monk meshes already include the knuckle guard and the correct blade count.
+ if job=="monk" and style in ["claw","fist"]:return
+ # Named staves already carry their own crown and gem.
+ if style=="spell":return
+ # These pairs share a cast head in the standard kit. Use the actual
+ # item form so a material change alone never changes its silhouette.
+ if job=="cleric" and weapon_form==4:style="light_mace"
+ if job=="paladin" and weapon_form==3:style="sun_morningstar"
  wear(a,"main",style,race,metal)
- if a.off.visible:
-  wear(a,"off","shield" if job in ["tank","paladin"] else style,race,metal)
+ # Shields have a modelled boss. A second flat relief obscures the rim.
+ if a.off.visible and not a.shield:wear(a,"off",style,race,metal)
 
 static func shoulder(m,race):
  match race:
@@ -172,6 +180,22 @@ static func weapon(m,style,race):
     m.bar(Vector3(s*.278,1.038,-.045),Vector3(s*.224,1.038,.042),.028,E)
     m.jewel(s*.224,1.038,.052,.062,.123)
    m.jewel(0,.71,.097,.085,.157)
+  "light_mace":
+   # Swept wings clasp the sides of the flanged head.
+   for s in [-1.,1.]:
+    for j in 3:
+     var y=.669+.081*j
+     m.horn(Vector3(s*.062,y,.102),Vector3(s*.276,y+.036,.167),Vector3(s*(.29+.03*j),y+.167,.072),.049,.005,E,.59)
+   m.jewel(0,.808,.268,.098,.175,D,E)
+   m.jewel(0,.81,.308,.064,.112,G,E)
+  "sun_morningstar":
+   # A sun disc on the front face leaves the mace spikes exposed.
+   for i in 8:
+    var axis=Vector3(cos(TAU*i/8.),sin(TAU*i/8.),0.)
+    var c=Vector3(0,.836,.236)
+    m.horn(c+axis*.045,c+axis*.122,c+axis*(.253 if i%2==0 else .19),.04,.004,E,.6)
+   m.jewel(0,.836,.244,.134,.134,B,E)
+   m.jewel(0,.836,.303,.077,.077,G,E)
   "hammer":
    for s in [-1.,1.]:
     m.panel([0,.554,s*.244,.675,s*.209,.811,0,.848],.044,.125)

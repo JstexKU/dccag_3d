@@ -61,6 +61,7 @@ func (m *Model) boardKey(k string, goal *int) string {
 			m.confirmQuest = 0
 			m.CurrentQuest = chosen
 		}
+		m.hallEvent = "contract"
 		m.leaveBuilding(false)
 		*goal = m.Town.Gate
 		return "Контракт принят · идём к Вратам"

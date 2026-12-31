@@ -23,8 +23,6 @@ func _init(mesh,design):
  w=p.head_width if p.shared_anatomy else p.skull
  cut=p.cut
  color=p.hair
- if p.race=="dwarf" and p.beard==1 and p.v[5]!=0:
-  color=color.lerp(Color(["","d9d4c8","914232","cedcef"][p.v[5]]).srgb_to_linear(),.48)
  dark=color.darkened(.378)
  shine=color.lerp(Color("f3ccb1").srgb_to_linear(),.063 if color.r<.15 else .18)
  short=cut in [1,3,7,10] or (cut==0 and not p.female)
@@ -196,9 +194,16 @@ func build():
     var y=[-.144,-.249,-.147][i]-(.368 if cut==4 else 0.)
     var x=s*(w+.026+i*.019)
     if cut==4:x+=s*.064
-    lock([Vector3(x*.61,.909,d),Vector3(x,.692,d+.042),Vector3(x*1.092,.394,d),
-     Vector3(x*.991,.205,d+.081),Vector3(x*1.163,.006,d+.075),Vector3(x*.828,y,d+.206)],
-     [.074,.109,.094,.084,.063,.003],Vector3.RIGHT*s,i,.742)
+    var guides=[Vector3(x*.61,.909,d),Vector3(x,.692,d+.042),Vector3(x*1.092,.394,d),
+     Vector3(x*.991,.205,d+.081),Vector3(x*1.163,.006,d+.075),Vector3(x*.828,y,d+.206)]
+    if p.race=="demonkin":
+     # Part the side locks around the pinna and sweep forward below the lobe.
+     var gap=[.046,-.271,-.178][i]
+     var tuck=[.033,.068,.085][i]
+     for k in guides.size():
+      guides[k].z+=gap*[.36,.94,1.,.58,.34,0.][k]
+      if k in [1,2]:guides[k].x-=s*tuck
+    lock(guides,[.074,.109,.094,.084,.063,.003],Vector3.RIGHT*s,i,.742)
 
 # A loose crossing wave breaks the combed ridges. Keep the hairline
 # controls independent of the two showcase cuts.
@@ -312,6 +317,15 @@ func swept_back():
   var height=lift+(.027 if swept else .083)*arch+.027*sin(i*2.356)
   var a=Vector3(x*.911-dx*.364,.628+.075*arch+hairline+.022*sin(2.46*i),.174+.151*arch)
   var b=Vector3(x*1.044-dx*.094,.719+.066*arch+height*.417,.217+.204*arch)
+  if p.race=="human":
+   # Recede the roots along the forehead. Keep the second guide above
+   # the root even when the mature hairline meets the swept crown.
+   a.x*=.93
+   a.y-=.31*hairline
+   a.z-=.55*hairline+.026*u*u
+   b.x*=.957
+   b.y=maxf(b.y,a.y+.072)
+   b.z-=.46*hairline+.022*u*u
   var c=Vector3(x*1.061+dx*.589,.839+.126*arch+height,.173+.177*arch)
   var d=Vector3(x*.998+dx*.861,.862+.174*arch+height,.031+.08*arch)
   var e=Vector3(x*.968+dx*.682,.821+.197*arch+height*.818,-.167)
@@ -447,6 +461,10 @@ func gather():
     var t=(i+.47)*.33
     var a=Vector3(w*s*1.069*sin(t),.859-.18*sin(t)-.121*t,.476*cos(t)-.076)
     var d=Vector3(s*cos(t),-.73,-sin(t))
+    if p.race=="demonkin":
+     var arch=exp(-pow((t-1.6)/.69,2.))
+     a.y+=.202*arch
+     d.y=-.24-.94*(t-1.6)*arch
     lock([a-.099*d,a,a+.101*d],[.056,.098,.034],Vector3.UP,i,.8)
  else:
   g.sweep([tie,tie+Vector3(0,.076,-.084)],[.119,.116],p.seam.darkened(.406),1.,10,Vector3.UP)

@@ -59,6 +59,8 @@ func run():
    assert(a.anatomy and a.bib.visible and a.shinR.visible)
    assert(not a.body.visible and not a.stone.visible and not a.guardR.visible)
    assert(snapshot(a)==anatomy and a.Spine.material_overlay!=null)
+   assert(a.rig.visible and a.rig.get_parent()==a.Spine)
+   if a.get("tassetL") and a.tassetL.visible:assert(a.tassetL.get_parent()==a.ThighL)
    assert(a.plateL.scale.is_equal_approx(a.plateR.scale))
    assert(is_equal_approx(a.plateL.position.x,-a.plateR.position.x))
    assert(a.plateR.get_parent()==a.SleeveR and a.shinR.get_parent()==a.KneeR)
@@ -133,6 +135,7 @@ func run():
  empty[3]=-1
  scene.dress(a,"human",0,"warrior",equipped.skin,empty,0,picks,equipped.parts)
  assert(not a.bib.visible and not a.plateR.visible and not a.shinR.visible)
+ assert(a.rig.visible and not a.tassetL.visible)
  assert(not a.shoeL.visible and not a.shoeR.visible)
  scene.dress(a,"human",0,"warrior",equipped.skin,equipped.kit,0,original,equipped.parts)
  for i in 4:assert(initial[i].is_equal_approx([a.bib,a.plateR,a.shinR,a.Hat][i].transform))
@@ -175,7 +178,11 @@ func poses(scene,a,render):
   a.root.position=Vector3((column-1.5)*2.59,4.21-2.95*int(i/4),0)
   a.shade.visible=false
   if column==2:
-   assert(a.wristR.global_position.distance_to(a.wristL.to_global(scene.HeroMotion.STRING_GRIP))<.002)
+   # At .27 the string is drawn. Check the nock and both rendered spans.
+   var contact=a.wristR.global_position
+   assert(a.has("bow_rest") and contact.distance_to(a.main.to_global(scene.HeroMotion.STRING_GRIP+Vector3.FORWARD*.31))<.002)
+   for segment in [1,2]:
+    assert(contact.distance_to(a.bow_parts[segment].to_global(Vector3.UP*.5))<.002)
   for hand in ["L","R"]:
    var cap=a["plate"+hand]
    var sleeve=a["Sleeve"+hand]

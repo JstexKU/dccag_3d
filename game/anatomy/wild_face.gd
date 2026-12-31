@@ -49,19 +49,23 @@ func skull():
     z-=row[4]*sin(PI*t)
     y+=.019*smoothstep(.22,.852,t)*exp(-pow((y-orbit)/.127,2.))
    if female:x*=1.-.091*(1.-smoothstep(.111,.439,y))
-   ring.append(Vector3(signi(k)*x,y,z))
+   if not dragon:
+    var v=preload("res://anatomy/beast_skull.gd").shape(p,x,y,z)
+    ring.append(Vector3(signi(k)*v.x,v.y,v.z))
+   else:ring.append(Vector3(signi(k)*x,y,z))
   ring=refine_ring(ring)
   contours.append(ring.slice(24,39))
   if old:g.link(old,ring,Vector3(0,row[0],-.032),skin)
   else:g.cap(ring,Vector3(0,.012,.116),undercoat,Vector3.DOWN)
   old=ring
- g.cap(old,Vector3(0,1.,-.088),skin,Vector3.UP)
+ g.cap(old,Vector3(0,1. if dragon else old[12].y+.024,-.088),skin,Vector3.UP)
  g.soften(start,.593 if dragon else .861)
  for i in range(start,g.vertices.size()):
   var v=g.vertices[i]
   var arch=exp(-pow((v.y-orbit)/.081,2.)-pow((absf(v.x)/w-.5)/.318,2.))
   var tint=skin.lerp(shade,arch*smoothstep(.187,.371,v.z)*.931)
   if not dragon:
+   preload("res://anatomy/beast_skull.gd").nape(g,i,v)
    var mask=smoothstep(.169,.372,v.z)*(1.-smoothstep(.224,.395,v.y))
    tint=tint.lerp(undercoat,mask)
   g.colours[i]=tint
@@ -136,19 +140,10 @@ func muzzle():
  var x=muzzle_width
  var hinge=.167 if dragon else .163
  var gap=.249 if dragon else .244
- var jaw_end=front-(.028 if dragon else (.041 if cat else .052))
+ var jaw_end=front-(.043 if dragon else (.041 if cat else .052))
  var center=lerpf(.311,front,.491)
- # Keep the hinge broad and tuck the chin behind the nose.
- arcade([[hinge,.207,jaw*1.081,.146,.151],[.331,.174,x*1.29,.109,.114],
-  [center,.178,x*1.091,.084,.089],[jaw_end-.052,.187,x*.919,.077,.071],
-  [jaw_end,.193,x*.716,.058,.054]],undercoat)
- arcade([[.267,.237,jaw*.847,.027,.02],[center,gap,x*1.072,.026,.027],
-  [front-.068,gap+.004,x*.968,.022,.021],[jaw_end-.004,gap+.006,x*.685,.012,.014]],p.ink)
- arcade([[.196,.345,jaw*1.066,.136,.105],[.311,.352,x*1.27,.144,.103],
-  [center,.344,x*1.096,.137 if dragon else .12,.094],
-  [front-.072,.335,x,.109 if dragon else .093,.088],
-  [front,.339,x*.781,.061,.071]],skin)
  if dragon:
+  preload("res://anatomy/dragon_jaw.gd").build(self,hinge,center,jaw_end,gap)
   # Keeled nasal bridge, labial plates, nostril lips and visible fangs.
   var keel=[.0,-.013,.018,.047][nose]
   for s in [-1,1]:
@@ -158,12 +153,7 @@ func muzzle():
     Vector3(s*w*.641,.158,.312),Vector3(s*x*.815,.139,.487)],
     [.103,.131,.118,.053],skin.lerp(undercoat,.24),.846,8,Vector3.RIGHT)
    g.soften(first,.66)
-   # Continue the high orbital ridge into the horn root; the inner
-   # scute stays on the skull when the crest is hidden by a helmet.
-   var crest=skin.lerp(p.hair,.191)
-   g.sweep([surface(s*w*.21,.615),surface(s*w*.41,.672,.044),
-    surface(s*w*.657,.744,.039),Vector3(s*w*.752,.798,.061)],
-    [.014,.061,.084,.093],[skin,skin.lerp(p.light,.109),crest,crest],.56,7,Vector3.BACK)
+   preload("res://anatomy/dragon_temple.gd").brow(self,s)
    var out=Vector3(s*.667,.641,.416)
    var q=Vector3(x*s*.716,.395,front-.048)
    var edge=[]
@@ -188,32 +178,8 @@ func muzzle():
     Vector3(s*.082,.436+keel,center+.046),Vector3(s*.049,.413,front-.051)],
     [.021,.048,.036,.004],skin.lerp(p.light,.218),.642,6,Vector3.UP)
  else:
-  # A tapered bridge from the inner eye corners to the nose leather.
-  var pad=front+.008
-  arcade([[.338,.423,x*.73,.121,.073],[.422,.426,x*.694,.085,.081],
-   [center+.034,.404,x*.63,.069,.061],[front-.021,.378,x*.516,.031,.053]],skin)
-  for s in [-1,1]:
-   var first=g.vertices.size()
-   # Carry the light muzzle up the lateral cheek, behind the whisker pad.
-   g.sweep([Vector3(s*w*.71,.365,.216),Vector3(s*w*.537,.291,.324),
-    Vector3(s*x*.877,.289,center),Vector3(s*x*.59,.283,pad-.046)],
-    [.052,.082,.069,.061],[skin,skin.lerp(undercoat,.32),skin.lerp(undercoat,.63),undercoat],
-    .708,8,Vector3.UP)
-   g.oval(Vector3(s*x*.468,.297,pad-.051),Vector3(x*.685,.071,.074),undercoat,16)
-   g.soften(first,.819)
-   for i in 3:
-    var a=Vector3(s*x*(.376+.201*i),.314-.018*(i%2),pad+.022-.004*i)
-    g.shield([a+Vector3.RIGHT*.006,a+Vector3.UP*.007,a-Vector3.RIGHT*.006,a-Vector3.UP*.007],
-     a+Vector3.BACK*.003,shade)
-  var z=front+.048
-  var r=x*[.803,.598,.692,.674][p.ear]
-  var n=Color("4a242c" if cat else "2c222b").srgb_to_linear()
-  g.loft([[.297,r*.229,.027,z-.031],[.323,r*(.534 if cat else .791),.046,z-.035],
-   [.363,r,.059,z-.047],[.391,r*.954,.049,z-.051],[.407,r*.642,.031,z-.059]],n,16,.79)
-  for s in [-1,1]:
-   var q=Vector3(r*s*.539,.356,z+.006)
-   g.shield([q+Vector3(s*.024,.013,0),q+Vector3(-s*.018,.006,.006),
-    q+Vector3(-s*.013,-.012,0),q+Vector3(s*.011,-.014,0)],q+Vector3.BACK*.005,n.darkened(.842))
+  preload("res://anatomy/beast_muzzle.gd").build(self)
+  preload("res://anatomy/beast_features.gd").nose(self)
 
 func pinna(s):
  var height=[.433,.326,.537,.382][p.ear]*[1.,.823,1.119,.709 if s==1 else .982][p.v[14]]
@@ -235,7 +201,7 @@ func pinna(s):
    var bow=sin(PI*clampf(t[1],0.,1.))
    var q=a+axis*(t[0]*width+(reach-.092)*top-.032*bow)+Vector3(0,.129+t[1]*height,(-.103 if cat else .011)*top)
    q+=n*bow*.024
-   loop.append(center.lerp(q,layer[0])+n*layer[1]*(1.-.713*top))
+   loop.append(preload("res://anatomy/beast_skull.gd").seat(p,center.lerp(q,layer[0])+n*layer[1]*(1.-.713*top),s))
   loop=refine_ring(loop)
   if old.is_empty():g.cap(loop,center-n*.169,skin,-n)
   else:g.link(old,loop,center-n*.22,skin.lerp(p.hair,.368))
@@ -251,25 +217,7 @@ func pinna(s):
   g.sweep([q,q+Vector3.UP*.116,q+Vector3(.048*s,.251,-.032)],[.034,.027,.001],p.hair,.696,5,n)
 
 func ruff(s):
- # Follow the cheekbone into a broken, downward fan of guard hairs.
- var n=Vector3(s,0,.779)
- var spread=[1.,.844,1.08,1.16][p.ear]
- for i in 5:
-  var k=[.0,.049,.097,.171,.221][i]
-  var a=Vector3(s*w*.539,.473-k,.308-.237*k)
-  var b=Vector3(s*w*.918,.438-k,.223-.039*i)
-  var reach=[.237,.419,.298,.387,.179][i]
-  var drop=[.034,.131,.246,.348,.418][i]
-  var c=Vector3(s*w*(.94+reach*spread),.467-drop*spread,-.034-.041*i)
-  if p.ear==2:c.y+=.077
-  var tone=undercoat.lerp(skin,[.956,.646,.355,.124,.211][i])
-  g.sweep([a,b,b.lerp(c,.437)+Vector3.UP*.021,c],[.046,.107,.079,.002],tone,.781,7,n)
-  if i in [0,2,4]:
-   var edge=c+Vector3(-s*.033,-.032,.094)
-   g.lock(a,b+Vector3(s*.056,-.006,.052),edge,.037,tone.lerp(skin,.24),.476,n)
-  if i in [1,3]:
-   g.lock(a,b+Vector3(s*.056,.019,.035),c+Vector3(-s*.055,-.068,.068),
-    .049,tone.lerp(undercoat,.36),.59,n)
+ preload("res://anatomy/beast_ruff.gd").build(self,s)
 
 func cheek_scute(s,at,axis,r,tone):
  var edge=[]
@@ -292,20 +240,4 @@ func scales(s):
    var at=Vector3(s*w*.759,.346-.069*row,.279)+axis*along
    cheek_scute(s,at,axis,.071-.008*row,skin.lerp(p.light,.178-.046*i))
 
- # The plates overlap from the brow down to the corner of the jaw.
- for i in 4:
-  var k=[.0,.103,.223,.326][i]
-  var a=Vector3(s*w*.71,.641-k,.304)
-  var b=Vector3(s*w*1.008,.612-k,.041)
-  var c=Vector3(s*w*[1.223,1.456,1.334,1.127][i],[.867,.684,.348,.081][i],
-   [-.452,-.691,-.527,-.331][i])
-  var tone=skin.lerp(p.hair,.276-.042*i)
-  g.sweep([a,b,b.lerp(c,.504)+Vector3.UP*.028,c],[.035,.112,.084,.001],
-   tone,.693,6,Vector3.RIGHT*s)
-  var rim=[a+Vector3.UP*.065,a+Vector3.DOWN*.058,b-Vector3.UP*.107,
-   b.lerp(c,.478)+Vector3.UP*.013,b+Vector3.UP*.094]
-  var ridge=a.lerp(b,.74)+Vector3(s*.089,.014,.032)
-  var lip=[]
-  for point in rim:lip.append(point.lerp(ridge,.112)+Vector3.RIGHT*s*.018)
-  g.link(rim,lip,ridge-Vector3.RIGHT*s*.25,shade)
-  g.shield(lip,ridge,skin.lerp(p.light,.169-.027*i),Vector3(s,0,1))
+ preload("res://anatomy/dragon_temple.gd").cheek(self,s)

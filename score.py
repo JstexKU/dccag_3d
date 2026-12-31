@@ -1,4 +1,4 @@
-"""Seven original stereo cues. Procedural sample bank, round-robin strings, felt piano, drums and room responses."""
+"""Original stereo cues. Procedural sample bank, round-robin strings, felt piano, drums and room responses."""
 import sys
 import numpy as np,subprocess,pathlib,functools
 R=44100
@@ -21,6 +21,11 @@ def sample(inst,note):
    for k in range(1,11):
     v+=np.sin(phase*k+rng.uniform(0,6))*k**-1.42*(.88+.12*np.sin(t*2.7+k))
   v=(v+.13*noise(len(t),2900,750))*(1-np.exp(-5*t))**1.8
+ elif inst=='flute':
+  air=noise(len(t),6900,1350)
+  phase=q+.09*np.sin(2*pi*5.2*t)*(1-np.exp(-6*t))-.21*(1-np.exp(-68*t))
+  v=(np.sin(phase)+.17*np.sin(2*phase)+.065*np.sin(3*phase)+.044*air)
+  v*=(1-np.exp(-38*t))*(.96+.04*np.sin(2*pi*4.8*t))
  elif inst=='lute':
   v=np.zeros_like(t)
   for harmonic in range(1,13):
@@ -52,7 +57,15 @@ for name,bpm,base,prog,mel in [
  ('forge',87,36,[0,0,-2,3,0,-4,5,-2],[0,7,3,2,0,-2,3,7]),
  ('deep',63,37,[0,0,-4,-2,5,3,-4,-2],[12,7,2,3,-2,0,10,7]),
  ('minstrel',112,38,[0,3,-2,0,5,3,-2,0],[12,7,10,12,15,14,10,7]),
- ('fight',133,38,[0,-4,-2,0,3,5,-4,-2],[0,7,12,10,7,5,3,2])]:
+ ('fight',133,38,[0,-4,-2,0,3,5,-4,-2],[0,7,12,10,7,5,3,2]),
+ ('ferryman',84,40,[0,5,3,-2,0,-2,5,0],[7,5,3,2,0,3,7,10,12,10,7,5,3,2,3,0]),
+ ('copper_reel',128,43,[0,-2,3,5,0,3,-2,0],[3,7,12,10,7,5,2,5,7,10,14,12,7,3,2,0])]:
+ trio=name in ('minstrel','ferryman','copper_reel')
+ if '--trio' in sys.argv and not trio:continue
+ if '--encores' in sys.argv and name not in ('ferryman','copper_reel'):continue
+ if name in ('ferryman','copper_reel'):
+  sample.cache_clear()
+  rng=np.random.default_rng(815 if name=='ferryman' else 903)
  if '--minstrel' in sys.argv and name!='minstrel':continue
  if name=='minstrel':rng=np.random.default_rng(744)
  beat=60/bpm
@@ -73,6 +86,38 @@ for name,bpm,base,prog,mel in [
  for j in range(24):
   m=prog[j%8]; at=j*4; root=base+m
   shape=[0,3,7,14] if m in [0,5,7] else [0,4,7,14 if m!=-4 else 11]
+  if trio:
+   # Alternating hand strokes and a woodwind response to the lute.
+   for b in [0,2]:
+    put(at+b,root+9,'drum',.156 if b==0 else .109,.62,1.35)
+   phrase=[(0,1.8),(2,1.5)] if name=='ferryman' else [(0,.87),(1,.81),(2,1.46)]
+   for k,(b,duration) in enumerate(phrase):
+    if k==2 and j%4==3:continue
+    tone=mel[(j*3+k+(2 if j>=16 else 0))%len(mel)]
+    put(at+b,base+24+tone,'flute',.082 if name=='minstrel' else .103,.27,duration)
+  if name=='ferryman':
+   # Compound pulse, with the viol answering the plucked melody.
+   put(at,root,'bass',.23,.52,3.8)
+   for k in range(6):
+    put(at+k*2/3,root+12+shape[[0,2,1,2,1,2][k]],'lute',.16,.27,1.3)
+   for k,b in enumerate([0,4/3,2,8/3]):
+    if k==3 and j%4==3:continue
+    note=base+24+mel[(j*4+k+(4 if 8<=j<16 else 0))%16]
+    put(at+b,note,'lute',.34,.59,1.6)
+    if k%2==0:put(at+b,note-12,'bow',.16,.74,2.1)
+   continue
+  if name=='copper_reel':
+   # Against the offbeat chords the last phrase climbs an octave.
+   for k in range(4):
+    put(at+k,root+(7 if k%2 else 0),'bass',.19,.47,.86)
+    for i,d in enumerate(shape[:3]):put(at+k+.49+i*.019,root+12+d,'lute',.145,.72,.48)
+    put(at+k,38,'rim' if k%2 else 'pulse',.105,.38)
+   for k,b in enumerate([0,.5,.75,1,1.5,2,2.5,3]):
+    if j%4==3 and k>5:continue
+    pitch=base+24+mel[(j*8+k+(5 if j>=8 else 0))%16]
+    put(at+b,pitch,'lute',.36,.41,.88)
+    if j>=16 and k in [0,3,5]:put(at+b,pitch+12,'keys',.09,.61,1.)
+   continue
   for k,d in enumerate(shape):
    pitch=root+12+d
    put(at-.3+k*.054,pitch,'bow',.114 if k!=3 else .061,[.23,.8,.58,.11][k],5.3)

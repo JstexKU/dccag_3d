@@ -37,7 +37,8 @@ func build():
  for s in [-1,1]:
   nostril(s)
   lips(s)
-  ear(s)
+  if p.race=="demonkin":preload("res://anatomy/demon_features.gd").ear(self,s)
+  else:ear(s)
   eye(s)
   details(s)
 
@@ -128,10 +129,26 @@ func skull():
     if j<7:
      var cheek_z=lerpf([.317,.27,.198][j-4],[.345,.313,.244][j-4],smoothstep(.164,.39,y))
      z=lerpf(z,cheek_z+cheek*.567,weight*.871)
+   if p.race=="human" and j>=3 and j<=8:
+    var plane=preload("res://anatomy/human_form.gd").cheek_plane(Vector3(x,y,z),j,self)
+    x=plane.x
+    z=plane.z
+   if p.race=="dwarf":
+    var fitted=preload("res://anatomy/dwarf_skull.gd").fit(Vector3(x,y,z),i,j,self,row[10])
+    x=fitted.x
+    y=fitted.y
+    z=fitted.z
+   if p.race=="human" and j>=9:
+    var rear=preload("res://anatomy/human_form.gd").occiput(i,j,Vector3(x,y,z),w,row[10])
+    x=rear.x
+    y=rear.y
+    z=rear.z
    loop.append(landmark(Vector3(signi(k)*x,y,z),j))
+  if p.race=="demonkin":preload("res://anatomy/demon_skull.gd").shape(loop,i,self,row[10])
   loop=refine_ring(loop)
   sections.append(loop)
  if p.race=="human":sections=preload("res://anatomy/human_form.gd").subdivide(sections)
+ if p.race=="dwarf":sections=preload("res://anatomy/dwarf_skull.gd").refine(sections,self)
  for index in sections.size():
   var section=sections[index]
   if p.race=="human":preload("res://anatomy/human_form.gd").nose_ring(section,self)
@@ -139,7 +156,7 @@ func skull():
   if prev.is_empty():g.cap(section,Vector3(0,.003,.271),shade,Vector3.DOWN)
   else:
    var mid=(section[24]+section[0])*.5
-   if p.race!="human":mid.z=(rows[index][2]+rows[index][10])*.5
+   if p.race not in ["human","dwarf"]:mid.z=(rows[index][2]+rows[index][10])*.5
    for k in section.size():
     # Vertex colours are blended from the cheek and eye masks below.
     var a=prev[k-1]
@@ -149,7 +166,7 @@ func skull():
     g.face(a,b,section[k],skin,out,section[k-1])
   prev=section
  g.cap(prev,Vector3(0,1.,-.071),skin,Vector3.UP)
- g.soften(first,.961 if p.race=="human" else .813)
+ g.soften(first,.961 if p.race in ["human","dwarf","demonkin"] else .813)
  for i in range(first,g.vertices.size()):
   var v=g.vertices[i]
   var t=smoothstep(.15,.295,absf(v.x))*smoothstep(.15,.32,v.z)
@@ -163,22 +180,27 @@ func skull():
   if not female:
    var stubble=(1.-smoothstep(.064,.186+t*.129,v.y))*smoothstep(.017,.244,v.z)
    c=c.lerp(c.darkened(.317).lerp(p.hair,.139),stubble*(.201 if p.beard==1 else .432))
+  if p.race=="demonkin" and v.z>.35 and absf(v.y-.269)<.012:
+   var depth=preload("res://anatomy/human_form.gd").nostril_depth(absf(v.x)/(w*preload("res://anatomy/demon_skull.gd").WIDTH[nose]),v.y)
+   c=c.lerp(p.ink,.94*smoothstep(.15,.83,depth))
   g.colours[i]=c
 
 # Project surface details onto the same triangles that build the face.
 # The two mirrored halves have opposite diagonals in positive X space.
-func surface(x,y,offset=.003):
+func surface(x,y,offset=.003,full_row=false):
  var pos=Vector3(absf(x),y,0.)
  for i in range(1,contours.size()):
   var row=contours[i]
   var low=contours[i-1]
-  if y<low[0].y or y>row[0].y+.101:continue
+  # The refined human chin can dip below the midline between meridians.
+  if not full_row and (y>row[0].y+.101 or (y<low[0].y and p.race!="human")):continue
   for k in range(1,row.size()):
    var a=low[k-1]
    var b=low[k]
    var c=row[k]
    var d=row[k-1]
    if pos.x<minf(a.x,d.x) or pos.x>maxf(b.x,c.x):continue
+   if p.race=="human" and (y<minf(a.y,b.y) or y>maxf(c.y,d.y)):continue
    if x<0.:
     var tmp=a
     a=b
@@ -193,6 +215,7 @@ func surface(x,y,offset=.003):
  return Vector3(x,y,.21)
 
 func nostril(s):
+ if p.race=="demonkin":return
  # The sides of the nose belong to the skull. Only the crescent under the
  # alar fold needs separate geometry, following the selected bridge width.
  var a=[]
@@ -212,6 +235,9 @@ func nostril(s):
  g.ribbon(a,turn,skin.lerp(flush,.37))
 
 func ear(s):
+ if p.race=="dwarf":
+  preload("res://anatomy/facial_features.gd").ear(self,s)
+  return
  var stout=p.race=="dwarf"
  var center=Vector3(s*w*.988,.414 if stout else .431,-.039)
  var width=1.27 if stout else 1.03
@@ -241,6 +267,12 @@ func ear(s):
   center+n*.036+axis*.035+Vector3.UP*.043,center+n*.03-axis*.016+Vector3.UP*.074],[.01,.017,.011,.003],skin,.74,6,n)
 
 func lips(s):
+ if p.race=="demonkin":
+  preload("res://anatomy/facial_features.gd").lips(self,s)
+  return
+ if p.race=="dwarf":
+  preload("res://anatomy/facial_features.gd").lips(self,s)
+  return
  var span=w*(.325 if female else .36)
  if not p.elf:span=w*(.392 if female else .397)
  if p.race=="dwarf":span=w*.384
@@ -276,7 +308,18 @@ func lips(s):
 func cornea(x,y,t):
  return surface(x,y,.005+.016*(1.-t*t)).z
 
+# Local preview direction, matching the gaze convention of human faces.
+var demon_gaze=Vector2.ZERO
+
 func eye(s):
+ if p.race=="demonkin":
+  var features=preload("res://anatomy/facial_features.gd")
+  features.eye(self,s,features.demon_tilt(self),demon_gaze.limit_length())
+  return
+ if p.race=="dwarf":
+  var tilt=(.007 if female else .002)+[0.,.006,-.004,-.007][p.v[12]]
+  preload("res://anatomy/facial_features.gd").eye(self,s,tilt,Vector2.ZERO)
+  return
  var shape=p.v[12]
  var a=w*(.428 if female else .421)
  var b=w*(.245 if female else .232)
@@ -291,7 +334,7 @@ func eye(s):
   var arch={
    "human":[.425,.232,1.046,.011 if female else .008],"dwarf":[.411,.217,1.154,.003],
    "demonkin":[.432,.233,1.073,.022],"olongr":[.408,.231,1.246,.013],
-   "beastman":[.461,.237,1.382,.023],"dragonkin":[.505,.207,1.246,.029]}[p.race]
+   "beastman":preload("res://anatomy/beast_features.gd").EYES[p.ear] if feline else [],"dragonkin":[.505,.207,1.246,.029]}[p.race]
   a=w*arch[0]
   b=w*arch[1]
   h*=arch[2]
@@ -322,7 +365,9 @@ func eye(s):
   lower.append(Vector3(x,y-d,z))
   var weight=(.002+.01*bell+.009*smoothstep(-.5,1.,t))*(1.015 if female else .738)
   lash.append(Vector3(x,y+u+weight,z+.003+.007*smoothstep(.3,1.,t)))
-  rim.append(Vector3(x,y-d-.003*(1.+t*.72),z+.001))
+  var margin=.003*(1.+t*.72)
+  if feline:margin+=.004*bell
+  rim.append(Vector3(x,y-d-margin,z+.001))
   # Fade the crease into the canthi instead of ending in a straight wall.
   crease.append(surface(x,y+u+weight+.007+.017*bell,.009+.003*bell) if gem else surface(x,y+u+weight+.004+.019*bell,.002+.006*bell))
   contour.append(surface(x,y+u+weight+.013+.022*bell,.007+.002*bell) if gem else surface(x,y+u+weight+.006+.026*bell,.001+.004*bell))
@@ -330,15 +375,19 @@ func eye(s):
  g.ribbon(lower,mid,white)
  g.ribbon(mid,upper,white.darkened(.248))
  var rad=(.036 if female else .033)*[1.,.963,.919,1.023][shape]
- if reptile or feline:rad*=1.178
+ if reptile:rad*=1.178
+ if feline:rad*=[1.29,1.33,1.22,1.35][p.ear]
  if gem:rad*=1.287
  var ink=p.ink.darkened(.641)
  for j in 3:
   var radius=rad*[1.,.847,.453][j]
   var rx=radius
   if j==2 and slit:
-   rx=rad*.182
+   rx=rad*(.245 if feline and p.ear==3 else .182)
    radius=rad*.782
+  if feline and p.ear==2 and j==2:
+   rx=rad*.285
+   radius=rad*.68
   var top=[]
   var bot=[]
   var edge=g.vertices.size()

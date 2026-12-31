@@ -25,6 +25,8 @@ func label(g,text,x,y,size,c,width,align=HORIZONTAL_ALIGNMENT_LEFT):
  g.draw_string(letters,Vector2(x,y),text,align,width,size,c)
 
 func lozenge(g,p,r,c):
+ # A shrinking sparkle collapses to a point at the ends of the cast.
+ if r<.5:return
  g.draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r*.74,p+Vector2.DOWN*r,p+Vector2.LEFT*r*.74]),c)
 
 func rule(g,x,y,w,c):

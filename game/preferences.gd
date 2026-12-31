@@ -10,10 +10,10 @@ const ACTIONS={
  KEY_Z:"Замок / раса",KEY_R:"Новый отряд / запас",KEY_B:"Музыка",KEY_V:"Эффекты",
  KEY_H:"Журнал / волосы",KEY_K:"Зелья / кожа"}
 const ARROWS={KEY_UP:"↑",KEY_DOWN:"↓",KEY_LEFT:"←",KEY_RIGHT:"→",KEY_SPACE:"Пробел",KEY_TAB:"Tab"}
-const LABELS=["Размер текста","Музыка","Эффекты","Окружение","Пиксель"]
-const LIMITS=[[85,125],[0,100],[0,100],[0,100],[0,1]]
+const LABELS=["Размер текста","Музыка","Эффекты","Окружение","Пиксель","Эффекты в заведениях"]
+const LIMITS=[[85,125],[0,100],[0,100],[0,100],[0,1],[0,2]]
 const BUTTON=Rect2(962,633,263,55)
-var values=[100,85,90,65,1]
+var values=[100,85,90,65,1,1]
 var mapping={}
 var opened=false
 var page=0
@@ -70,7 +70,7 @@ func assign(k,target):
  rebuild()
 
 func read_config(cfg):
- for i in 4:
+ for i in [0,1,2,3,5]:
   var v=cfg.get_value("controls","level"+str(i),values[i])
   if typeof(v)==TYPE_INT:values[i]=clampi(v,LIMITS[i][0],LIMITS[i][1])
  for k in ACTIONS:
@@ -78,7 +78,7 @@ func read_config(cfg):
   if typeof(key)==TYPE_INT and valid(key):assign(k,key)
 
 func save_config(cfg):
- for i in 4:cfg.set_value("controls","level"+str(i),values[i])
+ for i in [0,1,2,3,5]:cfg.set_value("controls","level"+str(i),values[i])
  for k in mapping:cfg.set_value("bindings",str(k),mapping[k])
 
 func code(e):
@@ -102,10 +102,10 @@ func move_axis():
  return Vector2(int(held(KEY_RIGHT))-int(held(KEY_LEFT)),int(held(KEY_DOWN))-int(held(KEY_UP))).limit_length()
 
 func rows():
- return 5 if page==0 else 15
+ return 6 if page==0 else 15
 
 func cell(i):
- return Rect2(216,162+i*77,848,64) if page==0 else Rect2(215+(i%2)*432,153+floori(i/2.)*52,419,46)
+ return Rect2(216,152+i*68,848,62) if page==0 else Rect2(215+(i%2)*432,153+floori(i/2.)*52,419,46)
 
 func action():
  return ACTIONS.keys()[(page-1)*15+row]
@@ -115,7 +115,8 @@ func adjust(g,sign):
   capture=true
   hint=""
   return
- values[row]=1-values[row] if row==4 else clampi(values[row]+sign*5,LIMITS[row][0],LIMITS[row][1])
+ if row==4:values[row]=1-values[row]
+ else:values[row]=clampi(values[row]+sign*(1 if row==5 else 5),LIMITS[row][0],LIMITS[row][1])
  if row==1:g.muted=false
  if row==2:g.sfx_on=true
  if row==4:g.district.fine_pixels=values[row]==1
@@ -214,7 +215,8 @@ func draw(g):
    g.txt(LABELS[i],x+21,y+40,20,white,271)
    g.center("−",556,y+40,23,gold,48)
    g.center("+",1026,y+40,23,gold,48)
-   if i==4:g.center("Мелкий" if values[4] else "Крупный",757,y+40,18,jade,310)
+   if i==5:g.center(["Низкие","Средние","Высокие"][values[i]],757,y+40,18,jade,310)
+   elif i==4:g.center("Мелкий" if values[4] else "Крупный",757,y+40,18,jade,310)
    else:
     var f=inverse_lerp(LIMITS[i][0],LIMITS[i][1],values[i])
     g.draw_rect(Rect2(591,y+29,306,6),Color("474059"))

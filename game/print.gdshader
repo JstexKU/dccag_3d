@@ -8,6 +8,7 @@ uniform float crypt=0.;
 uniform float vigil=0.;
 uniform float crisis=0.;
 uniform float clock=0.;
+uniform vec3 heat=vec3(0.);
 
 float lum(vec3 c){return dot(c,vec3(.255,.65,.095));}
 float paper(vec2 p){
@@ -18,6 +19,11 @@ float paper(vec2 p){
 void fragment(){
  vec2 d=SCREEN_PIXEL_SIZE*pitch;
  vec2 p=(floor(SCREEN_UV/d)+.5)*d;
+ if(heat.z>0.){
+  vec2 rel=(p-heat.xy)*vec2(1.78,1.);
+  float mask=1.-smoothstep(.01,.079,length(rel));
+  p.x+=d.x*mask*heat.z*sin(p.y*160.+clock*7.+sin(clock*3.1));
+ }
  vec3 src=textureLod(scene,p,0.).rgb;
  vec3 top=textureLod(scene,p-vec2(0.,d.y),0.).rgb;
  vec3 left=textureLod(scene,p-vec2(d.x,0.),0.).rgb;

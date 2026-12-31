@@ -108,7 +108,7 @@ func start(g,arrived=false):
  previous_goal=Vector2(0,1.36) if arrived else g.district.cursor_goal
  clock=g.t
  refresh(g)
- g.cue("ward",-11)
+ g.cue("page",-20)
  g.district.update_world(0.)
  g.queue_redraw()
 
@@ -207,8 +207,7 @@ func act(g):
  feedback=result
  if ok:
   flash=clock
-  g.cue("ward",-6)
-  g.district.rooms.last_order=g.t
+
 
 func tab_rect(n):
  return Rect2(31+n*175,80,168,45)

@@ -130,7 +130,7 @@ static func outfit(scene,a,race,job,gear,details):
   var finishes=[]
   if dressed:
    for i in 4:finishes.append(relief_palette(details[i],race,i==1))
-  Armorial.fit(a,race,job,finishes,dressed and details[2].get("category","")=="heavy")
+  Armorial.fit(a,race,job,finishes,dressed and details[2].get("category","")=="heavy",int(gear[4]) if dressed else 0)
  if not dressed:return
  var shape=[]
  for i in 4:shape.append(str(clampi(int(gear[4+i]),1,4)))

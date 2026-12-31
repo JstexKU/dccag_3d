@@ -141,8 +141,4 @@ func details(s):
   g.sweep([a,b,c],[.094,.119,.006],skin.lerp(shade,i*.166),.786,5,Vector3.RIGHT)
  var vein_path=[surface(s*.018,.804,.062),surface(s*.061,.732,.053),surface(s*.027,.68,.036),surface(s*.063,.616,.061)]
  g.sweep(vein_path,[.002,.01,.006,.001],vein,.411,4)
- if p.v[5]==3:
-  var jasper=Color("bf5336").srgb_to_linear()
-  var path=[surface(s*.149,.393,.056),surface(s*.221,.334,.059),surface(s*.197,.302,.048),surface(s*.241,.254,.051)]
-  g.sweep(path,[.005,.023,.013,.002],jasper,.61,6)
- elif p.v[5]>0:g.marks(s)
+ if p.v[5]>0:g.marks(s)

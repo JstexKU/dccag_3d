@@ -1,6 +1,8 @@
 extends Node3D
+const Layout=preload("res://capital_layout.gd")
 const Formation=preload("res://formation.gd")
 var march=[]
+var travel_gear=preload("res://travel_gear.gd").new()
 var evacuation=preload("res://evacuation.gd").new()
 const DOORS=[Vector2(16,11),Vector2(45,11),Vector2(74,11),Vector2(74,25),Vector2(74,39),Vector2(45,39),Vector2(16,39),Vector2(16,25),Vector2(45,25)]
 const COLORS=["e06932","3a83b9","d6384a","875dbc","469d65","de9243","257783","b66b81","534861","456c35"]
@@ -54,7 +56,7 @@ func _ready():
  sun.shadow_bias=.032
  sun.shadow_blur=1.6
  var base=model("Walker")
- for i in 53:
+ for i in daily.ACTOR_COUNT:
   var actor=base.duplicate()
   add_child(actor)
   var a={"root":actor,"phase":float(i),"amount":0.0,"placed":false}
@@ -96,20 +98,23 @@ func pose(a,p,dt,injury=""):
  var gait=a.gait
  var move=p-root.position if a.placed else Vector3.ZERO
  var distance=move.length()
+ var turn=0.
  a.placed=true
  root.position=p
  if distance>.0001:
   var yaw=atan2(move.x,move.z)
+  turn=clampf(angle_difference(root.rotation.y,yaw),-.34,.34)
   root.rotation.y=lerp_angle(root.rotation.y,yaw,minf(1,dt*14))
   a.phase+=minf(distance/a.size,dt*3.3)*TAU/(4.*gait[0])
- a.amount=move_toward(a.amount,1.0 if distance>.0001 else 0.0,dt*8)
- HeroMotion.walk(a,injury)
+ a.amount=move_toward(a.amount,1.0 if distance>.0001 else 0.0,dt*(5. if HeroMotion.free_walk(a) else 8.))
+ HeroMotion.walk(a,injury,turn)
 
 func frame(target,trail,offset,dt):
  for i in actors.size():
   var a=actors[i]
   if i>=5:
    daily.citizen(self,a,i,dt)
+   if a.root.visible:ArmorFit.Civilian.drape(a)
    continue
   var rank=march.find(i)
   if rank<0:continue
@@ -119,20 +124,31 @@ func frame(target,trail,offset,dt):
     if absf(p.y-row)<1.24:
      for center in ([16] if row==12 else ([16,74] if row==26 else [16,45])):
       if absf(p.x-center)<3.8:p.y=maxf(p.y,row+1.1-.22*maxf(0,absf(p.x-center)-2.5))
+  p=Layout.ground(p)
   pose(a,Vector3(p.x,a.root.position.y,p.y),dt,game.s.party[i].get("injury",""))
+ target=Layout.ground(target)
  ring.position=Vector3(target.x,.09,target.y)
  focus=focus.lerp(target,1-exp(-dt*9)) if warm else target
  warm=true
  camera.size=zoom if not overview else 83
  var aim=Vector3(focus.x,.4,focus.y+zoom*.064) if not overview else Vector3(45,0,35)
+ # Look up the north approach without pushing the rear rank under the HUD.
+ if not overview and focus.y<5. and absf(focus.x-daily.NORTH_X)<9.:
+  var near_gate=(1.-smoothstep(2.,5.,focus.y))*(1.-smoothstep(2.,9.,absf(focus.x-daily.NORTH_X)))
+  var lead=minf(5.35,zoom*.335)*near_gate
+  for slot in march:
+   var delta=actors[slot].root.position-aim
+   lead=minf(lead,zoom*.292-delta.z-delta.x*8./23.)
+  aim.z-=maxf(0.,lead)
  camera.position=aim+(Vector3(8,43,23) if not overview else Vector3(0,77,18))
  camera.look_at(aim)
 
 func pin(i):
- var pos=DOORS[i]
+ var pos=Layout.ground(DOORS[i])
  return camera.unproject_position(Vector3(pos.x,1 if overview else 3.2,pos.y))
 
 var capital
+var exterior=preload("res://capital_effects.gd").new()
 var sun
 var kit={}
 var street_kit={}
@@ -216,9 +232,13 @@ func setup(owner_game):
  add_child(springs)
  springs.visible=false
  layout=JSON.parse_string(FileAccess.get_file_as_string("res://articulation.json"))
- for part in capital.find_children("*","MeshInstance3D",true,false):paint(part.mesh,.14)
  add_child(streetlights)
  streetlights.setup(self)
+ for part in capital.find_children("*","MeshInstance3D",true,false):
+  exterior.materials(part.mesh,streetlights)
+  paint(part.mesh,.14)
+ capital.add_child(exterior)
+ exterior.setup()
  var src=model("Atelier")
  for mesh in src.find_children("*","MeshInstance3D",true,false):
   kit[mesh.name]=Physique.fit_arm_mesh(mesh.name,mesh.mesh)
@@ -239,7 +259,11 @@ func setup(owner_game):
    kit[part.name]=Physique.fit_arm_mesh(part.name,part.mesh)
   heroes.free()
  var halls=model("Rooms")
- for mesh in halls.find_children("*","MeshInstance3D",true,false):kit[mesh.name]=mesh.mesh
+ for mesh in halls.find_children("*","MeshInstance3D",true,false):
+  # Rooms.glb also supplies camp, vault fire, mugs and biome rest sites.
+  if mesh.name.begins_with("hall"):continue
+  if mesh.name.begins_with("prop_") and mesh.name not in ["prop_mug","prop_flame"]:continue
+  kit[mesh.name]=mesh.mesh
  halls.free()
  var fittings=model("Vault")
  for mesh in fittings.find_children("*","MeshInstance3D",true,false):kit[mesh.name]=mesh.mesh
@@ -257,8 +281,9 @@ func setup(owner_game):
     mesh.surface_set_material(slot,enamel(raw,tones.get(raw.resource_name.left(6))))
   elif key.begins_with("rest_"):paint(kit[key],.135)
   elif key.begins_with("prop_"):paint(kit[key],.125)
-  elif key.begins_with("hall") or key.begins_with("pillar") or key.begins_with("shard") or key in ["camp","barrel","stairs","chest","shrine"]:paint(kit[key],.12)
- hall=attach(self,"hall0")
+  elif key.begins_with("pillar") or key.begins_with("shard") or key in ["camp","barrel","stairs","chest","shrine"]:paint(kit[key],.12)
+ hall=MeshInstance3D.new()
+ add_child(hall)
  hall.visible=false
  assert(kit.size()>=126,str(kit.keys()))
  assert(game.SPECIES.size()==38)
@@ -326,6 +351,7 @@ var citizen_templates={}
 
 func dress_resident(a,race,sex,job,index,tool=""):
  var picks=Anatomy.Design.sample(Anatomy.Design.RACES.find(race),sex)
+ Anatomy.Design.Shape.assign(picks,job,sex,hash([race,sex,job]))
  if job=="civil":
   dress_hero(a,race,sex,job,"",[-1,-1,0,0],index,picks,[])
  else:
@@ -339,10 +365,14 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
  var id=race+str(int(sex))
  if picks==null:picks=pigments.roll(hash([race,int(sex),index]))
  var sig=id+job+weapon+str(a.get("specialty",0))+str(gear)+str(index)+str(picks)+str(details)
+ if job=="civil":sig+=scene_id
  if a.signature==sig:return
+ HeroMotion.Grasp.reset(a)
+ travel_gear.restore(a)
+ Anatomy.release_motion(a)
  a.signature=sig
  if a.get("anatomy",false):ArmorFit.clear(a)
- a.anatomy=picks.size()>=Anatomy.Design.LABELS.size()
+ a.anatomy=picks.size()>=16
  a.body.visible=not a.anatomy
  if not a.anatomy and a.has("figure_key"):
   a.erase("figure_key")
@@ -387,7 +417,7 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
   if race=="dragonkin" and style in ["circlet","tiara","crown"]:a.Hat.position.y=.018
   if stone:a.Hat.scale.x=1.08
  put(a.Hat,a.headgear,gear[1],dye)
- a.Hat.visible=covered
+ a.Hat.visible=covered and (not a.anatomy or ArmorFit.HeadFit.show_item(race,style))
  a.Pack.visible=job=="civil" and index%4==0
  for side in ["L","R"]:
   if a.anatomy:
@@ -405,6 +435,7 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
   put(a["Thigh"+side],"trouser")
  a.weapon=weapon
  a.rhythm=HeroMotion.RHYTHM[race]
+ a.free_gait=HeroMotion.FREE_GAIT[race]
  a.shield=job in ["tank","paladin"]
  var roll=.91 if weapon in ["axe","spell","hammer","mace"] else (.53 if weapon=="bow" else .73)
  a.gripL=Vector3(.83,-1.24 if weapon=="bow" else 0.,roll)
@@ -450,8 +481,9 @@ func dress(a,race,sex,job,weapon,gear,index,picks=null,details=[]):
   a.gait=Physique.WALK[race]
   a.physique=id
   var design=Anatomy.fit(a,race,sex,picks,citizen_templates if job=="civil" else null)
-  ArmorFit.apply(a,design,details)
-  if job=="civil":ArmorFit.civilian(a,Color(dye))
+  ArmorFit.apply(a,design,details,gear,job)
+  if job=="civil":ArmorFit.civilian(a,index,scene_id)
+  Anatomy.ankles(a)
  else:Physique.fit(a,race,sex,job,index)
 
 func surface(b,col):
@@ -622,8 +654,10 @@ func next_light():
    hour=next
    return
  hour=5.9
+func is_night():
+ return hour>=19. or hour<5.
 func period():
- if hour>=19. or hour<5.:return "Ночь"
+ if is_night():return "Ночь"
  if hour<7.:return "Рассвет"
  if hour>=17.:return "Сумерки"
  return "День"
@@ -631,6 +665,24 @@ const DAY_SECONDS=720.0
 func clock_text():
  var minutes=int(hour*60)
  return "%02d:%02d"%[minutes/60,minutes%60]
+
+# At map scale residents keep their ground contact discs. Avoid redrawing
+# their articulated equipment in the shadow pass. Restore exact per-part
+# settings before a scene change can reuse a resident in a shop.
+var map_casters=[]
+func map_shadows(distant):
+ if not distant and map_casters.is_empty():return
+ if distant:
+  if not map_casters.is_empty():return
+  for i in range(5,actors.size()):
+   for part in actors[i].root.find_children("*","MeshInstance3D",true,false):
+    if part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+     map_casters.append(part)
+     part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ else:
+  for part in map_casters:
+   if is_instance_valid(part):part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+  map_casters.clear()
 
 func daylight(dt):
  var outside=scene_id in ["town","gate"]
@@ -646,22 +698,39 @@ func daylight(dt):
   mat.set_shader_parameter("night",streetlights.power if outside else 0.)
  if scene_id.begins_with("hall"):
   var id=int(game.s.phase)
-  camera.environment.ambient_light_color=Color(["ffe0ad","e4e6ff","b7ebff","ffc799","ffc88e","e3bfd3","ffd1a3","bcafff","87cdf3"][id])
-  camera.environment.ambient_light_energy=[.69,.57,.63,.36,.52,.32,.54,.35,.32][id]
+  rooms.tint(self,id)
  if not outside:return
- var sky=Color("52649c").lerp(Color("c3d6ff"),day)
- camera.environment.ambient_light_color=sky.lerp(Color("ffb891"),amber*.38)
- camera.environment.ambient_light_energy=lerpf(.19,.64,day)
+ # Keep the cool fill independent of the warm low sun.
+ var sky=Color("6679ab").lerp(Color("b7cef5"),day)
+ var morning=smoothstep(-.2,.2,cos((hour-6.)*PI/12.))
+ var horizon=Color("ff985e").lerp(Color("ffd69a"),morning)
+ camera.environment.ambient_light_color=sky.lerp(horizon,amber*lerpf(.26,.12,morning))
+ camera.environment.ambient_light_energy=lerpf(.37,.51,day)
  camera.environment.background_color=Color("101531").lerp(Color("535369"),day)
- sun.light_color=Color("7297e1").lerp(Color("ffebc8"),day).lerp(Color("ff955b"),amber*.87)
- sun.light_energy=.175+1.455*day+.18*amber
+ sun.light_color=Color("789ada").lerp(Color("ffedcf"),day).lerp(horizon,amber*.88)
+ sun.light_energy=.235+.65*day+.22*amber
  sun.rotation_degrees=Vector3(-22.-39.*absf(high),-74.*cos((hour-6.)*PI/12.),0)
  springs.run(dt,day)
+ # One shadow map covers the orthographic street camera at either scale.
+ if scene_id=="town":
+  map_shadows(overview)
+  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+ exterior.tick(self,dt,day)
 
 func update_world(dt):
+ if rooms.leaving(self,dt):return
  evacuation.restore()
+ var leaving=scene_id=="arena" and game.preview<0 and not game.s.combat
+ var grips=null
+ if leaving:
+  grips={}
+  for i in mini(5,game.s.party.size()):
+   var actor=actors[i]
+   if actor.root.visible and game.s.party[i].hp>0 and not actor.has("drawing"):
+    grips[i]=travel_gear.departing(actor)
+ for actor in actors:HeroMotion.Grasp.reset(actor)
  if not game.menu and game.preview<0 and game.book<0:
-  hour=fposmod(hour+dt*24./DAY_SECONDS,24.)
+  hour=fposmod(hour+dt*game.speed*24./DAY_SECONDS,24.)
  refresh_stage(dt)
  ritual.frame(self)
  moon_rim.visible=scene_id=="arena"
@@ -680,13 +749,27 @@ func update_world(dt):
  for i in actors.size():
   var a=actors[i]
   if not a.root.visible:continue
+  var training=scene_id=="hall4" and indoor_count==10 and i in [7,9]
+  if leaving and scene_id=="map" and grips.has(i):
+   travel_gear.put_away(a,game.t,grips[i])
+  if training:
+   travel_gear.restore(a)
+  elif scene_id in ["town","map","rest","camp","gate","chapel","observatory"] or scene_id.begins_with("hall"):
+   if not a.has("return_pose"):travel_gear.stow(a)
+  if training or scene_id=="exhibit":
+   if a.main.visible:HeroMotion.Grasp.constrain(a,"L")
+   if a.off.visible:HeroMotion.Grasp.constrain(a,"R")
+  # Never skin a prop grip. In town only bind pedestrians as they start
+  # walking, then keep the same skeleton across short pauses.
+  if scene_id in ["town","map"] and HeroMotion.free_walk(a) and (i<5 or a.amount>.01):
+   Anatomy.hands(a)
   var walk=a.amount if scene_id in ["town","map"] or scene_id.begins_with("hall") else 0.
   var beat=sin(a.phase)*walk
   var sway=sin(game.t*2.3+i*.72)
   var attack=absf(a.Spine.rotation.y) if scene_id=="arena" else 0.
   a.Pack.rotation.x=-.07-.065*absf(beat)
   a.Pack.rotation.z=beat*.064
-  a.Hat.rotation.x=0. if a.soft_hood else .022*beat+.009*sway
+  a.Hat.rotation.x=0. if a.anatomy or a.soft_hood else .022*beat+.009*sway
   if i<5:
    var awake=scene_id=="gate" or game.s.party[i].hp>0
    var blink=HeroMotion.blink(game.t,i) if awake and not a.stone.visible else 0.
@@ -706,6 +789,7 @@ func update_world(dt):
    carry(a,beat,sway)
    if i<5 and scene_id!="gate":
     HeroMotion.condition_pose(a,game.s.party[i],game.t,i)
+  if a.has("return_pose"):travel_gear.draw(a,game)
   var movement=Vector4(game.t*2.8+i*1.31,a.phase,walk,attack)
   for cloth in a.fabric:cloth.set_shader_parameter("motion",movement)
  evacuation.apply(self)
@@ -776,11 +860,26 @@ func refresh_stage(dt):
  var changed=scene_id!=mode
  var returning_to_map=scene_id in ["rest","exhibit"] and mode=="map"
  if changed:
+  var draw_at=game.t if mode=="arena" and not gallery and s.combat else -1.
+  for a in actors:
+   Anatomy.reset_motion(a)
+   Anatomy.release_hands(a)
+   travel_gear.restore(a,draw_at)
   for l in lamps:l.shadow_enabled=false
+  if scene_id=="town":
+   map_shadows(false)
+   sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+  if scene_id.begins_with("hall"):
+   sun.shadow_enabled=rooms.previous_shadow
+   sun.directional_shadow_mode=rooms.previous_mode
   sun.directional_shadow_max_distance=42 if mode in ["sample","arena","map"] else 145
   if scene_id=="rest":
    for k in 5:actors[k].signature=""
+  daily.trio.clear()
+  daily.procession=0.
+  daily.performing=false
   rooms.clear()
+  game.press.material.set_shader_parameter("heat",Vector3.ZERO)
   roaming.tracks.clear()
   scene_id=mode
   capital.visible=outdoors and not inside
@@ -811,7 +910,7 @@ func refresh_stage(dt):
    a.placed=false
    a.amount=0
    if i>=5 and mode=="town":
-    if i>=41 and i<45:dress_resident(a,RACES[i%7],i%2,"tank",i,"blade")
+    if (i>=41 and i<45) or (i>=daily.WATCH and i<daily.TRAVELLER):dress_resident(a,RACES[i%7],i%2,"tank",i,"blade")
     else:dress_resident(a,RACES[i%7],i%2,"civil",i)
    if i<17:
     a.Head.rotation=Vector3.ZERO
@@ -846,7 +945,10 @@ func refresh_stage(dt):
    attire=h.wardrobe.duplicate(true)
    attire[1]={"crown":s.hunt.mark,"bound":s.hunt.bound,"category":"light","material":"iron","upgrade":0}
    outfit[1]=0
-  dress_hero(a,h.race,h.sex,h["class"],h.skin,outfit,i,outfit_colors,attire)
+  if game.start and game.edit_mode and game.details_page and game.preview_linen and game.slot==i:
+   dress_hero(a,h.race,h.sex,h["class"],"",[-1,-1,-1,-1],i,outfit_colors,[])
+  else:
+   dress_hero(a,h.race,h.sex,h["class"],h.skin,outfit,i,outfit_colors,attire)
   a.root.visible=Formation.visible_in(h,mode)
   if not a.root.visible:a.placed=false
   a.root.scale=Vector3(a.width,1,1)*a.size
@@ -906,8 +1008,6 @@ func refresh_stage(dt):
     angle_camp=center_rank*1.12
     var z=lerpf(-2.6,-1.34,absf(center_rank)) if absf(center_rank)<=1 else lerpf(-1.34,.97,absf(center_rank)-1.)
     pos=Vector3(2.67*sin(angle_camp),.04,z)
-    a.main.visible=false
-    a.off.visible=false
    place(a,camera.unproject_position(pos),atan2(-pos.x,-pos.z) if resting else -angle_camp*.79,0)
    if mode=="rest":
     for hand in ["L","R"]:
@@ -1000,6 +1100,7 @@ func refresh_stage(dt):
     var critical=game.action.get("a",{}).get("critical",false)
     if h.hp>0:HeroMotion.idle(a,game.t,i,.58)
     HeroMotion.combat(a,style,u,game.IMPACT,result,recoil,critical)
+    travel_gear.draw(a,game)
     if a.specialty and not game.action.is_empty() and u<1.:
      for event in s.get("events",[]):
       if event.Source==-1-i and event.Kind==h.paths[a.specialty-1].Name:
@@ -1119,6 +1220,7 @@ func meet(id):
 
 func room_click(screen):
  for i in range(5,6+indoor_count):
+  if not actors[i].root.visible:continue
   var center=camera.unproject_position(actors[i].Spine.global_position)
   if center.distance_to(screen)<59:
    meet(i)
@@ -1131,7 +1233,7 @@ func room_click(screen):
 var rooms=preload("res://interiors.gd").new()
 func room(n,dt,changed):
  if changed:
-  hall.mesh=kit["hall"+str(n)]
+  hall.mesh=null
   rooms.enter(self,n)
   if n==3:game.city_ui.set_tables(game)
   walk=Vector2(0,3.4)
@@ -1139,40 +1241,36 @@ func room(n,dt,changed):
   cursor_goal=Vector2(0,1.36) if game.s.manual else Vector2(0,.29)
   contact_id=-1
   indoor_count=0
-  light_count=0
-  for l in lamps:l.visible=false
-  var tones=["ffca78","ffdda1","7fe5ff","ff9546","ffcb76","ff692b","ffb171","5dffcb","78d8ff"]
-  for x in [-2.26,2.26,-5.35,5.35]:shine(Vector3(x,2.13,-1 if abs(x)<3 else .22),Color(tones[n]),5)
-  shine(Vector3(0,2.1,-2.98),Color("ff782e" if n in [3,5] else "68cdff"),5)
-  shine(Vector3(0,3.8,3),Color("ffe1aa"),7)
   dress_resident(actors[5],RACES[[1,0,1,0,4,2,3,5,6][n]],int(n in [0,2,3,6,7]),JOBS[n],n)
  var count=daily.guests(n,hour)
+ if n==3:count=daily.show_time(self,count,dt)
  if count!=indoor_count:
-  if n==3:game.change_score()
   if contact_id>=6+count:contact_id=-1
+  if n==3 and count<8 and indoor_count==8:daily.trio.clear()
   for j in range(count,indoor_count):actors[6+j].root.visible=false
   for j in range(indoor_count,count):
    var a=actors[6+j]
    if n==3 and j<game.city_ui.guests.size():
     var h=game.city_ui.guests[j]
     a.placed=false
-    dress_hero(a,h.race,h.sex,h["class"],h.skin,h.gear+h.forms,6+j,game.city_ui.colors_for(game,h),h.wardrobe)
+    var casual=h.gear+h.forms
+    casual[0]=-1
+    dress_hero(a,h.race,h.sex,h["class"],h.skin,casual,6+j,game.city_ui.colors_for(game,h),h.wardrobe)
     continue
    var job="civil"
    var tool=""
+   if n==8:job="tank"
    if n==4:
     job=["tank","warrior","paladin","monk","ranger","mage","bard","rogue","cleric","warlock"][j]
-    if j<4:tool=["blade","axe","blade","fist"][j]
-   if n==3 and j==5:
-    job="bard"
-    tool="song"
+    if j in [1,3]:tool=["blade","axe","blade","fist"][j]
+   if n==3 and j==5:job="bard"
    a.placed=false
    dress_resident(a,RACES[(j+2*n)%7],j%2,job,6+j,tool)
+   if n==3 and j>=5:daily.trio.equip(a,j-5)
   indoor_count=count
- for i in light_count:lamps[i].light_energy=2.24+.18*sin(5*game.t+i)
- rooms.frame(n,game.t)
- camera.size=12.2+1.6*(1-smoothstep(0,.64,game.t-entrance))
- var aim=Vector3(0 if game.s.manual else 2.71,1.47,.19)
+ rooms.frame(self,n,game.t)
+ camera.size=13.36+.44*(1-smoothstep(0,.64,game.t-entrance))
+ var aim=Vector3(0 if game.s.manual else 2.71,1.79,.19)
  camera.position=aim+Vector3(1.05,13,16)
  camera.look_at(aim)
  sun.light_energy=.78
@@ -1212,24 +1310,20 @@ func room(n,dt,changed):
   elif j>=0:
    p=Vector3(side*3.79,.05,1.96)
    yaw=-side*1.15
-   if n==1:p=Vector3(side*3.42,.05,1.46)
    if n==2:p=Vector3(side*3.01,.05,2.16)
    if n==4:p=Vector3.ZERO
-   if n==3:p=Vector3(side*(3.64 if j<2 else 7.06),.72-a.Spine.position.y*a.size,.30)
+   if n==3:p=Vector3(side*(3.80 if j<2 else 6.90),.72-a.Spine.position.y*a.size,.30)
    if n==3 and j>=2:yaw=side*-1.54
    if n==3 and j<2:yaw=side*1.54
-   if n==3 and j==4:
-    p=Vector3(5.3+1.37*sin(phase*.48),a.root.position.y,2.66)
-    yaw=1.57
-  if rank==0 or (n==3 and j==4):
+  if n==3 and j>=5 and daily.to_stage(self,a,j,dt):continue
+  if j>=0 and (n in [1,5,6,7] or (n==0 and j==2) or (n==3 and j==4)):
+   daily.visit(self,a,n,j,dt)
+   continue
+  if rank==0:
    if not a.placed:a.root.rotation.y=yaw
    pose(a,p,dt)
    a.root.position.y+=.065
-   if j==4:
-    a.SleeveL.rotation.x=-1.13
-    a.ElbowL.rotation.x=-.54
-    a.wristL.rotation.x=1.67
-   if rank==0 and a.amount<.1:a.root.rotation.y=lerp_angle(a.root.rotation.y,PI if walk.x==0 else signf(walk.x)*1.45,dt*7)
+   if a.amount<.1:a.root.rotation.y=lerp_angle(a.root.rotation.y,PI if walk.x==0 else signf(walk.x)*1.45,dt*7)
    continue
   a.root.position=p
   a.root.rotation.y=yaw
@@ -1242,20 +1336,33 @@ func room(n,dt,changed):
    a.Spine.rotation.y=.17*cos(phase)
   for hand in ["L","R"]:
    var sitting=n==3 and j>=0 and j<4
-   a["Thigh"+hand].rotation.x=-1.52 if sitting else -.07
-   a["Knee"+hand].rotation.x=1.58 if sitting else .14
+   if sitting:daily.seat_legs(a,hand,1.)
+   else:
+    a["Thigh"+hand].rotation.x=-.07
+    a["Knee"+hand].rotation.x=.14
    a["Sleeve"+hand].rotation.x=-.19-.5*maxf(0,sin(phase)) if hand=="L" else -.15
    a["Elbow"+hand].rotation.x=-.49-(1.4*maxf(0,sin(phase)) if hand=="L" and sitting else 0)
    if hand=="L" and sitting:
-    a.wristL.rotation.x=-a.SleeveL.rotation.x-a.ElbowL.rotation.x-.43*maxf(0,sin(phase))
+    a.wristL.rotation.x=.83
    if i==5:
     var gesture=[.53,.39,1.36,.71,.86,.54,.42,1.12,.93][n]
     if hand=="L" or n in [2,6,7]:
      a["Sleeve"+hand].rotation.x=-.26-gesture*work
      a["Elbow"+hand].rotation.x=-.64-.38*cos(phase)
+  if i>=5:daily.workshop(self,a,n,j,phase)
   if rank>0:daily.companion(a,n,rank,game.t)
-  if n==4 and j>=0:daily.guild(a,j,side,game.t,indoor_count==10)
-  if n==3 and j>=0:daily.tavern(a,j,game.t)
+  if n==4 and j>=0:
+   daily.guild(a,j,side,game.t,indoor_count==10)
+   if j==0:rooms.service.trace_route(a,game.t)
+   if j==2:rooms.service.follow_route(a,game.t)
+  if n==3 and j>=0:daily.tavern(a,j,game.t,game.song_beat())
+  if n==3 and j<4 and i>=5:
+   rooms.service.table(a,j,game.t,rooms.pulse)
+   if j>=0 and indoor_count>=4:
+    var meal=fposmod(game.t/(7.3+.49*j)+.31*j,1.)
+    daily.exchange(a,game.t+1.6*(j%2),j>=2,1.-smoothstep(.06,.32,minf(meal,1.-meal)))
+  if n==0 and i>=5:
+   rooms.service.shop(a,j,game.t,rooms.pulse)
  ring.visible=true
  ring.position=Vector3(walk.x,.14,walk.y)
 
@@ -1287,7 +1394,11 @@ func paint(mesh,grain):
   if not dyes.has(id):
    var mat=ShaderMaterial.new()
    mat.shader=preload("res://pigment.gdshader")
-   mat.set_shader_parameter("dye",src.albedo_color)
+   var base_color=src.albedo_color
+   if is_equal_approx(grain,.14):
+    var grey=base_color.get_luminance()
+    base_color=base_color.lerp(Color(grey,grey,grey),.26).darkened(.085)
+   mat.set_shader_parameter("dye",base_color)
    var emission=src.emission*src.emission_energy_multiplier if src.emission_enabled else Color.BLACK
    mat.set_shader_parameter("fire",emission)
    if src.emission_enabled:lit_windows.append(mat)
@@ -1297,13 +1408,19 @@ func paint(mesh,grain):
     if pigment=="ffbe58" and is_equal_approx(grain,.14):surface_kind=7
     elif pigment in ["ff6628","ffbe58"] and is_equal_approx(grain,.135):surface_kind=6
     elif pigment in ["923d34","bc5134","28606a","374962","763751","596967","b22d32","344a7b","ae4728","613c70","454555","96512b","3c9082"]:surface_kind=1
+    elif is_equal_approx(grain,.14) and pigment in ["a03838","9e503d","674257","865032","91493b","814337","60635a","4c5968","61706b","784347","546766","865043","775449"]:surface_kind=1
     elif pigment in ["452f35","835038"]:surface_kind=2
     elif pigment in ["bd4924","e98126","c97c1b","efb635","365e46","6c9445","872738","bf4031","65734b"]:surface_kind=3
     elif pigment in ["40bdd2","86eaff","54ffed"]:surface_kind=4
     elif pigment in ["ba9a7d","b59a86","c7ac97","d7bc9d","c4aa93","bda38d","97898a"]:surface_kind=5
+   if is_equal_approx(grain,.14):
+    mat.set_shader_parameter("exterior",true)
+    if pigment in ["857d76","786d61","b2a08c","bdb299","c8b699","685f60","bfae97","c3b39e"]:surface_kind=5
+    elif pigment in ["d5be9e","c6a37f","b78567","cbb7a4","e7d5bb","c6b89e"]:surface_kind=8
+    elif pigment in ["755443","af8656","906442","8e6650"]:surface_kind=2
    mat.set_shader_parameter("surface_kind",surface_kind)
    if is_equal_approx(grain,.14):city_paints.append(mat)
-   mat.set_shader_parameter("grain",grain)
+   mat.set_shader_parameter("grain",.081 if is_equal_approx(grain,.14) else grain)
    dyes[id]=mat
   mesh.surface_set_material(slot,dyes[id])
 
@@ -1343,7 +1460,7 @@ func update_standards():
   for side in [-1,1]:
    var post=Node3D.new()
    standards.add_child(post)
-   post.position=Vector3(door.x+side*3.1,0,door.y+.24)
+   post.position=Layout.place(Vector3(door.x+side*3.1,0,door.y+.24))
    standard_part(post,Vector3(0,2,0),Vector3(.09,4,.09),"573135")
    standard_part(post,Vector3(0,3.8,0),Vector3(1.48,.09,.13),"ffcd65")
    standard_part(post,Vector3(0,4.07,0),Vector3(.24,.24,.2),"ffcd65",PI/4)

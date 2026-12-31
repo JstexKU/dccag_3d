@@ -64,26 +64,56 @@ func face(a:Vector3,b:Vector3,c:Vector3,tint:Color,out:Vector3,d=null):
    return
  super.face(a,b,c,tint,out,d)
 
-func crown(covered=false,armored=false):
+func covered_style(style,covered,mode):
+ if not covered:
+  style.build()
+ elif mode in ["band","hat","helm"]:
+  var first=vertices.size()
+  style.build()
+  preload("res://head_fit.gd").tuck(self,first,mode)
+
+# Paired xyz/radius samples in the same coordinates as the head.
+var passages=PackedVector4Array()
+
+func opening(a,b,r0,r1):
+ passages.append(Vector4(a.x,a.y,a.z,r0))
+ passages.append(Vector4(b.x,b.y,b.z,r1))
+
+func crown(covered=false,armored=false,mode=""):
  centered_quads=true
  if p.shared_anatomy:
-  var hair_type=preload("res://anatomy/elf_hair.gd") if p.elf else preload("res://anatomy/humanoid_hair.gd")
+  var hair_type=preload("res://anatomy/elf_hair.gd") if p.elf else preload("res://anatomy/human_hair.gd")
   var style=hair_type.new(self,p)
   if p.elf:style.armored=armored
-  if not covered:style.build()
+  covered_style(style,covered,mode)
   if p.beard in [2,3] or (p.beard==0 and p.age>0 and not p.elf):style.beard()
   return null if vertices.is_empty() else finish()
- if dragon or demon:horns(covered)
+ if dragon or demon:horns(covered and mode=="",mode!="")
+ var hair_start=vertices.size()
  if dragon or stone:
-  spires(covered)
+  var first=vertices.size()
+  spires(covered,mode!="")
+  if mode=="hood" and not stone:preload("res://head_fit.gd").under_hood(self,first)
  else:
   var style=preload("res://anatomy/kin_hair.gd").new(self,p)
-  if not covered:style.build()
+  covered_style(style,covered,mode)
   if dwarf and p.beard!=1:style.beard()
+ if beast and not vertices.is_empty():
+  var fit=preload("res://anatomy/ear_clearance.gd")
+  var ears=[]
+  for side in [-1,1]:
+   var probe=preload("res://anatomy/facets.gd").new()
+   var f=preload("res://anatomy/wild_face.gd").new(probe,p)
+   f.cat=p.feline
+   f.undercoat=skin
+   f.pinna(side)
+   ears.append(fit.bounds(Transform3D(Basis.from_scale(Vector3(side,1,1)),Vector3.ZERO)*probe.vertices))
+  fit.trim(self,ears)
+ if demon:preload("res://anatomy/demon_features.gd").comb(self,hair_start)
  if vertices.is_empty():return null
  return finish()
 
-func horns(covered):
+func horns(covered,allow_ports):
  var style=p.ear
  var base=hair if dragon else Color("42303a").srgb_to_linear()
  var end=base.lerp(Color("e5c597").srgb_to_linear(),.683 if dragon else .461)
@@ -115,6 +145,9 @@ func horns(covered):
    var radius=[.148,.123,.092,.057,.024,.002][i] if dragon else [.129,.107,.081,.061,.033,.002][i]
    radii.append(radius*sqrt(scale))
    colors.append(base.lerp(end,(i/5.)**2))
+  if demon:
+   preload("res://anatomy/demon_features.gd").horn(self,path,radii,colors,allow_ports)
+   continue
   # Cross sections follow the tangent of the horn. Slightly wider
   # collars interrupt the lower third without separate floating rings.
   var curve=[origin]
@@ -130,11 +163,15 @@ func horns(covered):
     widths.append(lerpf(radii[i-1],radii[i],u)*relief)
     var tone=colors[i].darkened(.173 if u==.31 and i<4 else 0.)
     tones.append(tone.lerp(skin,.336) if i==1 and u<.6 else tone)
+  if allow_ports:
+   var ratio=.94 if dragon else 1.03
+   for j in range(6,curve.size(),6):
+    opening(curve[j-6],curve[j],widths[j-6]*ratio,widths[j]*ratio)
   sweep(curve,widths,tones,.742 if dragon else .946,12 if dragon else 16,Vector3.BACK)
 
 # Unequal, bevelled prisms. The cross section is perpendicular to the
 # growth axis and the termination has a single offset apex.
-func crystal(root,tip,radius,tint,twist):
+func crystal(root,tip,radius,tint,twist,allow_ports):
  var axis=(tip-root).normalized()
  var x=axis.cross(Vector3.RIGHT).normalized()
  var z=x.cross(axis)
@@ -158,11 +195,14 @@ func crystal(root,tip,radius,tint,twist):
   prev=q
   old=ring
  cap(old,tip,tint.lerp(p.light,.176),axis)
+ if allow_ports:
+  # For a prism the final component holds its facet orientation.
+  opening(root,tip,radius,twist)
 
-func spires(covered):
+func spires(covered,allow_ports):
  var cut=p.cut
  if cut==15:return
- var tall=[.234,.09,.401,.26][p.ear]*(.389 if covered else 1.)*[1.,.616,1.34,.901][p.v[14]]
+ var tall=[.234,.09,.401,.26][p.ear]*(.389 if covered and not (stone and allow_ports) else 1.)*[1.,.616,1.34,.901][p.v[14]]
  var count=5+2*(cut%4)
  var tint=hair.lerp(skin,.43 if dragon else .213)
  if stone:
@@ -175,14 +215,14 @@ func spires(covered):
    var drift=u*(.161+.046*(cut%4))+.09*int(p.ear==3)
    if p.v[14]==3 and i==1:h*=.54
    var tip=root+Vector3(drift,h,-.153-.17*absf(u))
-   crystal(root,tip,.151-.038*absf(u),tint.lerp(skin,.32*absf(u)),u)
+   crystal(root,tip,.151-.038*absf(u),tint.lerp(skin,.32*absf(u)),u,allow_ports)
    var back=root-Vector3.BACK*.227
-   crystal(back,back+Vector3(drift*.816,h*.806,-.473),.185,tint.lerp(skin,.672),u+.44)
+   crystal(back,back+Vector3(drift*.816,h*.806,-.473),.185,tint.lerp(skin,.672),u+.44,allow_ports)
   for s in [-1,1]:
    for i in 4:
     var root=Vector3(s*w*.839,.675-.088*i,-.064)
     crystal(root,root+Vector3(s*(.19-.018*i),.164-.086*i,-.459),.135,
-     tint.lerp(skin,.362+.123*i),.18*i)
+     tint.lerp(skin,.362+.123*i),.18*i,allow_ports)
   return
  # Broad axial crest with shorter flank scutes. Each root follows the
  # cranial dome. The blades progressively lean back along the neck.

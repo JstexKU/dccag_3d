@@ -3,7 +3,20 @@ extends RefCounted
 const Wardrobe=preload("res://wardrobe.gd")
 const Lining=preload("res://lining.gdshader")
 
+const CoveredFoot=preload("res://covered_foot.gdshader")
+const HeadFit=preload("res://head_fit.gd")
+const HoodDrape=preload("res://hood_drape.gd")
+const Limbs=preload("res://limb_gear.gd")
+const Cut=preload("res://armour_cut.gd")
+const Civilian=preload("res://civilian_clothes.gd")
+
 static func clear(a):
+ if a.has("keeper"):a.keeper.hide()
+ Civilian.clear(a)
+ a.diadem.scale=Vector3.ONE
+ if a.has("hat_band"):a.hat_band.hide()
+ if a.has("pelerine"):a.pelerine.hide()
+ Cut.clear(a)
  a.Spine.material_overlay=null
  a.cape.transform=Transform3D.IDENTITY
  a.gorget.scale=Vector3.ONE
@@ -11,7 +24,18 @@ static func clear(a):
   for key in ["Sleeve","Elbow","Thigh","Knee"]:
    a[key+side].material_overlay=null
   a["plate"+side].quaternion=Quaternion.IDENTITY
-  if a.has("shoe"+side):a["shoe"+side].visible=false
+  if a.has("shoe"+side):
+   a["shoe"+side].hide()
+   var knee=a["Knee"+side]
+   if knee.has_meta("bare_leg"):
+    var bare=knee.get_meta("bare_leg")
+    for surface in 2:knee.set_surface_override_material(surface,bare[surface])
+    knee.remove_meta("bare_leg")
+  # Stowing can copy the glove to the open palm's surface override.
+  var hand=a["wrist"+side]
+  if hand.material_override and hand.get_surface_override_material(0)==hand.material_override:
+   hand.set_surface_override_material(0,a.Spine.get_active_material(0))
+  hand.material_override=null
   for key in ["cuff","instep"]:
    a[key+side].transform=Transform3D.IDENTITY
 
@@ -39,34 +63,40 @@ static func section(node,low,high,surface=0):
   else:box=box.expand(v)
  return node.mesh.get_aabb() if first else box
 
-static func civilian(a,color):
+static func civilian(a,index,scene):
+ var look=Civilian.outfit(index,scene)
+ var colors=Civilian.DYES[look[1]]
+ Civilian.wear(a,look,section)
  var leather={"material":"raw_leather"}
  var shirt=lining({"material":"linen"},.48,true)
- shirt.set_shader_parameter("fabric",color.darkened(.24))
+ shirt.set_shader_parameter("fabric",Color(colors[0]))
  shirt.set_shader_parameter("belt",true)
+ if Civilian.low_collar(a,look[0]):
+  shirt.set_shader_parameter("neck",.104)
+  shirt.set_shader_parameter("span",absf(a.SleeveL.position.x))
  var sleeves=lining({"material":"linen"},-.23)
- sleeves.set_shader_parameter("fabric",color.darkened(.39))
+ sleeves.set_shader_parameter("fabric",Color(colors[1]).darkened(.14))
  var trousers=lining(leather,-.29)
+ trousers.set_shader_parameter("fabric",Color(colors[3]))
  a.Spine.material_overlay=shirt
  for side in ["L","R"]:
   a["Sleeve"+side].material_overlay=sleeves
-  a["Elbow"+side].material_overlay=sleeves
+  a["Elbow"+side].material_overlay=sleeves.duplicate()
   a["Thigh"+side].material_overlay=trousers
   var knee=a["Knee"+side]
   knee.material_overlay=trousers
   boot(a,side,section(knee,-1.,0.,1),section(knee,-.365,-.289),leather)
 
-static func apply(a,p,parts):
+static func apply(a,p,parts,gear,job=""):
+ preload("res://shield_loop.gd").fit(a)
  if a.Hat.visible:
-  var contour=p.skull/p.FRAME[p.race][6]
-  var radius=p.skull/.39
-  var rise=1.18 if a.soft_hood and p.race=="olongr" else 1.03
-  a.Hat.scale*=Vector3(1.77*radius,1.81*rise,1.76*contour)
-  a.Hat.position+=Vector3(0,.085,-.043)
-  if p.race in ["beastman","dragonkin","olongr"] and not a.soft_hood:a.Hat.position.y+=.065
-  if a.headgear.begins_with("mill_wizard"):a.Hat.position.y+=.05
+  var item=parts[1] if parts.size()==4 else {}
+  var palette=Wardrobe.relief_palette(item,p.race,true)
+  HeadFit.fit(a,p,section,palette)
  a.cape.visible=a.cape.visible and a.bib.visible
  if parts.size()!=4:return
+ var fitted=Limbs.CUTS.has(job)
+ var leg_cut=clampi(int(gear[7]),1,4) if gear.size()>=8 and a.shinR.visible else 1
  if a.bib.visible:
   var chest=section(a.Spine,.21,.465)
   var heavy=parts[2].get("category","")=="heavy"
@@ -95,6 +125,7 @@ static func apply(a,p,parts):
    sleeve.material_overlay=sleeves
    elbow.material_overlay=sleeves
    var shoulder=left if side=="L" else right
+   a["cap_span"+side]=sleeve.mesh.get_aabb().size.x
    var plate=a["plate"+side]
    var fit=span_arm*.5*(1.37 if heavy else 1.20)/radius
    # Limit the crest width independently of the depth of the sleeve.
@@ -109,13 +140,37 @@ static func apply(a,p,parts):
    var cuff_width=cuff.mesh.get_aabb().size.x
    cuff.scale=Vector3(forearm.size.x*1.14/cuff_width,1.,forearm.size.z*1.14/cuff_width)
    cuff.position=Vector3(forearm.get_center().x,0,forearm.get_center().z)
+  var chest_cut=clampi(int(gear[6]),1,4) if gear.size()>=8 else 1
+  Cut.fit(a,parts[2],chest_cut,section,job)
+  # Tailoring changes the shared fabric first. Each wrist then needs its own frame.
+  for side in ["L","R"]:
+   var fore=a["Elbow"+side]
+   if fore.material_overlay==sleeves:fore.material_overlay=sleeves.duplicate()
+  if fitted:Limbs.arms(a,parts[2],chest_cut,job)
+ elif a.main.visible:
+  Cut.unarmoured(a,section,leg_cut)
+ var kind=HeadFit.style(a)
+ if kind in HeadFit.HOODS:HoodDrape.fit(a,kind,parts,section)
+ # Mixed sets have independent torso and leg forms. Keep plain underwear
+ # under a tunic even when there are no equipped greaves.
+ if a.bib.visible or a.shinR.visible:
+  for side in ["L","R"]:Cut.breeches(a,side,leg_cut,section)
  if not a.shinR.visible:return
  var hose=lining(parts[3],-.29)
+ var trousers=["38313b","283343","452b2b","2a3835"][leg_cut-1]
+ hose.set_shader_parameter("fabric",Color(trousers).srgb_to_linear() if job=="monk" and Cut.Robes.applies(a,job) else Color(trousers))
+ hose.set_shader_parameter("piping",Color("785238"))
  for side in ["L","R"]:
   var leg=a["Thigh"+side]
   var knee=a["Knee"+side]
   leg.material_overlay=hose
   knee.material_overlay=hose
+  var ankle=section(knee,-.365,-.289)
+  var foot=section(knee,-1.,0.,1)
+  if fitted or Cut.Robes.applies(a,job):
+   Limbs.legs(a,side,parts[3],leg_cut,job,foot)
+   boot(a,side,foot,ankle,parts[3],job,leg_cut)
+   continue
   var calf=section(knee,-.27,.0)
   var shin=a["shin"+side]
   var width=minf(calf.size.x*1.16,2.*absf(leg.position.x)/leg.scale.x-.004)
@@ -125,8 +180,6 @@ static func apply(a,p,parts):
   # must clear the foot, but the back rim must not follow the toes.
   var instep=a["instep"+side]
   var bounds=instep.mesh.get_aabb()
-  var ankle=section(knee,-.365,-.289)
-  var foot=section(knee,-1.,0.,1)
   var ankle_y=foot.end.y+.015
   var height=minf(.84,(ankle_y-foot.position.y-.012)/(-bounds.position.y+bounds.get_center().y))
   instep.scale=Vector3(ankle.size.x*1.27/bounds.size.x,height,ankle.size.z*1.34/bounds.size.x)
@@ -135,12 +188,25 @@ static func apply(a,p,parts):
   boot(a,side,foot,ankle,parts[3])
 
 # Separate leather upper and welt, fitted to the foot rather than the shin.
-static func boot(a,side,foot,ankle,part):
+static func boot(a,side,foot,ankle,part,job="",cut=1):
  var key="shoe"+side
  if not a.has(key):
   a[key]=MeshInstance3D.new()
   a["Knee"+side].add_child(a[key])
  var shoe=a[key]
+ var knee=a["Knee"+side]
+ # A node overlay also draws over the separately animated toes. Restrict
+ # the trouser pass to the shin, keeping shared skin materials untouched.
+ if not knee.has_meta("bare_leg"):
+  knee.set_meta("bare_leg",[knee.get_surface_override_material(0),knee.get_surface_override_material(1)])
+  var shin=knee.get_active_material(0).duplicate()
+  shin.next_pass=knee.material_overlay
+  knee.material_overlay=null
+  knee.set_surface_override_material(0,shin)
+  var covered=ShaderMaterial.new()
+  covered.shader=CoveredFoot
+  knee.set_surface_override_material(1,covered)
+ shoe.transform=Transform3D.IDENTITY
  var form=preload("res://anatomy/facets.gd").new()
  var palette=Wardrobe.MATERIALS.get(part.get("material",""),Wardrobe.MATERIALS.iron)
  var upper=Color(palette[0]).darkened(.35).srgb_to_linear()
@@ -150,11 +216,25 @@ static func boot(a,side,foot,ankle,part):
  var z=foot.size.z*.57
  var h=foot.size.y
  var heel=ankle.get_center().z-foot.get_center().z
+ var toe=upper
+ var vamp=upper.lightened(.12)
+ if job!="":
+  var col=Limbs.colors(part,job)
+  upper=col[3]
+  toe=col[0]
+  vamp=col[1] if job in ["warrior","tank","paladin"] else col[0].darkened(.23)
+  trim=col[2] if cut>=3 and job!="rogue" else col[3]
+  if Limbs.WRAPS.has(job):
+   toe=upper.lerp(col[0],.15)
+   vamp=toe.lightened(.044)
+   trim=Color(Cut.Robes.BORDER[job]).darkened(.35).srgb_to_linear()
+  w*=1.035
+  z*=1.03
  form.loft([[-.006,w*.96,z],[.004,w,z],[.011,w,z],
   [.015,w*.98,z*.99],[h*.62,w*.96,z*.97],
   [h*.78,w*.88,z*.83,heel*.32],[h*.98,w*.81,z*.57,heel*.77],
   [h+.015,ankle.size.x*.56,ankle.size.z*.56,heel]],
-  [sole,sole,trim,sole,upper,upper.lightened(.12),upper,upper],16,.63)
+  [sole,sole,trim,sole,toe,vamp,upper,upper],16,.63)
  shoe.mesh=form.finish()
  shoe.position=Vector3(foot.get_center().x,foot.position.y,foot.get_center().z)
  shoe.set_surface_override_material(0,a.Spine.get_active_material(0))
@@ -163,11 +243,34 @@ static func boot(a,side,foot,ankle,part):
 # Shoulder caps float on straps. As the upper arm rises, let the cap slide
 # upwards while its outer crest stays aligned with the torso.
 static func shoulders(a):
+ if a.get("anatomy",false):preload("res://anatomy/carpus.gd").update(a)
+ if a.has("belt_load"):preload("res://belt_fit.gd").clear_path(a)
+ if a.has("lower_mounts"):
+  Cut.Plates.adjust_straps(a)
+ if a.has("poleynL") and a.poleynL.visible:
+  for side in ["L","R"]:
+   a["poleyn"+side].quaternion=Quaternion.IDENTITY.slerp(a["Knee"+side].quaternion,.5)
  if not a.get("anatomy",false) or not a.bib.visible:return
+ if a.has("skirt") and a.skirt.visible:Civilian.drape(a)
  for side in ["L","R"]:
   var arm=a["Sleeve"+side]
   var cap=a["plate"+side]
+  if cap.mesh.has_meta("armband"):continue
   var inverse=arm.quaternion.inverse()
-  var lift=smoothstep(.10,1.35,1.-(arm.quaternion*Vector3.DOWN).dot(Vector3.DOWN))
+  var down=arm.quaternion*Vector3.DOWN
+  var lift=smoothstep(.10,1.35,1.-down.dot(Vector3.DOWN))
+  var fitted=cap.mesh.has_meta("leather_cap") or cap.mesh.has_meta("fitted_plate")
+  if fitted:
+   # The outer edge can ride up with an abducted arm. Crossing the
+   # chest must not drag that edge underneath the deltoid.
+   var side_sign=-1. if side=="L" else 1.
+   var lateral=maxf(0.,down.x*side_sign)
+   var pitch=-down.z*(.68+.21*lift)
+   var roll=side_sign*(.61*lateral+.31*lift)
+   var swing=Quaternion(Vector3.BACK,roll)*Quaternion(Vector3.RIGHT,pitch)
+   cap.quaternion=inverse*swing
+   var slide=Vector3(side_sign*.34,.57,down.z*.28)*lift*a["cap_span"+side]
+   cap.position=inverse*(a["cap_rest"+side]+slide.limit_length(.107))
+   continue
   cap.quaternion=Quaternion.IDENTITY.slerp(inverse,.73*lift)
   cap.position=inverse*(a["cap_rest"+side]+Vector3.UP*.042*lift)

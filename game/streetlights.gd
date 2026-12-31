@@ -5,8 +5,10 @@ const COLORS=["ffad53","ffce80","ff913e"]
 const CENTER=Vector3(0,2.27,0)
 var fixtures=[]
 var groups=[]
+var map_lamps=Node3D.new()
 var power=0.
 var flame_time=0.
+var district_power=[0.,0.,0.]
 
 func glow(texture,halo,color):
  var material=ShaderMaterial.new()
@@ -15,6 +17,17 @@ func glow(texture,halo,color):
  material.set_shader_parameter("halo",halo)
  texture.material=material
  return material
+
+func map_batch(mesh,placements,shadow):
+ var batch=MultiMesh.new()
+ batch.transform_format=MultiMesh.TRANSFORM_3D
+ batch.mesh=mesh
+ batch.instance_count=placements.size()
+ for i in placements.size():batch.set_instance_transform(i,placements[i])
+ var node=MultiMeshInstance3D.new()
+ node.multimesh=batch
+ if not shadow:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ map_lamps.add_child(node)
 
 func setup(world):
  var library=world.model("Lanterns")
@@ -42,7 +55,7 @@ func setup(world):
  for entry in layout:
   var base=Node3D.new()
   add_child(base)
-  base.position=Vector3(entry[0],0,entry[1])
+  base.position=world.Layout.place(Vector3(entry[0],0,entry[1]))
   var design=int(entry[2])
   var group=groups[design]
   for k in 4:
@@ -54,28 +67,51 @@ func setup(world):
    if k==3:
     mesh.position=CENTER
     mesh.extra_cull_margin=1.6
-  fixtures.append({"node":base,"style":design,"point":base.position+CENTER})
+  fixtures.append({"node":base,"quay":is_equal_approx(entry[1],47.87),"style":design,"point":base.position+CENTER})
+
+ # One batch per frame style and one for the matching glass. The local
+ # pools and halos stay at their physical positions in both camera modes.
+ add_child(map_lamps)
+ map_lamps.hide()
+ for i in groups.size():
+  var placements=[]
+  for fixture in fixtures:
+   if fixture.style==i:placements.append(fixture.node.transform)
+  var frame=parts["Distant"+str(i)]
+  world.paint(frame,.12)
+  map_batch(frame,placements,true)
+  map_batch(groups[i].meshes[1],placements,false)
 
 func update_lights(world,dt,high):
  visible=world.scene_id in ["town","gate"]
  if not visible:return
  flame_time+=dt
  power=1.-smoothstep(-.13,.052,high)
- for group in groups:
-  group.glass.emission_energy_multiplier=power*2.15
-  group.pool.set_shader_parameter("power",power)
-  group.haze.set_shader_parameter("power",power)
+ # Bridge lamps light first, then the main streets and the garden paths.
+ for style in groups.size():
+  var group=groups[style]
+  var level=smoothstep([.13,.29,0.][style],[.89,1.,.72][style],power)
+  district_power[style]=level
+  group.glass.emission_energy_multiplier=level*2.15
+  group.pool.set_shader_parameter("power",level)
+  group.haze.set_shader_parameter("power",level)
  var town=world.scene_id=="town"
  var focus=world.focus if town else Vector2(45,25)
+ var distant=town and world.overview
+ if distant!=map_lamps.visible:
+  map_lamps.visible=distant
+  for fixture in fixtures:
+   fixture.node.get_child(0).visible=not distant
+   fixture.node.get_child(1).visible=not distant
  var nearby=[]
  for fixture in fixtures:
   var p=fixture.point
-  var dist=focus.distance_to(Vector2(p.x,p.z))
+  var dist=focus.distance_to(Vector2(p.x,p.z)) if not town or (power>0. and not distant) else 0.
   fixture.node.visible=town or dist<6.
   if not fixture.node.visible:continue
   fixture.node.get_child(2).visible=power>0.
   fixture.node.get_child(3).visible=power>0.
-  if power>0. and dist<18. and not (town and world.overview):
+  if power>0. and dist<18. and not distant:
    fixture.distance=dist
    nearby.append(fixture)
  nearby.sort_custom(func(a,b):return a.distance<b.distance)
@@ -89,4 +125,4 @@ func update_lights(world,dt,high):
   lamp.omni_range=5.45
   var edge=minf(16.,nearby[6].distance if nearby.size()>6 else 16.)
   var fade=1.-smoothstep(edge-2.6,edge,fixture.distance)
-  lamp.light_energy=power*fade*(4.4+.12*sin(flame_time*5.3+fixture.point.x*7.))
+  lamp.light_energy=district_power[fixture.style]*fade*(4.4+.12*sin(flame_time*5.3+fixture.point.x*7.))

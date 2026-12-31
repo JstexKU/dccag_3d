@@ -120,6 +120,7 @@ func (m *Model) departFromTown(plan departurePlan) {
 		h.ReviveCooldown = 0
 	}
 	m.TownHistory = []string{}
+	m.hallEvent = "departure"
 	m.InTown = false
 	m.TownWalking, m.TownVisit, m.TownLeaving = false, false, false
 	m.PathHistory = []Point{}

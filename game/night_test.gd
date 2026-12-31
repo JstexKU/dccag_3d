@@ -12,7 +12,22 @@ func run():
  game.command("city")
  var scene=game.district
  var street=scene.streetlights
- assert(street.fixtures.size()==106)
+ assert(street.fixtures.size()==108)
+ var finishes={}
+ for mat in scene.city_paints:
+  assert(mat.get_shader_parameter("exterior"))
+  finishes[mat.get_shader_parameter("surface_kind")]=true
+ for kind in [1,2,5,7,8]:assert(finishes.has(kind))
+ # Dawn has a paler sun than dusk at equal elevation. Neither setting
+ # should depend on which time of day the player visited previously.
+ scene.hour=7.
+ scene.update_world(0.)
+ var dawn=scene.sun.light_color
+ var altitude=scene.sun.rotation.x
+ scene.hour=17.
+ scene.update_world(0.)
+ assert(is_equal_approx(altitude,scene.sun.rotation.x))
+ assert(dawn.b>scene.sun.light_color.b)
  var occupied={}
  var windows=0
  for mat in scene.lit_windows:
@@ -30,8 +45,12 @@ func run():
   if on:assert(is_equal_approx(street.power,1.))
   elif off:assert(is_zero_approx(street.power))
   else:assert(street.power>0. and street.power<1.)
-  for group in street.groups:
-   assert(is_equal_approx(group.glass.emission_energy_multiplier,street.power*2.15))
+  if h==18.:
+   assert(street.district_power[2]>street.district_power[0] and street.district_power[0]>street.district_power[1])
+  for idx in street.groups.size():
+   var group=street.groups[idx]
+   assert(is_equal_approx(group.glass.emission_energy_multiplier,street.district_power[idx]*2.15))
+   if on or off:assert(is_equal_approx(street.district_power[idx],street.power))
   for post in street.fixtures:
    assert(post.node.get_child(2).visible==not off)
    assert(post.node.get_child(3).visible==not off)
@@ -49,14 +68,19 @@ func run():
   scene.focus=Vector2(post.point.x,post.point.z)
   street.update_lights(scene,.01,-1.)
   assert(scene.lamps[0].position==post.point and scene.lamps[0].light_energy>0.)
+ scene.overview=true
+ scene.update_world(0.)
+ assert(not scene.map_casters.is_empty() and street.map_lamps.visible)
  game.command("walk3")
  for i in 120:
   if game.s.visit:break
   game.step("tick")
  scene.update_world(0.)
  assert(scene.scene_id=="hall3" and not street.visible)
+ assert(scene.map_casters.is_empty())
+ scene.overview=false
  game.command("back")
  scene.update_world(0.)
  assert(street.visible and street.power==1.)
- print("NIGHT PASS 106 lamps, windows, N, interiors")
+ print("NIGHT PASS 108 lamps, windows, N, interiors")
  quit()

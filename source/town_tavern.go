@@ -37,6 +37,10 @@ func (m *Model) ExecuteTavernRest(offer TavernOffer) bool {
 		return false
 	}
 	tavernName := T(m.Lang, m.TownEst.TavernKey)
+	m.hallEvent = "hayloft"
+	if offer.IsLuxury {
+		m.hallEvent = "room"
+	}
 	m.Gold -= offer.Cost
 	if m.InTown && m.LastOuting != nil {
 		m.LastOuting.Lodging += offer.Cost

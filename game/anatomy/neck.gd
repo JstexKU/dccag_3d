@@ -37,11 +37,42 @@ static func build(g,p,base,chin,r,head_frame,prev=[],old=Vector3.ZERO):
    var depth=r*v*(back if v<0. else throat)
    var tendon=exp(-pow((lateral-lerpf(.387,.949,t))/.21,2.))
    depth+=.018*tendon*maxf(0.,v)*sin(PI*t)
+   # Human nape flares under the occiput. Keep the throat and the
+   # buried final cap clear of the moving jaw.
+   var breadth=width
+   if p.race=="beastman":
+    var rear=1.-smoothstep(-.85,.54,v)
+    var flare=smoothstep(.16,.66,t)*(1.-inset)
+    var bulk=[.209,.083,.061,.18][p.ear]*(.84 if p.female else 1.)
+    breadth+=r*flare*(.59*bulk+.046*rear)
+    depth-=r*rear*(flare*(.031+.24*bulk)-.39*smoothstep(.22,.82,t))
+   if p.race=="human":
+    var flare=smoothstep(.35,.82,t)*(1.-inset)
+    var rear=1.-smoothstep(-.89,.28,v)
+    var muscle=.115+.044*exp(-pow((lateral-.49)/.29,2.))
+    depth-=r*rear*(flare*muscle-.245*smoothstep(.71,.95,t))
+    breadth+=r*flare*.112*(1.-smoothstep(-.42,.65,v))
+   if p.race=="dragonkin":
+    var rear=smoothstep(.04,.91,-v)
+    var attachment=smoothstep(.18,.69,t)*(1.-inset)
+    depth-=r*rear*(.28*attachment+.16*shoulder)
+    breadth+=r*attachment*(.12+.09*rear)
+   if p.race=="dwarf":
+    # Spread the paired neck muscles behind the ears, then tuck the
+    # last two rings under the occiput even on the muscular frame.
+    var rear=1.-smoothstep(-.86,.19,v)
+    var flare=smoothstep(.35,.76,t)*(1.-inset)
+    depth+=r*rear*(.405*smoothstep(.53,.94,t)-.073*flare)
+    breadth+=r*rear*.156*flare
    var slope=.044*shoulder*(1.-lateral)-.035*v*(1.-t)-.071*v*occiput*scale.y
-   ring.append(center+Vector3(width*size.x*u,slope,depth*size.z))
+   ring.append(center+Vector3(breadth*size.x*u,slope,depth*size.z))
   if prev:g.link(prev,ring,(old+center)*.5,p.skin)
   else:g.cap(ring,center,p.skin,Vector3.DOWN)
   prev=ring
   old=center
  g.cap(prev,old,p.skin,Vector3.UP)
  if not joined:g.soften(first,.83)
+ if p.race=="beastman":
+  for i in range(first,g.vertices.size()):
+   var v=(g.vertices[i]-top)/scale
+   if v.y>-.21:preload("res://anatomy/beast_skull.gd").nape(g,i,v)

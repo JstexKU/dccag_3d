@@ -107,67 +107,8 @@ func skull():
   c=c.lerp(shade,.534*socket*front+.255*(1.-smoothstep(.0,.08,v.y)))
   g.colours[i]=c
 
-# The helix curls out from the temple and tapers back to a single tip.
-# Local X travels along the ear, local Y is vertical, Z faces outward.
 func ear(s):
- var reach=[.154,.223,.158,.104][p.ear]
- var height=[.542,.602,.693,.575][p.ear]
- var depth=[.221,.311,.237,.391][p.ear]
- var base=Vector3(s*(w-.027),.435,.065)
- var along=Vector3(s*(reach+.027),0.,-depth-base.z)
- var normal=Vector3(-s*along.z,0.,absf(along.x)).normalized()
- var rise=height-base.y
- # Broad rounded lobe, narrow waist below the antihelix, swept point.
- # The upper helix turns into the temple rather than ending on the skin.
- var outline=[
-  [.023,-.024,.027],[-.017,-.068,.011],[.026,-.092,.024],[.102,-.099,.033],
-  [.192,-.093,.04],[.263,-.069,.044],[.33,-.017,.043],[.486,.32*rise-.024,.038],
-  [.704,.654*rise-.032,.019],[1.,rise,0.],[.695,.812*rise+.026,.016],
-  [.453,.525*rise+.066,.034],[.233,.273*rise+.087,.044],[.092,.098,.039],
-  [-.016,.082,.022],[-.045,.04,.013]]
- var center=base+along*.196+Vector3.UP*.004+normal*.032
- var pink=skin*Color(.973,.566,.486)
- var shadow=skin*Color(.242,.094,.084)
- var first=g.vertices.size()
- var prev=[]
- for level in 5:
-  var line=[]
-  for v in outline:
-   var edge=base+along*v[0]+Vector3.UP*v[1]+normal*v[2]
-   var bend=sin(PI*clampf(v[0],0.,1.))
-   edge.y+=bend*[.006,-.013,.018,-.021][p.ear]
-   edge+=normal*bend*.009
-   var taper=1.-smoothstep(.334,1.,v[0])
-   var d=[-.042,-.005,.014,.013,-.009][level]
-   var inset=[.077,0.,.059,.168,.298][level]
-   line.append(edge.lerp(center,inset)+normal*d*(.237+.763*taper))
-  line=refine_ring(line)
-  if not prev:g.cap(line,center-normal*.088,skin.lerp(shade,.264),-normal)
-  else:
-   var tint=[skin,skin.lerp(pink,.321),skin,skin.lerp(pink,.614),pink.darkened(.157)][level]
-   g.link(prev,line,center-normal*.112,tint)
-  prev=line
- # Recess the concha into the shell. Grade its colour to the outer fold.
- var floor_start=g.vertices.size()
- var floor_center=center-along*.046-Vector3.UP*.007-normal*.022
- g.cap(prev,floor_center,pink,normal)
- for i in range(floor_start,g.vertices.size()):
-  var v=g.vertices[i]
-  g.colours[i]=pink.lerp(shadow,.923*(1.-smoothstep(.015,.117,v.distance_to(floor_center))))
- g.soften(first,.753)
- var start=g.vertices.size()
- var fold=[]
- for v in [[.039,-.059,.027],[.115,-.064,.042],[.202,-.054,.05],[.253,-.033,.052],
-  [.249,-.006,.052],[.211,.022,.053],[.212,.042,.054],[.277,.059,.055],
-  [.424,.044+.193*rise,.047],[.682,.641*rise+.012,.023]]:
-  fold.append(base+along*v[0]+Vector3.UP*v[1]+normal*v[2])
- g.sweep(fold,[.004,.011,.014,.015,.013,.012,.014,.013,.009,.002],skin.lerp(pink,.354),.65,5,normal)
- g.soften(start,.806)
- # A small tragus obscures the front edge of the opening in profile.
- var lip=base-along*.014+normal*.024
- g.cap([lip-Vector3.UP*.036,lip+along*.099-Vector3.UP*.024,
-  lip+along*.105+Vector3.UP*.001,lip+Vector3.UP*.029,lip-along*.067],
-  lip+along*.045+normal*.008,skin.lerp(pink,.282),normal)
+ preload("res://anatomy/elf_ear.gd").build(g,p,s,w)
 
 func nostril(s):
  var upper=[]

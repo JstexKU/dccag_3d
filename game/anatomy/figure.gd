@@ -14,6 +14,7 @@ var dragon
 var beast
 var demon
 var dwarf
+var dwarf_body
 var hip
 var knee
 var shoulder
@@ -29,8 +30,8 @@ func _init(design):
  skin=p.skin
  light=p.light
  shade=p.shade
- fabric=Wear.CLOTH.srgb_to_linear()
- trim=Wear.EDGE.srgb_to_linear()
+ fabric=p.dyes[0]
+ trim=p.dyes[1]
  mineral=p.race=="olongr"
  dragon=p.race=="dragonkin"
  beast=p.race=="beastman"
@@ -62,6 +63,8 @@ func _init(design):
   breadth*=.961 if p.female else 1.021
   socket*=1.039 if p.female else 1.
   anatomy=preload("res://anatomy/humanoid_body.gd").new(self)
+ elif dwarf:
+  dwarf_body=preload("res://anatomy/dwarf_body.gd").new(self)
 
 static func joint(parent,label,at,mesh):
  var node=MeshInstance3D.new()
@@ -133,8 +136,9 @@ func fitted_torso(a,b,chest,depth,collar,dark):
     var ridge=sin(PI*absf(u))
     z+=p.bust*row[4]*v*(.712+.539*ridge)
     lift=-.041*ridge*smoothstep(.57,.646,row[0])*(1.-smoothstep(.75,.899,row[0]))
-   ring.append(mid+Vector3(x,lift,z))
+   ring.append(p.Shape.trunk(p,mid+Vector3(x,lift,z),u,v,length))
   if i==0:cap(ring,mid,dark,Vector3.DOWN)
+  elif p.v[19]==4 and i>=6 and i<=10:Wear.corset(self,prev,ring,(old+mid)*.5)
   elif i in [11,17]:Wear.bodice(self,prev,ring,(old+mid)*.5,int(i==17))
   else:
    var tone=fabric if i<=2 or i in [12,13,14,15,16] else skin
@@ -145,17 +149,21 @@ func fitted_torso(a,b,chest,depth,collar,dark):
   old=mid
  cap(prev,old,skin,Vector3.UP)
 
+func torso_depth():
+ var depth=lerpf(.449,.568,(p.mass-.89)/.35)*(.978 if p.female else 1.)
+ if dragon or mineral:depth*=1.12
+ return depth
+
 func torso(head_frame=null):
+ if dwarf:return dwarf_body.torso(head_frame)
  if anatomy:return anatomy.torso(head_frame)
+ if demon:return preload("res://anatomy/humanoid_body.gd").new(self).torso(head_frame)
  var l=length
  var a=p.pelvis
  var b=p.waist
  var chest=breadth*(.937 if p.female else .949)
- var depth=lerpf(.449,.568,(p.mass-.89)/.35)*(.978 if p.female else 1.)
- if dwarf:depth*=1.108
- if dragon or mineral:depth*=1.12
- if demon:depth*=.926
- var collar=p.skull*(.774 if dragon or mineral or dwarf else (.571 if p.female else .677))
+ var depth=torso_depth()
+ var collar=p.skull*(.774 if dragon or mineral else (.571 if p.female else .677))
  # Single fitted garment around pelvis, abdomen, ribs and scapulae.
  var dark=fabric.darkened(.341)
  if p.female:fitted_torso(a,b,chest,depth,collar,dark)
@@ -168,18 +176,21 @@ func torso(head_frame=null):
    [.77*l,chest,depth*1.073,.023],[.91*l,breadth,depth*.911,.001],
    [l+.046,breadth*.942,depth*.701,-.04],[l+.153,breadth*.732,depth*.598,-.033],
    [l+.208,collar*1.116,depth*.551,-.014]],
-   [fabric,fabric,fabric,trim,dark,trim,skin,skin,skin,skin,skin,skin,skin,skin],28 if mineral else 36,.799)
+   [fabric,fabric,fabric,trim,dark,trim,skin,skin,skin,skin,skin,skin,skin,skin],28 if mineral else 36,.799,func(q,u,v,_radius):return p.Shape.trunk(p,q,u,v,l))
+ if dragon:preload("res://anatomy/dragon_shoulders.gd").back(self)
  if not mineral:soften(0,.587)
  var lean=.084 if dragon or beast else .0
- var radius=collar*(.782 if dwarf else (.853 if dragon or mineral else .907))
+ var radius=collar*(.853 if dragon or mineral else .907)
+ if dragon:preload("res://anatomy/dragon_chest.gd").build(self)
+ var neck_indices=indices.size()
+ var neck_start=vertices.size()
  preload("res://anatomy/neck.gd").build(self,p,l+.034,p.heads-hip-1.,radius,head_frame)
- for s in [-1,1]:
-  if demon:
-   for i in 3:lock(Vector3(s*.13,l-.18*i,-depth*.71),Vector3(s*.122,l+.07-.18*i,-depth),Vector3(s*.07,l+.157-.18*i,-depth*1.09),.069,shade)
- if mineral or dragon:
+ if dragon:preload("res://anatomy/dragon_neck.gd").plates(self,neck_indices,l,collar)
+ if beast:preload("res://anatomy/beast_coat.gd").torso(self,neck_start)
+ if mineral:
   # Interlocking bevels meet along a recessed sternum.
-  var course=skin.lerp(p.hair,.177) if mineral else skin
-  var seam=p.eye.lerp(skin,.477) if mineral else shade
+  var course=skin.lerp(p.hair,.177)
+  var seam=p.eye.lerp(skin,.477)
   for i in range(2 if p.female else 0,4):
    var y=l*(.891-.165*i)
    var z=depth*[1.071,1.197,1.142,1.019][i]
@@ -188,7 +199,7 @@ func torso(head_frame=null):
     z+=p.bust*[.319,.689,.084,-.28][i]
     x*=[.961,1.071,.91,.862][i]
    for s in [-1,1]:
-    var tint=course.lerp(light,.178 if mineral else .327).darkened(.043*i)
+    var tint=course.lerp(light,.178).darkened(.043*i)
     var contour=[Vector3(.013*s,y+.164,z-.005),Vector3(x*.682*s,y+.218,z-.099),
      Vector3(x*s,y+.071,z*.484),Vector3(x*.873*s,y-.113,z*.737),
      Vector3(.063*s,y-.214,z-.022)]
@@ -225,63 +236,76 @@ func plate(s,y,r,tint):
   Vector3(x*.728,y-r*.393,r*.835)],Vector3(x*1.285,y-.05,r*.245),tint,n.normalized(),r*.428)
 
 func arm(s):
+ if dwarf:return dwarf_body.upper_arm(s)
  if anatomy:return anatomy.upper_arm(s)
+ if demon:return preload("res://anatomy/humanoid_body.gd").new(self).upper_arm(s)
  var u=p.arm
  var b=elbow
- var d=u*(1.225 if dwarf or mineral else 1.159)
- var belly=u*(1.076 if dwarf else 1.039)
+ var d=u*(1.225 if mineral else 1.159)
+ var belly=u*1.039
  limb([[-b-u*.76,u*.268,u*.294],[-b-u*.519,u*.594,u*.634],[-b,u*.791,u*.804],[-b*.783,u*.878,u*.947,.017],
   [-b*.586,belly,u*1.182,.039,-s*.014],[-b*.408,u*1.066,u*1.123,.006,-s*.021],
   [-b*.297,d*.932,d*.929,-.01,-s*.008],[-.211,d*.968,d*.951,-.012,s*.007],
   [-.124,d*1.042,d*1.068,-.017,s*.014],
   [-.021,d*1.068,d*1.054,-.02,-s*.009],[.094,d*.893,d*.899,-.026,-s*.067],[.177,d*.482,d*.532,-.031,-s*.146]],
-  [shade,shade,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin],16 if mineral else 24,.891)
+  [shade,shade,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin],16 if mineral else 24,.891,p.Shape.limb.bind(p,b,0))
  if not mineral:soften(0,.696)
- if mineral or dragon:
+ if dragon:preload("res://anatomy/dragon_shoulders.gd").arm(self,s,d)
+ elif mineral:
   for i in 3:plate(s,.034-i*.168,d*(1.025-.083*i),skin.lerp(light,.469-i*.137))
   if mineral:
    for i in 2:
     var a=Vector3(s*d*.686,-.066,-.112+i*.176)
     sweep([a,a+Vector3(s*.109,.136,.019),a+Vector3(s*(.19+.108*i),.349-.077*i,-.13)],[.134,.099,.009],p.hair,.872,5)
- elif demon:plate(s,-.045,d,shade.lerp(skin,.612))
- elif beast:
-  for i in 3:
-   var z=.142-i*.129
-   var root=Vector3(s*d*.51,.125,z*.721)
-   var end=Vector3(s*d*(1.334-.063*i),-.262-.063*i,z-.083)
-   lock(root,Vector3(s*d*1.247,-.063,z),end,.107,p.hair.lerp(skin,.299+.201*i),.742,Vector3.RIGHT)
+ elif beast:preload("res://anatomy/beast_coat.gd").arm(self,s,d)
  return finish()
 
 func bracer(s):
+ if beast:return preload("res://anatomy/beast_coat.gd").forearm(self,s)
+ if dwarf:return dwarf_body.forearm(s)
  if anatomy:return anatomy.forearm(s)
+ if demon:return preload("res://anatomy/humanoid_body.gd").new(self).forearm(s)
  var u=p.arm
  var f=forearm
- var wrist=p.palm*.389
- limb([[-f-.042,wrist*.951,wrist*.832],[-f*.937,wrist,wrist*.846],[-f*.713,u*.768,u*.696],
+ var wrist=p.palm*(.329 if dragon else .389)
+ limb([[-f-.042,wrist*.951,wrist*.832],[-f,wrist*.987,wrist*.841],[-f*.937,wrist,wrist*.846],[-f*.713,u*.768,u*.696],
   [-f*.403,u*.963,u*.905,.019,s*.016],[-f*.245,u*1.022,u*1.018,.008,s*.021],[-.079,u*.863,u*.952,-.019],
-  [u*.39,u*.681,u*.719,-.012],[u*.719,u*.315,u*.346,-.006]],skin,16 if mineral else 20,.892)
+  [u*.39,u*.681,u*.719,-.012],[u*.719,u*.315,u*.346,-.006]],skin,16 if mineral else 20,.892,p.Shape.limb.bind(p,f,1))
  if not mineral:soften(0,.679)
- if dragon or mineral:
+ if dragon:
+  preload("res://anatomy/human_form.gd").socket_end(self,f,false)
+  var plates=preload("res://anatomy/dragon_shoulders.gd")
+  var hull=plates.surface(self)
+  var normal=Vector3(s*.86,0,-.51).normalized()
+  for i in 3:
+   var taper=1.-.18*i
+   plates.scute(self,hull,Vector3(0,-f*(.22+.20*i),0),Vector3(s*.51,0,.86)*u*.71*taper,Vector3.UP*f*.13*taper,normal,skin.lerp(light,.25-.04*i))
+ elif mineral:
   for i in 3:plate(s,-f*(.226+.201*i),u*(1.048-.103*i),skin.lerp(light,.354))
- if beast or demon:
-  for i in 3:lock(Vector3(u*s*.463,-.103*i,-u*.742),Vector3(u*s,-.193-.138*i,-u*1.144),
-   Vector3(s*u*1.06,-.278-.226*i,-u*(1.974-.237*i)),u*.416,p.hair if beast else shade)
  return finish()
 
 # Palm faces +Z. Curl around transverse knuckles, preserving phalanx lengths.
+func uses_hand_rig():
+ return p.shared_anatomy or dwarf or demon or beast or dragon
+
 var finger_starts=[]
 func hand(s,closed=false):
  finger_starts.clear()
- if p.race=="human":return preload("res://anatomy/human_hand.gd").build(anatomy,s,closed,finger_starts)
+ if demon or beast or dragon:
+  return preload("res://anatomy/human_hand.gd").build(self,s,closed,finger_starts)
+ if uses_hand_rig():
+  return preload("res://anatomy/human_hand.gd").build(dwarf_body if dwarf else anatomy,s,closed,finger_starts)
  if anatomy:return anatomy.hand(s,closed,finger_starts)
  s=-s # Thumb and index are lateral in the palm-forward rest pose.
  var a=p.palm
- var length_ratio=.817 if dwarf else (1.078 if demon else 1.)
+ var length_ratio=1.
  var palm=a*1.004*length_ratio
  var nail=ink_colour()
- var claw=dragon or beast or demon
+ var knuckles=[]
+ var claw=dragon or beast
  loft([[-palm,a*.446,a*.211],[-palm*.826,a*.52,a*.268],[-palm*.413,a*.48,a*.284],
-  [-palm*.105,a*.38,a*.268],[.048,a*.339,a*.303]],skin,10,.695)
+  [-palm*.237,a*.426,a*.279,a*.009,-s*a*.012],
+  [-palm*.105,a*.394,a*.266],[.0,a*.367,a*.245],[a*.12,a*.303,a*.219],[a*.207,a*.247,a*.179]],skin,10,.695)
  for i in 4:
   finger_starts.append(vertices.size())
   var r=a*[.122,.126,.118,.101][i]
@@ -290,9 +314,12 @@ func hand(s,closed=false):
   var reach=a*length_ratio*[.956,1.036,.966,.772][i]
   var path=[base]
   var bend=[.965,2.155,3.349] if closed else [.031+.028*i,.109+.07*i,.219+.109*i]
+  if closed is Array:
+   for j in 3:bend[j]=lerpf([.031+.028*i,.109+.07*i,.219+.109*i][j],bend[j],closed[i])
   for k in 3:
    var dir=Vector3((i-1.3)*s*(.021 if closed else .072),-cos(bend[k]),sin(bend[k]))
    path.append(path[-1]+dir*reach*[.445,.313,.242][k])
+  knuckles.append([vertices.size(),path])
   var joint1=path[1]
   var joint2=path[2]
   var contours=[path[0],path[0].lerp(joint1,.72),joint1,joint1.lerp(joint2,.263),joint2,joint2.lerp(path[3],.766),path[3]]
@@ -311,21 +338,28 @@ func hand(s,closed=false):
  oval(Vector3(-s*a*.237,-palm*.428,a*.206),Vector3(a*.226,palm*.348,a*.181),skin,8)
  var thumb=[Vector3(-s*a*.196,-palm*.382,a*.088),Vector3(-s*a*.481,-palm*.54,a*(.34 if closed else .23)),
   Vector3(-s*a*(.472 if closed else .684),-palm*.81,a*(.68 if closed else .34)),Vector3(s*a*(.051 if closed else -.762),-palm*(.998 if closed else 1.127),a*(.79 if closed else .401))]
+ if closed is Array:
+  var loose=[thumb[0],Vector3(-s*a*.481,-palm*.54,a*.23),Vector3(-s*a*.684,-palm*.81,a*.34),Vector3(-s*a*.762,-palm*1.127,a*.401)]
+  for i in range(1,4):thumb[i]=loose[i].lerp(thumb[i],closed[4])
+ knuckles.append([vertices.size(),thumb])
  sweep(thumb,[a*.249,a*.194,a*.149,a*.113],skin,.924,12)
  var end=thumb[-1]
  var dir=(end-thumb[-2]).normalized()
  var nail_axis=Vector3.BACK if closed else Vector3(-s*.89,0,-.456)
  sweep([end-dir*a*.138+nail_axis*a*.103,end+nail_axis*a*.114,end+dir*a*(.148 if claw else .046)],[a*.063,a*.079,.003],nail,.51,5)
  finger_starts.append(vertices.size())
- if beast:
-  oval(Vector3(0,-palm*.58,a*.243),Vector3(.31,.28,.09)*a,shade,8)
- return finish()
+
+ var mesh=finish()
+ if mineral and not closed:mesh.set_meta("knuckles",knuckles)
+ return mesh
 
 func ink_colour():
  return shade.darkened(.521) if dragon or demon or beast else light
 
 func leg(s):
+ if dwarf:return dwarf_body.thigh(s)
  if anatomy:return anatomy.thigh(s)
+ if demon:return preload("res://anatomy/humanoid_body.gd").new(self).thigh(s)
  var u=socket
  var l=hip-knee
  Wear.thigh(self,[[-l-u*.65,u*.233,u*.26],[-l-u*.452,u*.505,u*.534],
@@ -333,30 +367,32 @@ func leg(s):
   [-l*.434,u*.977,u*1.151,-.002],[-l*.346,u*1.021,u*1.191,-.017],
   [-l*.207,u*1.084,u*1.32,-.052],[-l*.107,u*1.102,u*1.391,-.063],
   [-l*.021,u*1.061,u*1.324,-.062],[.102,u*.926,u*1.153,-.049,-s*.024],
-  [.184,u*.684,u*.897,-.038,-s*.064]],s,16 if mineral else 32)
+  [.184,u*.684,u*.897,-.038,-s*.064]],s,16 if mineral else 32,preload("res://anatomy/beast_coat.gd").thigh_profile(self,s) if beast else null)
  return finish()
 
 func shinbone(s):
+ if dwarf:return dwarf_body.shin(s)
  if anatomy:return anatomy.shin(s)
+ if demon:return preload("res://anatomy/humanoid_body.gd").new(self).shin(s)
+ if beast:return preload("res://anatomy/beast_coat.gd").shin(self,s)
  var u=p.foot*.556
  var l=knee-.236
  limb([[-l-.066,u*.599,u*.6],[-l,u*.696,u*.712],[-l*.816,u*.63,u*.669,-.016],
   [-l*.608,u*.926,u*.913,-.071,s*.012],[-l*.349,u*1.12,u*1.143,-.094,-s*.018],
-  [-l*.184,u*.913,u*.991,-.037],[-.024,u*.899,u*.88],[u*.435,u*.791,u*.782],[u*.787,u*.416,u*.426]],skin,16 if mineral else 24)
+  [-l*.184,u*.913,u*.991,-.037],[-.024,u*.899,u*.88],[u*.435,u*.791,u*.782],[u*.787,u*.416,u*.426]],skin,16 if mineral else 24,1.,p.Shape.limb.bind(p,l,2))
  if not mineral:soften(0,.719)
  oval(Vector3(0,.014,u*.647),Vector3(.624*u,.652*u,.348*u),skin.lerp(light,.193),8)
  if mineral or dragon:
   for i in 3:plate(s,-l*(.252+i*.19),u*(.975-.062*i),skin.lerp(light,.387-.082*i))
- elif beast:
-  lock(Vector3(0,-l*.683,-u*.512),Vector3(0,-l*.83,-u*1.409),Vector3(0,-l,-u*1.227),u*.699,p.hair)
  return finish()
 
 func foot(s):
- if p.race=="human":return preload("res://anatomy/human_foot.gd").build(anatomy,s)
+ if demon or beast:return preload("res://anatomy/human_foot.gd").build(self,s)
+ if dwarf:return preload("res://anatomy/human_foot.gd").build(dwarf_body,s)
+ if p.shared_anatomy:return preload("res://anatomy/human_foot.gd").build(anatomy,s)
  if anatomy:return anatomy.foot(s)
  var w=p.foot
- var length_ratio=.932 if dwarf else 1.
- var tip=.592*length_ratio
+ var tip=.592
  # Plantigrade heel, raised arch, metatarsal fan.
  sweep([Vector3(0,-.115,-.203),Vector3(0,-.111,-.106),Vector3(0,-.067,.074),
   Vector3(-s*.013,-.099,.266),Vector3(0,-.123,tip-.122),Vector3(0,-.159,tip-.016)],
@@ -375,27 +411,24 @@ func foot(s):
  return finish()
 
 func tail():
+ if dragon:return preload("res://anatomy/dragon_tail.gd").build(self)
+ if demon:return preload("res://anatomy/demon_tail.gd").build(self)
  var path=[]
  var radii=[]
  var colours=[]
  var scale=[1.,1.16,.711,0.][p.v[15]]
- var fox=beast and p.ear==2
- var cat=beast and p.feline
- var lynx=beast and p.ear==3
+ var fox=p.ear==2
+ var cat=p.feline
+ var lynx=p.ear==3
  # Keep the sacral anchor fixed for every tail length. The first
  # tangent exits the pelvis rearwards, before the weight pulls down.
  for i in 33:
   var u=i/32.
-  var x=u*u*(1.64-.58*u)
-  var y=-1.24*sin(PI*u*.81)*smoothstep(-.32,.42,u)
-  var z=-3.48*u+.443*u*u
-  var r=.313*pow(1.-u,1.14)+.017
-  if demon:
-   x=.713*sin(4.09*u)*u
-   y=-1.61*sin(PI*u*.972)+.324*u*u
-   z=-2.119*u-.247*sin(PI*u)
-   r=.097-.059*u
-  elif lynx:
+  var x:float
+  var y:float
+  var z:float
+  var r:float
+  if lynx:
    x=.23*u*u
    y=-.598*pow(u,1.44)
    z=-.946*u+.18*u*u
@@ -410,7 +443,7 @@ func tail():
    y=-1.15*sin(PI*u*.98)+.363*u*u
    z=-2.696*u
    r=.118+.267*sin(PI*u)-.11*pow(u,4.)
-  elif beast:
+  else:
    x=.88*u*sin(PI*u*.785)
    y=-1.834*sin(PI*u*.567)*smoothstep(-.421,.357,u)
    z=-2.263*u+.213*u*u
@@ -418,47 +451,7 @@ func tail():
   if cat and i==32:r*=.52
   path.append(Vector3(0,.032,-.307)+Vector3(x,y,z)*scale)
   radii.append(r)
-  var tint=skin
-  if beast:tint=skin.lerp(light,smoothstep(.72,.93,u)) if fox else skin.lerp(shade,smoothstep(.633,.932,u))
+  var tint=skin.lerp(light,smoothstep(.72,.93,u)) if fox else skin.lerp(shade,smoothstep(.633,.932,u))
   if lynx:tint=skin.lerp(p.ink,smoothstep(.647,.781,u))
-  if dragon:tint=skin.darkened(.123*int(i%2==0))
   colours.append(tint)
- sweep(path,radii,colours,1.,16,Vector3.UP)
- if not dragon:soften(0,.774)
- if dragon or (beast and not cat):
-  # Follow the local tangent so the bases stay inside the tail when it curls.
-  for i in range(2,31,2 if dragon else 3):
-   var a=path[i]
-   var along=(path[i+1]-path[i-1]).normalized()
-   var side=along.cross(Vector3.UP).normalized()
-   var up=side.cross(along)
-   var r=radii[i]
-   var anchor=a+up*r*.735
-   var end=anchor+along*r*1.289+up*r*(1.19-.018*i if dragon else .57)
-   var tint=skin.lerp(p.hair,.521) if dragon else colours[i].lerp(shade,.307)
-   var base=[anchor+side*r*.549,anchor-along*r*.512,anchor-side*r*.549,anchor+along*r*.631]
-   if dragon:
-    var shoulder=[]
-    for point in base:shoulder.append(point.lerp(end,.426)+up*r*.132)
-    link(base,shoulder,anchor-up*r*.61,tint.darkened(.176))
-    shield(shoulder,end,tint,up)
-   else:shield(base,end,tint,up)
-   if beast:
-    for s in [-1,1]:
-     var out=side*s
-     var root=a+out*r*.637
-     shield([root+up*r*.571,root-along*r*.52,root-up*r*.571,root+along*r*.491],
-      root+out*r*.681+along*r*1.456,tint,out)
- if demon:
-  var tip=path[-1]
-  var dir=(tip-path[-2]).normalized()
-  var side=dir.cross(Vector3.RIGHT).normalized().rotated(dir,.37)
-  var span=[.176,.122,.216,.147][p.v[14]]
-  var root=tip-dir*.083
-  var edge=[root,tip+side*span*.283+dir*.013,tip+side*span-dir*.041,
-   tip+dir*.157+side*span*.815,tip+dir*.454,tip+dir*.157-side*span*.815,
-   tip-side*span-dir*.041,tip-side*span*.283+dir*.013]
-  for s in [-1,1]:
-   var out=side.cross(dir)*s
-   shield(edge,tip+dir*.124+out*.069,shade.lerp(skin,.461),out)
- return finish()
+ return preload("res://anatomy/beast_coat.gd").tail(self,path,radii,colours)

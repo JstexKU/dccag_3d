@@ -9,6 +9,7 @@ func _initialize():
  call_deferred("run")
 
 func run():
+ game.set_process(false)
  game.menu=false
  game.start=false
  var scene=game.district
@@ -88,6 +89,8 @@ func run():
  assert(scene.march==[0,3,4] and patient.root.visible and patient.shade.visible)
  assert(not scene.actors[1].root.visible and scene.evacuation.poses.is_empty())
  assert(check_conditions(scene,patient,party[0]))
+ for player in game.tracks.values():player.stop()
+ await create_timer(.35).timeout
  print("Evacuation and condition poses PASS")
  quit()
 

@@ -61,7 +61,7 @@ func link(prev,ring,mid,tint):
 
 # Insert a curved section between neighbouring muscle landmarks. Limit
 # each radius to its interval so cuffs, joint caps and hems keep their fit.
-func limb(rows,tint,n,square=1.):
+func limb(rows,tint,n,square=1.,profile=null):
  var sections=[rows[0]]
  var tones=[tint[0] if tint is Array else tint]
  for i in range(1,rows.size()):
@@ -81,10 +81,10 @@ func limb(rows,tint,n,square=1.):
    tones.append(tone)
   sections.append(right)
   tones.append(tone)
- loft(sections,tones,n,square)
+ loft(sections,tones,n,square,profile)
 
 # Sections [height, half width, half depth, forward offset, lateral offset].
-func loft(rows,tint,n=12,square=1.):
+func loft(rows,tint,n=12,square=1.,profile=null):
  var prev=[]
  var old=Vector3.ZERO
  for i in rows.size():
@@ -95,7 +95,15 @@ func loft(rows,tint,n=12,square=1.):
    var a=TAU*j/n
    var x=sin(a)
    var z=cos(a)
-   ring.append(pos+Vector3(signf(x)*pow(absf(x),square)*r[1],0.,signf(z)*pow(absf(z),square)*r[2]))
+   var point=pos+Vector3(signf(x)*pow(absf(x),square)*r[1],0.,signf(z)*pow(absf(z),square)*r[2])
+   if profile!=null:point=profile.call(point,x,z,r[1])
+   ring.append(point)
+  # A profiled end can move off the original axis. Keep the cap fan
+  # centred within its own section, including on mirrored limbs.
+  if profile!=null and (i==0 or i==rows.size()-1):
+   pos=Vector3.ZERO
+   for point in ring:pos+=point
+   pos/=ring.size()
   var color=tint[i] if tint is Array else tint
   if i==0:cap(ring,pos,color,Vector3.DOWN)
   else:link(prev,ring,(pos+old)*.5,color)

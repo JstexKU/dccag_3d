@@ -18,8 +18,12 @@ func sample(a,tag):
  var before=a.root.rotation
  for k in 8:
   a.root.rotation.y=k*TAU/8.
-  assert(a.main.global_transform.is_equal_approx(a.wristL.global_transform))
-  assert(a.off.global_transform.is_equal_approx(a.wristR.global_transform))
+  for side in ["L","R"]:
+   var item=a.main if side=="L" else a.off
+   if not item.visible:continue
+   if tag=="rest":assert(item.get_parent()==a.Spine and item.has_node("TravelMount"))
+   elif a.has("drawing"):assert(item.get_parent()==a["wrist"+side] and item.global_transform.is_finite())
+   else:assert(item.global_transform.is_equal_approx(a["wrist"+side].global_transform))
   assert(a.Head.global_transform.is_finite() and a.Hat.get_parent()==a.Head)
   assert(a.tail.get_parent()==a.Spine and a.cape.get_parent()==a.Spine)
   assert(a.bib.get_parent()==a.Spine)
@@ -37,7 +41,7 @@ func sample(a,tag):
     var values=[]
     for col in [m.basis.x,m.basis.y,m.basis.z,m.origin]:
      values.append_array([col.x,col.y,col.z])
-    dump.store_line(JSON.stringify([tag,keys[w.mesh],keys[head.mesh],values]))
+    dump.store_line(JSON.stringify([tag,keys[a.bow_rest if w==a.main and a.has("bow_rest") else w.mesh],keys[head.mesh],values]))
  if review and tag in ["walk0","attack2","block","rest"]:
   var tr=a.root.transform
   a.root.rotation=Vector3.ZERO
@@ -80,7 +84,8 @@ func run():
     h.wardrobe=d.parts
     game.action={}
     scene.update_world(0.)
-    assert(a.stone.visible==(race=="olongr") and a.tail.visible==(race in ["beastman","dragonkin"]))
+    var tailed=race in ["beastman","dragonkin","demonkin"] and int(a.design.v[15])!=3
+    assert(a.design.race==race and not a.stone.visible and a.tail.visible==tailed,race)
     assert(a.main.visible and a.main.mesh==scene.kit["item_"+job+str(form)])
     for k in 4:
      a.phase=k*PI*.5
@@ -106,7 +111,7 @@ func run():
     game.preview=0
     game.camp_preview=true
     scene.update_world(.01)
-    assert(not a.main.visible and not a.off.visible)
+    assert(a.has("stowed") and not a.wristL.mesh.has_meta("grasp"))
     sample(a,"rest")
     game.preview=-1
     game.camp_preview=false
@@ -181,8 +186,8 @@ func choreography(a,h):
      if u==0.:ready=a.main.global_transform
      if u==1.:assert(a.main.global_transform.is_equal_approx(ready))
      if u==.25:
-      # The string runs parallel to Y, .27 behind the bow's grip.
-      assert(absf(fingers.x)<.001 and absf(fingers.z+.27)<.001 and absf(fingers.y)<.3,race)
+      # Full draw moves the nock toward the archer while tips stay fixed.
+      assert(a.has("bow_rest") and fingers.distance_to(scene.HeroMotion.STRING_GRIP+Vector3.FORWARD*.31)<.001,race)
       draws+=1
      if u==.44:assert(fingers.distance_to(scene.HeroMotion.STRING_GRIP)>.10)
  print("Choreography PASS · pause, blink, ",draws," bow grips, release and recovery")

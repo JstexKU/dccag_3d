@@ -95,6 +95,7 @@ func (m *Model) ExecuteChurchAction(offer ChurchOffer) bool {
 			m.Gold -= offer.Cost
 			m.recordSpend(spendChurch, offer.Cost)
 		}
+		m.hallEvent = "stabilize"
 		h.IsDowned = false
 		h.HP = h.MaxHP / 2
 		h.MP = h.MaxMP / 2
@@ -115,6 +116,7 @@ func (m *Model) ExecuteChurchAction(offer ChurchOffer) bool {
 		m.Gold -= offer.Cost
 		m.recordSpend(spendChurch, offer.Cost)
 		h.Stress = max(0, h.Stress-60)
+		m.hallEvent = "cleanse"
 		h.Affliction = AfflictionNone
 		m.addEvent(logFount, "town.log.church_liturgy", churchName, offer.Cost, 0)
 		return true

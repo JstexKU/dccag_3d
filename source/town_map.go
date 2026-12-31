@@ -249,7 +249,30 @@ func generateTownWithRNG(random *rand.Rand) *TownMap {
 			t.setWall(front.X+dx, front.Y)
 		}
 	}
+	t.openSquares()
 	return t
+}
+
+// Carve only additional paving. Existing routes, door addresses and the RNG
+// stream are shared with campaigns created before the squares were opened.
+func (t *TownMap) openSquares() {
+	if t.W != townW || len(t.Cells) != 61 {
+		return
+	}
+	for _, span := range [][4]int{
+		{40, 28, 51, 28}, {41, 29, 49, 29}, // Gate plaza
+		{13, 14, 20, 14}, {15, 15, 18, 15}, // Market
+		{72, 14, 74, 15},                   // Temple garden
+		{71, 42, 77, 43}, {73, 44, 75, 45}, // Guild landing
+	} {
+		for y := span[1]; y <= span[3]; y++ {
+			for x := span[0]; x <= span[2]; x++ {
+				if x < len(t.Cells[y]) && t.Cells[y][x].Block && !t.Cells[y][x].Door {
+					t.Cells[y][x] = TownCell{R: '░', Color: 240, Bld: -1}
+				}
+			}
+		}
+	}
 }
 
 func (t *TownMap) setWall(x, y int) {

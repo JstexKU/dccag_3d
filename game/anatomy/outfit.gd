@@ -1,4 +1,6 @@
 extends RefCounted
+const Grasp=preload("res://grasp.gd")
+const HeadFit=preload("res://head_fit.gd")
 const Figure=preload("res://anatomy/figure.gd")
 const Portrait=preload("res://anatomy/portrait.gd")
 const Design=preload("res://anatomy/design.gd")
@@ -10,6 +12,7 @@ static func surface(node,parts,material):
  for part in parts:
   var mesh=part[0]
   if not mesh:continue
+  if mesh.has_meta("knuckles"):result.set_meta("knuckles",mesh.get_meta("knuckles"))
   var tr=part[1]
   var data=mesh.surface_get_arrays(0)
   data[Mesh.ARRAY_VERTEX]=tr*data[Mesh.ARRAY_VERTEX]
@@ -31,7 +34,7 @@ static func scale_at(x,y,z,at=Vector3.ZERO):
 const WORLD_SCALE=1.95/1.81
 
 static func fit(a,race,sex,picks,templates=null):
- var key=[race,sex,picks,a.Hat.visible,a.main.visible,a.off.visible,a.gripL,a.gripR,a.weapon,a.shield,a.main.mesh,a.off.mesh]
+ var key=[race,sex,picks,HeadFit.hair_mode(a),a.main.visible,a.off.visible,a.gripL,a.gripR,a.weapon,a.shield,a.main.mesh,a.off.mesh]
  if a.get("figure_key")!=key:
   a.figure_key=key.duplicate(true)
   a.design=Design.new(race,sex,picks)
@@ -53,8 +56,10 @@ static func socket_scale(a,figure,side,arm):
  var item=a.main if side=="L" else a.off
  if not item.visible:return 1.
  var length=item.mesh.get_aabb().size.y
- # Fists and claws extend along Z. Preserve the proportions of the whole
- # mesh with a shared scale instead of estimating length from their cuffs.
+ # Fist weapons share a transverse grip (.229 units). Keep its world
+ # width close to a closed hand, independently of blade length.
+ if a.weapon in ["fist","claw"]:
+  return .49*(figure.p.heads*arm)/figure.p.h
  var scale_factor=.774
  if length>.01:
   if side=="R" and a.shield:
@@ -76,7 +81,7 @@ static func build(a,p,templates=null):
  a.width=1.
  a.root.scale=Vector3.ONE*a.size
  # Unarmed townspeople share geometry, never poses or animated materials.
- var key=[p.race,p.female,p.v,a.Hat.visible]
+ var key=[p.race,p.female,p.v,HeadFit.hair_mode(a)]
  if templates!=null and templates.has(key):
   for part in templates[key]:
    var node=a[part]
@@ -89,6 +94,7 @@ static func build(a,p,templates=null):
     mat=skin.duplicate()
     mat.set_shader_parameter("tail",true)
    for i in node.mesh.get_surface_count():node.set_surface_override_material(i,mat)
+  preload("res://anatomy/carpus.gd").bind(a,sculpt)
   return
  var unit=1.8/p.heads
  var torso=.466/sculpt.length
@@ -98,7 +104,8 @@ static func build(a,p,templates=null):
  a.Head.scale=Vector3.ONE*torso
  # The neck belongs to the torso, including under the collar.
  surface(a.Spine,[[sculpt.torso(),scale_at(torso,torso,torso)]],skin)
- surface(a.Head,[[face.head(),Transform3D.IDENTITY],[face.crown(a.Hat.visible),Transform3D.IDENTITY]],skin)
+ surface(a.Head,[[face.head(),Transform3D.IDENTITY],[face.crown(a.Hat.visible,false,HeadFit.hair_mode(a)),Transform3D.IDENTITY]],skin)
+ if not face.passages.is_empty():a.Head.mesh.set_meta("passages",face.passages)
  if p.is_tail:
   var tail=skin.duplicate()
   tail.set_shader_parameter("tail",true)
@@ -118,16 +125,15 @@ static func build(a,p,templates=null):
   var rest=Basis.from_euler(a["grip"+side]).inverse()
   var palm=rest*Basis(Vector3.UP,-s*1.148)*arm
   var align=Transform3D(palm,rest*Vector3(0,.002,-.025))
-  if closed:
-   # The fingers wrap across the palm's X axis. Place that axis along the shaft.
-   var grip=Basis(Vector3.UP,-s*PI*.5)*Basis(Vector3.BACK,s*PI*.5)*arm
-   align=Transform3D(grip,-(grip*Vector3(0,-.81,.49))*p.palm)
-  # Cancel inherited body scale at the grip. Counter-scale the skin so the
-  # same hand retains its dimensions when a weapon is equipped.
   var handle=socket_scale(a,sculpt,side,arm)
   wrist.scale=Vector3.ONE*handle
-  align=align.scaled(Vector3.ONE/handle)
-  surface(wrist,[[sculpt.hand(s,closed),align]],skin)
+  Grasp.pivot(wrist)
+  if closed:
+   var kind="shield" if s>0 and a.shield else a.weapon
+   wrist.mesh=Grasp.mesh(sculpt,s,kind,arm,handle)
+   wrist.set_surface_override_material(0,skin)
+  else:
+   surface(wrist,[[sculpt.hand(s,false),align.scaled(Vector3.ONE/handle)]],skin)
   var leg=a["Thigh"+side]
   var shin=a["Knee"+side]
   var length=.78/sculpt.hip
@@ -138,6 +144,7 @@ static func build(a,p,templates=null):
   surface(leg,[[sculpt.leg(s),scale_at(length,upper,length)]],skin)
   var ankle=Vector3.DOWN*lower*(sculpt.knee-.236)
   surface(shin,[[sculpt.shinbone(s),scale_at(length,lower,length)],[sculpt.foot(s),scale_at(length,lower,length,ankle)]],skin)
+ preload("res://anatomy/carpus.gd").bind(a,sculpt)
  if templates!=null:
   var parts=["Spine","Head"]
   if p.is_tail:parts.append("tail")
@@ -148,3 +155,65 @@ static func build(a,p,templates=null):
    var node=a[part]
    snapshot[part]=[node.mesh,node.position,node.scale]
   templates[key]=snapshot
+
+static func release_hands(a):
+ if not a.has("digits"):return
+ for side in a.digits:
+  var wrist=a["wrist"+side]
+  a.digits[side].release(wrist)
+  wrist.mesh=a.unrigged[side]
+ a.erase("digits")
+ a.erase("unrigged")
+
+static func reset_motion(a):
+ if a.has("ankles"):
+  for ankle in a.ankles.values():
+   if ankle.has("material"):ankle.material.set_shader_parameter("ankle_basis",Basis.IDENTITY)
+   if ankle.has("shoe"):ankle.shoe.transform=ankle.rest
+ if a.has("digits"):
+  for hand in a.digits.values():hand.relax(0.,0.)
+
+static func release_motion(a):
+ reset_motion(a)
+ release_hands(a)
+ a.erase("ankles")
+
+static func hands(a):
+ if not a.anatomy or a.has("digits") or a.has("contacts") or a.has("drawing"):return
+ if not a.has("stowed") and (a.main.visible or a.off.visible):return
+ var sculpt=Figure.new(a.design)
+ a.digits={}
+ a.unrigged={}
+ for s in [-1,1]:
+  var side="L" if s<0 else "R"
+  var wrist=a["wrist"+side]
+  var arm=-a["Elbow"+side].position.y/sculpt.elbow
+  var rest=Basis.from_euler(a["grip"+side]).inverse()
+  var align=Transform3D(rest*Basis(Vector3.UP,-s*1.148)*arm,rest*Vector3(0,.002,-.025))
+  var rig=preload("res://anatomy/hand_rig.gd").new(a.design,s,wrist.mesh.get_meta("knuckles",[]))
+  a.unrigged[side]=wrist.mesh
+  rig.bind_free_hand(wrist,align.scaled(Vector3.ONE/wrist.scale))
+  a.digits[side]=rig
+
+static func ankles(a):
+ var sculpt=Figure.new(a.design)
+ a.ankles={}
+ for side in ["L","R"]:
+  var node=a["Knee"+side]
+  var pivot=(.78+node.position.y)*-1.*(sculpt.knee-.236)/sculpt.knee
+  var ankle={"length":-pivot}
+  var points
+  if a.has("shoe"+side) and a["shoe"+side].visible:
+   var shoe=a["shoe"+side]
+   ankle.shoe=shoe
+   ankle.rest=shoe.transform
+   points=shoe.transform*shoe.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+  else:
+   var material=node.get_active_material(1).duplicate()
+   material.set_shader_parameter("ankle_y",pivot)
+   material.set_shader_parameter("ankle_basis",Basis.IDENTITY)
+   node.set_surface_override_material(1,material)
+   ankle.material=material
+   points=node.mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
+  ankle.roll=preload("res://anatomy/sole_roll.gd").new(points,pivot,a["Thigh"+side].scale)
+  a.ankles[side]=ankle

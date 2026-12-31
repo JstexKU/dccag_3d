@@ -61,7 +61,8 @@ type Model struct {
 	receipts           []J
 	entryGold          int
 	visualAttack       J
-	TerminalState      // presentation and input-navigation state
+	hallEvent          string // one graphical reply only, never persisted
+	TerminalState             // presentation and input-navigation state
 
 	pathScratch *bfsWorkspace // Reused by sequential dungeon searches.
 	random      *rand.Rand    // Session-owned random stream; nil only for legacy test models.

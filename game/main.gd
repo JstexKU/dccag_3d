@@ -79,6 +79,18 @@ const DETAIL_BUTTON=Rect2(829,104,219,43)
 var edit_backup={}
 var details_page=false
 var detail_row=0
+var preview_linen=false
+var detail_offset=6
+const BODY_BUTTON=Rect2(554,542,294,41)
+const LINEN_BUTTON=Rect2(855,542,190,41)
+func next_details():
+ detail_offset={6:16,16:26,26:6}[detail_offset]
+ detail_row=0
+
+func detail_choices(h,key):
+ if key==16:return Design.Shape.NAMES[int(h.sex)]
+ return Design.choices(h.race,key)
+
 
 func open_editor(index):
  if edit_backup.is_empty():
@@ -87,6 +99,8 @@ func open_editor(index):
   step("edit begin")
   details_page=false
   detail_row=0
+  detail_offset=6
+  preview_linen=false
  slot=index
  edit_mode=true
 
@@ -114,12 +128,14 @@ func roll_party():
   rng.seed=seed_value+1
   for key in range(6,16):
    picks[key]=rng.randi_range(0,Design.choices(h.race,key).size()-1)
+  Design.Shape.assign(picks,h["class"],h.sex,seed_value)
   looks[i]=picks
 
 func detail_rect(i):
  return Rect2(554+250*(i%2),162+66*int(i/2),241,59)
 
 func detail_label(h,key):
+ if key>=Design.LABELS.size() or (key in [17,18] and not h.sex):return ""
  if key==13 and h.race in ["dragonkin","olongr"]:return "Гребень"
  if key==14:
   if h.race in ["human","elf","dwarf"]:return "Борода" if not h.sex else ""
@@ -128,27 +144,31 @@ func detail_label(h,key):
  return Design.LABELS[key]
 
 func change_detail(row,direction):
- var key=row+6
+ var key=row+detail_offset
  var h=s.party[slot]
  if detail_label(h,key)=="":return
  detail_row=row
  var picks=Design.values(h.race,looks[slot])
- picks[key]=posmod(picks[key]+direction,Design.choices(h.race,key).size())
+ picks[key]=posmod(picks[key]+direction,detail_choices(h,key).size())
  looks[slot]=picks
 
 func draw_details(h):
  var picks=Design.values(h.race,looks[slot])
  for i in 10:
   var rect=detail_rect(i)
-  var key=i+6
+  var key=i+detail_offset
   var label=detail_label(h,key)
   if label=="":continue
   var x=rect.get_center().x
   box(rect,JADE if detail_row==i or rect.has_point(get_local_mouse_position()) else Color("766143"))
   center(label,x,rect.position.y+22,15,GOLD,228)
-  center(Design.choices(h.race,key)[picks[key]]+"  ›",x,rect.position.y+46,17,JADE,228)
+  var options=detail_choices(h,key)
+  center(options[mini(picks[key],options.size()-1)]+"  ›",x,rect.position.y+46,17,JADE,228)
  center("↑ ↓   Параметр      Пробел   Сменить      Shift   Назад",800,527,16,IVORY,505)
- center("T   Шлем       A / D   Поворот       Tab   Основное",800,568,16,IVORY,505)
+ box(BODY_BUTTON,JADE)
+ center("G   "+{6:"Телосложение и бельё",16:"Бёдра и руки",26:"Черты лица и рост"}[detail_offset]+"   ›",701,570,16,JADE,288)
+ box(LINEN_BUTTON,JADE)
+ center("U   "+("Экипировка" if preview_linen else "Бельё"),950,570,16,JADE,182)
 
 var damage=[]
 var slide=Vector2.ZERO
@@ -222,6 +242,24 @@ func _ready():
  elif "--gallery" in OS.get_cmdline_user_args():
   test=true
   gallery()
+ elif "--city-walk" in OS.get_cmdline_user_args():
+  if "--race-preview" in OS.get_cmdline_user_args():
+   preview_company("--reverse" in OS.get_cmdline_user_args())
+   if "--fight-preview" in OS.get_cmdline_user_args():
+    command("go")
+    for tick in 240:
+     if s.combat or s.dead:break
+     step("tick")
+    cooldown=1.3
+   else:
+    district.zoom=7.5 if "--headwear-preview" in OS.get_cmdline_user_args() else 9.
+    command("city")
+    if "--headwear-preview" in OS.get_cmdline_user_args():
+     district.update_world(0.)
+     for i in 5:
+      var doll=district.actors[i]
+      print("Headwear ",s.party[i].race," ",doll.headgear," visible=",doll.Hat.visible," ports=",doll.Head.mesh.has_meta("passages"))
+  else:command("city")
  elif "--tour" in OS.get_cmdline_user_args():
   test=true
   tour()
@@ -267,8 +305,16 @@ var bank={}
 var voices=[]
 var voice=0
 var sfx_on=true
+var cue_rng=RandomNumberGenerator.new()
+var previous_clip={}
+var step_after=0.
+func paving(pos:Vector2):
+ if pos.y>=48 and pos.y<=53 and pos.x in [4.,5.,16.,17.,74.,75.,84.,85.]:return "timber"
+ return "stone"
+
 func load_bank():
- for k in ["sweep","arrow","steel","crush","bite","spell","heal","ward","door","drums"]:
+ preload("res://hall_sounds.gd").fill(bank)
+ for k in ["sweep","arrow","steel","crush","bite","spell","heal","ward","door","drums","stone","timber","coins","page","seal","anvil","shears","vial","mug"]:
   bank[k]=[]
   for n in 3:
    var clip=AudioStreamWAV.load_from_file(ProjectSettings.globalize_path("res://sfx/%s%d.wav"%[k,n]))
@@ -285,10 +331,15 @@ func cue(key,volume=-10):
  if not sfx_on or test or voices.is_empty():return
  var player=voices[voice]
  voice=(voice+1)%voices.size()
- player.stream=bank[key].pick_random()
+ var clips=bank[key]
+ var index=cue_rng.randi_range(0,clips.size()-1)
+ if clips.size()>1 and previous_clip.get(key,-1)==index:
+  index=(index+cue_rng.randi_range(1,clips.size()-1))%clips.size()
+ previous_clip[key]=index
+ player.stream=clips[index]
  player.set_meta("base",float(volume))
  player.volume_linear=db_to_linear(volume)*prefs_ui.values[2]*.01
- player.pitch_scale=randf_range(.94,1.05)
+ player.pitch_scale=cue_rng.randf_range(.94,1.05)
  player.play()
 
 func step(cmd):
@@ -313,17 +364,18 @@ func step(cmd):
  else:route_wait=0.
  rest_transition(next,cmd)
  if not s.is_empty() and not cmd.begins_with("new"):
+  if district and s.get("visit",false):district.rooms.observe(district,s,next,cmd)
   if next.town and s.town:
    var delta_pos=street(next)-street(s)
    if delta_pos.length()>0:
+    if s.manual and not next.visit and not s.visit and delta_pos.length()<=1.05 and t>=step_after:
+     cue(paving(street(next)),-17)
+     step_after=t+.16
     look_y=signf(delta_pos.y)
     town_offset=-delta_pos
     town_stride=town_offset.length()/maxf(.016,(.245 if s.manual else .17)/speed)
     if delta_pos.x!=0:facing=signf(delta_pos.x)
    if next.visit and not s.visit:cue("door")
-   if next.visit and s.visit and (next.gold!=s.gold or next.vigil.ash!=s.vigil.ash):
-    district.rooms.last_order=t
-    if cmd.begins_with("order:"):cue("ward",-15)
   if not next.combat:action={}
   if next.combat and s.combat and (cmd in ["tick","a","enter","d","cover","rescue","partner"] or (s.has("beltTarget") and cmd.is_valid_int() and not next.has("beltTarget"))):
    choreograph(next,cmd)
@@ -607,7 +659,12 @@ func command(cmd):
  elif cmd=="speed":speed=3 if speed==1 else 1
  elif s.town:
   if cmd in ["left","right","up","down"] and not s.visit and town_offset.length()>.02:return
-  if cmd=="m" or s.manual:step(cmd)
+  if cmd=="m" or s.manual:
+   var north=s.manual and not s.visit and cmd=="up" and s.ty==2 and absf(s.tx-district.daily.NORTH_X)<=1
+   step(cmd)
+   if north and s.town and not s.visit and s.ty==2:
+    var guard=district.daily.WATCH+int(s.tx>district.daily.NORTH_X)
+    if greeter!=guard or t>=street_until:street_greeting(guard)
  elif not paused and not s.town and (cmd=="m" or s.manual):
   step(cmd)
 
@@ -654,14 +711,23 @@ func order_key(e):
 var chat=""
 var street_until=0.0
 var greeter=-1
+
+func street_greeting(i):
+ greeter=i
+ street_until=t+4
+ chat=district.daily.line(i,district.actors[i].activity)
+ cue("rustle",-22)
+
 func talk(n,j):
  var rumors=["У Лейлы можно продать старое оружие. Нажми Tab.","Загляни в гильдию перед походом. Там платят за контракты.","Для привала купи в таверне провизию.","У Марты есть чёрная свеча. Она отводит удар Палача. Спроси про услуги (Q).","Мы из Серебряной роты. Без припасов в гроты не идём.","Бранн укрепляет сталь. За кожей иди к Руне.","Сюда приносят лёгкую броню и сумки.","Перед боем проверь запас зелий.","Гектор откроет обратный путь на уже пройденные этажи."]
  if n==3 and j==5:chat="Менестрель   ·   Следующая песня о тех, кто вернулся из Бездны."
+ elif n==3 and j==6:chat="Барабанщик   ·   Слышишь шаги за дверью? Даже стража идёт в такт."
+ elif n==3 and j==7:chat="Флейтист   ·   «Перевозчика» я выучил у лодочника на набережной."
  elif n==4 and district.indoor_count==4:chat="Ночной караул   ·   Тренировки начнутся в шесть утра."
  elif n==4 and j%2:chat="Отряд «Медные совы»   ·   Мы за сундуками. А вы за какой наградой?"
  elif n==3 and j%2:chat="Постоялец   ·   Марта берёт десять золотых за ночлег на сеновале."
  else:chat=rumors[n]
- cue("heal",-21)
+ cue("rustle",-22)
 
 func _input(e):
  if hunt.handle(self,e):return
@@ -796,6 +862,7 @@ func _input(e):
   if sfx_on:cue("ward")
   else:
    for player in voices:player.stop()
+   for player in district.rooms.sound.players:player.stop()
   return
  if not start and s.get("town",false) and s.visit and s.manual and s.phase==3 and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_R:
   command("stock")
@@ -846,10 +913,12 @@ func _input(e):
     if e.keycode in [KEY_ENTER,KEY_ESCAPE]:finish_editor(e.keycode==KEY_ENTER);return
     if e.keycode==KEY_TAB:details_page=not details_page;return
     if details_page:
+     if e.keycode==KEY_U:preview_linen=not preview_linen;return
+     if e.keycode==KEY_G:next_details();return
      if e.keycode in [KEY_UP,KEY_DOWN]:
       for i in 10:
        detail_row=posmod(detail_row+(1 if e.keycode==KEY_DOWN else -1),10)
-       if detail_label(s.party[slot],detail_row+6)!="":break
+       if detail_label(s.party[slot],detail_row+detail_offset)!="":break
       return
      if e.keycode==KEY_SPACE:change_detail(detail_row,-1 if e.shift_pressed else 1);return
     if e.keycode in [KEY_LEFT,KEY_RIGHT]:slot=posmod(slot+(1 if e.keycode==KEY_RIGHT else -1),5);return
@@ -901,6 +970,8 @@ func _input(e):
   if start and edit_mode:
    if DETAIL_BUTTON.has_point(p):details_page=not details_page;return
    if details_page:
+    if LINEN_BUTTON.has_point(p):preview_linen=not preview_linen;return
+    if BODY_BUTTON.has_point(p):next_details();return
     for i in 10:
      if detail_rect(i).has_point(p):change_detail(i,-1 if e.shift_pressed else 1);return
     return
@@ -935,10 +1006,7 @@ func _input(e):
       if not district.actors[i].root.visible:continue
       var pos=district.camera.unproject_position(district.actors[i].root.position+Vector3.UP*.85)
       if p.distance_to(pos)<32:
-       greeter=i
-       street_until=t+4
-       chat=district.daily.line(i,district.actors[i].activity)
-       cue("heal",-21)
+       street_greeting(i)
        return
 
 func box(rect,edge=Color("69523f"),bg=INK):
@@ -1292,6 +1360,9 @@ func _draw():
   vigil.draw(self)
   if writing_error!="":center(writing_error,640,35,16,RED,1200)
   return
+ if district and district.rooms.farewell!="" and not menu and not paused:
+  party()
+  return
  draw_scene()
  if atlas.opened:
   atlas.draw(self)
@@ -1363,12 +1434,30 @@ var tracks={}
 var now=""
 var muted=false
 var gains={}
+var score_fade=preload("res://score_fade.gd").new()
+var room_fade=preload("res://score_fade.gd").new()
+var room_gain=.125
+var stem_levels={}
 var danger=0.
 var ambience=""
 const STEM={"deep":"pursuit","fight":"peril"}
-const ROOMS=["river","embers","cavern"]
+var street_gain=.125
+const ROOMS=["river","embers","cavern","streets","fountain"]
+const SETLIST=["minstrel","ferryman","copper_reel"]
+const TEMPOS=[112.,84.,128.]
+const SONGS=["Песнь о Бездне","Перевозчик","Медная пляска"]
+var song_index=-1
+
+func next_song():
+ song_index=(song_index+1)%SETLIST.size()
+
+func song_beat():
+ if now in SETLIST and tracks[now].playing:
+  return tracks[now].get_playback_position()*TAU*TEMPOS[song_index]/60.
+ return t*TAU*112./60.
+
 func init_score():
- for k in ["town","market","forge","inn","deep","fight","minstrel","river","embers","cavern","pursuit","peril"]:
+ for k in ["town","market","forge","inn","deep","fight","nightwatch","pursuit","peril"]+SETLIST+ROOMS:
   var pl=AudioStreamPlayer.new()
   add_child(pl)
   var song=AudioStreamOggVorbis.load_from_file(ProjectSettings.globalize_path("res://music/"+k+".ogg"))
@@ -1382,11 +1471,28 @@ func change_score():
  var k="fight" if s.combat else ("town" if s.town else "deep")
  if s.town and s.visit:
   k={0:"market",3:"inn",5:"forge",6:"forge",7:"market"}.get(int(s.phase),"town")
-  if s.phase==3 and district.daily.guests(3,district.hour)==8:k="minstrel"
+  if s.phase==3 and district.daily.performing:k=SETLIST[song_index]
  if camping():k="inn"
  now=k
- ambience="embers" if camping() or k in ["inn","forge","minstrel"] else ("river" if s.town else "cavern")
+ ambience="embers" if camping() or k in ["inn","forge"] or k in SETLIST else ("streets" if s.town else "cavern")
+ if s.town and not s.visit and not s.combat:street_sound(street(s))
  danger=threat(s) if k in STEM else 0.
+
+func street_sound(pos:Vector2):
+ now="nightwatch" if district and district.is_night() else "town"
+ var bank_distance=absf(pos.y-50.5)
+ if bank_distance<6.:
+  ambience="river"
+  street_gain=lerpf(.14,.064,smoothstep(2.,6.,bank_distance))
+  return
+ for f in preload("res://capital_layout.gd").plan.fountains:
+  var distance=pos.distance_to(Vector2(f[0],f[1]))
+  if distance<4.5:
+   ambience="fountain"
+   street_gain=lerpf(.085,.04,smoothstep(1.,4.5,distance))
+   return
+ ambience="streets"
+ street_gain=.12
 
 func threat(state):
  # The last hit can clear the lineup one tick before combat ends.
@@ -1407,6 +1513,7 @@ func threat(state):
  return level
 
 func apply_levels():
+ if district:district.rooms.sound.levels(self)
  for pl in voices:
   pl.volume_linear=db_to_linear(pl.get_meta("base"))*prefs_ui.values[2]*.01 if sfx_on else 0.
  for k in tracks:
@@ -1415,20 +1522,51 @@ func apply_levels():
 
 func mix_frame(dt):
  if now=="" or (DisplayServer.get_name()=="headless" and not audio_probe):return
- # Start each percussion stem on the same beat as its base and let it run silently.
- for k in [now,ambience]:
+ # Wall time keeps the crossfade independent of expedition speed. A load
+ # stall should not spend the whole transition before the first audible frame.
+ dt=clampf(dt,0.,.12)
+ var outside=s.town and not s.visit and not s.combat
+ if outside and now in ["town","nightwatch"]:
+  now="nightwatch" if district.is_night() else "town"
+ if now in SETLIST and tracks[now].playing and district.daily.performing:
+  if tracks[now].get_playback_position()>=tracks[now].stream.get_length()-3.:
+   next_song()
+   change_score()
+ var seconds=2.4
+ if score_fade.target=="":seconds=1.15
+ elif now=="fight":seconds=.85
+ elif score_fade.target=="fight":seconds=1.65
+ elif now in SETLIST or score_fade.target in SETLIST:seconds=3.
+ score_fade.advance(now,dt,seconds)
+ room_fade.advance(ambience,dt,1.8)
+ var target=.125
+ if outside:
+  target=.026 if ambience=="streets" and now=="nightwatch" else street_gain
+ elif district.rooms.root:
+  target=.065+.048*district.rooms.day+.009*district.indoor_count
+  if ambience=="streets" and s.phase!=0:target*=.25
+ room_gain=lerpf(room_gain,target,1.-exp(-dt*2.))
+ for k in tracks:gains[k]=0.
+ for k in room_fade.weights:
+  if not tracks[k].playing:tracks[k].play()
+  gains[k]=room_gain*room_fade.weights[k]
+ for k in score_fade.weights:
+  # Keep the percussion running in sync, even when threat drops to zero.
   if not tracks[k].playing:
    tracks[k].play()
-   if STEM.has(k):tracks[STEM[k]].play()
+   if STEM.has(k):
+    tracks[STEM[k]].play()
+    stem_levels[k]=0.
+  var weight=score_fade.weights[k]
+  gains[k]=.28*weight
+  if STEM.has(k):
+   if k==now:stem_levels[k]=lerpf(stem_levels[k],danger,1.-exp(-dt*3.4))
+   gains[STEM[k]]=.22*weight*stem_levels[k]
  for k in tracks:
-  var target=0.
-  if k==now:target=.28
-  elif k==ambience:target=.125
-  elif k==STEM.get(now,""):target=.22*danger
-  gains[k]=lerpf(gains[k],target,1.-exp(-dt*(3.4 if k in STEM.values() else 4.5)))
-  if target==0 and gains[k]<.00035 and k!=STEM.get(now,""):
-   gains[k]=0.
-   if tracks[k].playing:tracks[k].stop()
+  if not tracks[k].playing or gains[k]>0.:continue
+  if k in score_fade.weights or k in room_fade.weights:continue
+  if STEM.find_key(k) in score_fade.weights:continue
+  tracks[k].stop()
  apply_levels()
 
 var audio_probe=false
@@ -1477,6 +1615,7 @@ func town_view():
    center("Q    "+offer,1044,107,16,GOLD,411)
   if n in [3,4] and chat=="":
    var label=("Вечер музыки" if district.indoor_count==8 else "Обеденный зал") if n==3 else ("Тренировка отрядов" if district.indoor_count==10 else "Ночной караул")
+   if n==3 and now in SETLIST:label=SONGS[song_index]
    box(Rect2(18,129,290,38),GOLD)
    center(label+"   ·   "+district.clock_text(),163,154,16,GOLD,276)
   if chat!="":
@@ -1765,12 +1904,13 @@ func tour():
  assert(looks[slot][1]==7)
  var configured=looks.duplicate(true)
  var gear_before=s.party[slot].gear.duplicate()
+ var hat_before=district.actors[slot].Hat.visible
  demo_key(KEY_T)
  district.update_world(0.)
  assert(not district.actors[slot].Hat.visible and s.party[slot].gear==gear_before)
  demo_key(KEY_T)
  district.update_world(0.)
- assert(district.actors[slot].Hat.visible==(gear_before[1]>=0))
+ assert(district.actors[slot].Hat.visible==hat_before and s.party[slot].gear==gear_before)
  demo_key(KEY_ENTER)
  demo_key(KEY_ESCAPE)
  assert(menu)
@@ -1786,7 +1926,7 @@ func tour():
  await get_tree().process_frame
  await get_tree().process_frame
  assert(looks==configured)
- assert(district.actors.size()==53)
+ assert(district.actors.size()==district.daily.ACTOR_COUNT)
  demo_key(KEY_F)
  await get_tree().process_frame
  await get_tree().process_frame
@@ -1821,12 +1961,12 @@ func tour():
    demo_key(KEY_E)
    district.update_world(2.0)
    assert(trading)
-   assert(district.rooms.animated.size()>0)
-   var moving=district.rooms.animated[0]
-   var previous=moving.transform
+   assert(district.rooms.fire.sprites.size()>0)
+   var moving=district.rooms.fire.sprites.filter(func(e):return e[5].visible)[0][0]
+   var previous=moving.get_shader_parameter("clock")
    t+=.36
    district.update_world(.36)
-   assert(previous!=moving.transform)
+   assert(previous!=moving.get_shader_parameter("clock"))
    demo_key(KEY_Q)
    assert(orders_open)
    await get_tree().process_frame
@@ -1934,7 +2074,9 @@ func check_wardrobe():
     var race=district.RACES[(n+j)%7]
     district.dress(a,race,j%2,job,sample_set.skin,sample_set.kit,0,looks[0],sample_set.parts)
     assert(a.main.mesh==district.kit["item_"+job+str(n)])
-    assert(a.bib.visible and a.plateR.visible and (a.diadem.visible!=a.soft_hood) and a.shinL.visible)
+    var custom=a.anatomy and district.ArmorFit.HeadFit.bespoke(race,district.millinery[job][n-1])
+    assert(a.diadem.visible==(a.Hat.visible and not a.soft_hood and not custom))
+    assert(a.bib.visible and a.plateR.visible and a.shinL.visible)
     assert(a.badge.visible and a.badge.mesh==district.kit["badge_"+sample_set.parts[2].suffix])
     weapons[a.main.mesh]=true
     for part in sample_set.parts:mats[part.material]=true
@@ -2106,7 +2248,7 @@ var pending_ticks=0
 
 func open_profile():
  persistent=DisplayServer.get_name()!="headless"
- for flag in ["--tour","--check","--gallery","--rest-test"]:
+ for flag in ["--tour","--check","--gallery","--rest-test","--city-walk"]:
   if flag in OS.get_cmdline_user_args():persistent=false
  campaign_path=ProjectSettings.globalize_path("user://expedition.slot")
  if DisplayServer.get_name()=="headless" and "--profile-test" in OS.get_cmdline_user_args():
@@ -2168,6 +2310,8 @@ func exit_game():
   set_process(false)
   for player in voices:player.stop()
   for player in tracks.values():player.stop()
+  if district:
+   for player in district.rooms.sound.players:player.stop()
   if DisplayServer.get_name()!="headless":
    # Give the audio mixer time to release the music and ambient streams.
    await get_tree().create_timer(.12).timeout
@@ -2999,3 +3143,25 @@ func draw_pilot():
  pilot_button(Rect2(678,651,185,34),"PgUp   Новее","newer")
  center("%d / %d"%[mini(entries.size(),pilot_scroll+6),entries.size()],952,674,15,IVORY,163)
  pilot_button(Rect2(1045,651,185,34),"PgDn   Старее","older")
+
+func preview_company(reverse):
+ var hats="--headwear-preview" in OS.get_cmdline_user_args()
+ step("edit begin")
+ for i in 5:
+  var race=["human","elf","dwarf","human","elf"][i]
+  var job=["rogue","warrior","warrior","cleric","ranger"][i]
+  if hats:
+   race=["demonkin","dragonkin","olongr","demonkin","olongr"][i]
+   job=["ranger","tank","ranger","mage","warrior"][i]
+  var sex=(i+int(reverse))%2
+  for n in 7:
+   if s.party[i].race==race:break
+   step("edit %d race"%i)
+  for n in 10:
+   if s.party[i]["class"]==job:break
+   step("edit %d class"%i)
+  if s.party[i].sex!=sex:step("edit %d gender"%i)
+  looks[i]=Design.sample(Design.RACES.find(race),sex)
+  if hats:looks[i][14]=2
+ step("edit accept")
+ update_portraits()

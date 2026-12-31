@@ -10,7 +10,7 @@ version = re.search(r'^config/version="(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)"$', P
 if not version:
     raise ValueError("Missing or invalid config/version in game/project.godot")
 VERSION = version[1]
-REVIEW = {"turntable.gd", "pose_contacts.gd", "workshop.gd"}
+REVIEW = {"turntable.gd", "pose_contacts.gd", "workshop.gd", "grip_foes.gd", "grip_groups.gd"}
 EXCLUDED = {".godot", ".git", "__pycache__", "runtime"}
 
 
@@ -64,7 +64,7 @@ def build(args, dev=False):
     if not dev:
         # Literal Godot dependencies can be missing even when tests pass in the checkout.
         for path, src in files.items():
-            if src.suffix not in {".gd", ".tscn", ".godot", ".gdshader", ".tres"}:
+            if src.suffix not in {".gd", ".tscn", ".godot", ".gdshader", ".gdshaderinc", ".tres"}:
                 continue
             for ref in re.findall(r"""res://([\w./-]+\.\w+)["']""", src.read_text(encoding="utf-8")):
                 if ref == "dccag-core.exe" and not windows:

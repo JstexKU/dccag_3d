@@ -100,6 +100,11 @@ func coat(material):
  for link in joints.values():link.material_overlay=tint
  for piece in reliefs:piece.material_overlay=tint
 
+# In the bestiary "hand" is the entire forearm down from the elbow.
+# The opposing thumb, fingers and shaft share one baked local transform.
+const ARMED=["goblin","skeleton","orc","sprout_skeleton","dryad","archive_keeper","miner_ghoul","blood_cultist","shadow_inquisitor","fallen_crusader","chrono_phantom","death_knight","mini_executioner","mini_reaver","mini_stalker"]
+const PAIRED=["goblin","skeleton","sprout_skeleton","fallen_crusader","death_knight","mini_reaver","mini_stalker"]
+
 func animate(clock,phase,style,hurt,fall):
  var wind=sin(PI*clampf(phase/.37,0,1))
  var strike=smoothstep(.26,.48,phase)*(1-smoothstep(.55,.94,phase))
@@ -164,11 +169,17 @@ func animate(clock,phase,style,hurt,fall):
       r.z-=.18+.28*wind-.095*strike
       r.x-=.25*wind
      else:r.x=-.19-.364*wind-.77*strike+.204*hurt
+    if kind in (ARMED if side<0 else PAIRED):
+     r.y+=side*.24*strike
+     if side<0 or heavy:r.x+=.26*strike
     r.z+=side*fall*.54
    "handL","handR":
     r.x=-.068*idle+.67*wind+(1.08 if heavy else .84)*strike
     if side>0 and not heavy:r.x=-.23*wind-.32*hurt
     r.y=side*.51*strike
+    if kind in (ARMED if side<0 else PAIRED):
+     r.y-=side*.24*strike
+     if side<0 or heavy:r.x-=.26*strike
    "legL","legR":r.x=side*step_size*.55
    "fangL","fangR":r.z=side*(.16*idle+.39*wind-.21*strike)
    "branchL","branchR":

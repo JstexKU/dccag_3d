@@ -104,6 +104,7 @@ func main() {
 		}
 		actor := m.actor()
 		m.visualAttack = nil
+		m.hallEvent = ""
 		m.trace = nil
 		before := m.Gold
 		result := ""
@@ -338,6 +339,16 @@ func main() {
 			service = J{"before": m.entryGold, "rows": m.receipts, "leaving": m.TownLeaving, "summary": m.autoSummary()}
 		}
 		reply := J{"orders": m.orderRows(&m.provisions), "sharedPotions": m.reserveCards(), "camp": m.campHint(), "manualRest": manualRest, "rest": m.RestTurnsLeft, "service": service, "food": m.provisions, "quest": T(m.Lang, q.TitleKey), "done": q.Completed, "reward": q.RewardGold, "count": q.Current, "required": q.TargetCount, "sightings": sightings, "venue": venue, "actor": actor, "result": result, "tx": m.TownPos.X, "ty": m.TownPos.Y, "goal": goal, "visit": m.TownVisit, "shop": m.shop(), "phase": m.TownPhase, "survey": survey, "seed": seed, "grid": grid, "x": p.X, "y": p.Y, "party": party, "enemies": mobs, "combat": m.Combat != nil, "round": round, "waiting": m.awaitingCommand(), "town": m.InTown, "floor": m.Floor, "gold": m.Gold, "manual": m.ManualMode, "dead": m.State == StateDefeat, "log": msg, "steps": m.Stats.TotalSteps}
+		if m.hallEvent != "" {
+			reply["hallEvent"] = m.hallEvent
+		}
+		if m.InTown && m.TownVisit {
+			// Presentation only, in TownPhase order. Zero entries have no magistrate offer.
+			reply["hallRanks"] = [9]int{2: m.Legacy.ChurchLevel, 3: m.Legacy.TavernLevel, 5: m.Legacy.SmithyLevel, 6: m.Legacy.TanneryLevel}
+			if m.TownPhase == TownPhaseDepart {
+				reply["gateReady"] = !m.ManualMode || m.GateState.Mode == gateModeFloors || m.GateState.Cursor == 0
+			}
+		}
 		if a := m.manualPartner(); a != nil {
 			reply["partner"] = a.DisplayName(m.Lang)
 		}

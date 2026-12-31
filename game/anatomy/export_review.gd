@@ -9,6 +9,19 @@ func _initialize():
  var folder=OS.get_environment("DCCAG_FIGURES")
  var race=OS.get_environment("DCCAG_RACE")
  var variant=OS.get_environment("DCCAG_SEX")
+ var args=OS.get_cmdline_user_args()
+ var hair=args.find("--hair")
+ var cut=-1
+ if hair>=0:
+  if hair+1>=args.size() or not args[hair+1].is_valid_int() or race not in Design.RACES:
+   printerr("Expected DCCAG_RACE and --hair INDEX")
+   quit(1)
+   return
+  cut=int(args[hair+1])
+  if cut<0 or cut>=Design.choices(race,13).size():
+   printerr("Unknown hair index ",cut)
+   quit(1)
+   return
  var ear=OS.get_environment("DCCAG_EAR")
  if (race!="" and race not in Design.RACES) or variant not in ["","m","f"] or (ear!="" and (race!="elf" or ear not in ["0","1","2","3"])):
   printerr("Invalid DCCAG_RACE, DCCAG_SEX or DCCAG_EAR")
@@ -30,6 +43,11 @@ func _initialize():
     picks[4]=int(ear)
     p=Design.new(p.race,sex,picks)
     suffix+="_ear"+ear
+   if cut>=0:
+    var look=p.v.duplicate()
+    look[13]=cut
+    p=Design.new(p.race,sex,look)
+    suffix+="_hair"+str(cut)
    var sculpt=Figure.new(p)
    var model=sculpt.model()
    articulation(model,sculpt)
@@ -66,8 +84,12 @@ static func morph(node,targets):
  node.mesh=mesh
 
 static func articulation(model,sculpt):
+ var grip=Animation.new()
  for s in [-1,1]:
   var node=model.find_child("WristL" if s<0 else "WristR",true,false)
+  if sculpt.uses_hand_rig():
+   preload("res://anatomy/hand_rig.gd").new(sculpt.p,s).attach(node,grip)
+   continue
   var opened=node.mesh.surface_get_arrays(0)
   var closed=sculpt.hand(s,true).surface_get_arrays(0)
   assert(opened[Mesh.ARRAY_VERTEX].size()==closed[Mesh.ARRAY_VERTEX].size())
@@ -80,6 +102,12 @@ static func articulation(model,sculpt):
     normals[i]=closed[Mesh.ARRAY_NORMAL][i]
    shapes[["Index","Middle","Ring","Little","Thumb"][k]]=[pose,normals]
   morph(node,shapes)
+ if grip.get_track_count():
+  var player=AnimationPlayer.new()
+  var library=AnimationLibrary.new()
+  library.add_animation("Grip",grip)
+  player.add_animation_library("",library)
+  model.add_child(player)
  var head=model.get_node("Spine/Head")
  var base=head.mesh.surface_get_arrays(0)
  var blink=base[Mesh.ARRAY_VERTEX].duplicate()
@@ -90,6 +118,14 @@ static func articulation(model,sculpt):
  morph(head,{"Blink":[blink,base[Mesh.ARRAY_NORMAL]]})
  if not sculpt.p.is_tail:return
  var tail=model.get_node("Spine/Tail")
+ if sculpt.dragon:
+  var curved=preload("res://anatomy/dragon_tail.gd").build(sculpt,true).surface_get_arrays(0)
+  morph(tail,{"Sweep":[curved[Mesh.ARRAY_VERTEX],curved[Mesh.ARRAY_NORMAL]]})
+  return
+ if sculpt.demon:
+  var pose=preload("res://anatomy/demon_tail.gd").build(sculpt,true).surface_get_arrays(0)
+  morph(tail,{"Sweep":[pose[Mesh.ARRAY_VERTEX],pose[Mesh.ARRAY_NORMAL]]})
+  return
  base=tail.mesh.surface_get_arrays(0)
  var sweep=base[Mesh.ARRAY_VERTEX].duplicate()
  for i in sweep.size():
