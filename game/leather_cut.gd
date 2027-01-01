@@ -82,24 +82,30 @@ static func shoulder(a,side,cut,job,measure,paint):
  var layers=2 if ranger or (cut>=3 and side=="R") else 1
  var radius=maxf(b.size.x,b.size.z)*.56
  var m=Form.new()
+ var mineral=a.design.race=="olongr"
  for layer in layers:
   var edges=[]
   var seam=[]
   var prev=[]
   for step in 5:
    var ring=[]
-   var t=step*.25
+   # A lower lame starts under the preceding lip, never at the socket.
+   var underlap=mineral and layer>0
+   var t=lerpf(.65,1.,step*.25) if underlap else step*.25
    for j in 17:
     var angle=lerpf(-2.14,2.14,j/16.)
     var normal=Vector3(sign_x*cos(angle),0,sin(angle))
     var flare=.16+1.01*sin(t*1.72)+layer*.053
     var y=.81-1.24*t*t-.39*layer+.32*(1.-cos(angle))*t
+    if mineral:
+     if layer==0:y+=.16*(1.-t)
+     else:flare=maxf(flare,1.12+.05*t)
     if ranger and cut==3:y-=.17*(j%2)*t*t
     var pos=Vector3(center.x,0,center.z)+radius*(normal*flare+Vector3.UP*y)
     ring.append(pos)
     if j>0 and step>0:
      m.face(prev[j-1],prev[j],pos,HIDE if layer==0 else DARK,normal+Vector3.UP*(1.-t),ring[j-1])
-   if step==0:m.cap(ring,Vector3(center.x,.76*radius,center.z),HIDE,Vector3.UP)
+   if step==0 and not underlap:m.cap(ring,Vector3(center.x,.76*radius,center.z),HIDE,Vector3.UP)
    edges.append(ring[0])
    seam.append(ring[12])
    prev=ring

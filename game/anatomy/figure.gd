@@ -3,6 +3,7 @@ const Wear=preload("res://anatomy/underwear.gd")
 const Design=preload("res://anatomy/design.gd")
 const Portrait=preload("res://anatomy/portrait.gd")
 const Studio=preload("res://anatomy/studio.gdshader")
+const Mineral=preload("res://anatomy/olongr_body.gd")
 var p
 var skin
 var light
@@ -136,7 +137,7 @@ func fitted_torso(a,b,chest,depth,collar,dark):
     var ridge=sin(PI*absf(u))
     z+=p.bust*row[4]*v*(.712+.539*ridge)
     lift=-.041*ridge*smoothstep(.57,.646,row[0])*(1.-smoothstep(.75,.899,row[0]))
-   ring.append(p.Shape.trunk(p,mid+Vector3(x,lift,z),u,v,length))
+   ring.append(trunk_point(mid+Vector3(x,lift,z),u,v,row[1]))
   if i==0:cap(ring,mid,dark,Vector3.DOWN)
   elif p.v[19]==4 and i>=6 and i<=10:Wear.corset(self,prev,ring,(old+mid)*.5)
   elif i in [11,17]:Wear.bodice(self,prev,ring,(old+mid)*.5,int(i==17))
@@ -147,7 +148,13 @@ func fitted_torso(a,b,chest,depth,collar,dark):
    link(prev,ring,(old+mid)*.5,tone)
   prev=ring
   old=mid
+ if mineral:return prev
  cap(prev,old,skin,Vector3.UP)
+ return []
+
+func trunk_point(q,u,v,r):
+ var point=p.Shape.trunk(p,q,u,v,length)
+ return Mineral.trunk(point,u,v,r,self) if mineral else point
 
 func torso_depth():
  var depth=lerpf(.449,.568,(p.mass-.89)/.35)*(.978 if p.female else 1.)
@@ -166,9 +173,10 @@ func torso(head_frame=null):
  var collar=p.skull*(.774 if dragon or mineral else (.571 if p.female else .677))
  # Single fitted garment around pelvis, abdomen, ribs and scapulae.
  var dark=fabric.darkened(.341)
- if p.female:fitted_torso(a,b,chest,depth,collar,dark)
+ var rim=[]
+ if p.female:rim=fitted_torso(a,b,chest,depth,collar,dark)
  else:
-  loft([[-.177,a*.64,depth*.84,-.066],[.044,a*1.013,depth*.953,-.052],
+  rim=loft([[-.177,a*.64,depth*.84,-.066],[.044,a*1.013,depth*.953,-.052],
    [.15*l,(a+b)*.517,depth*.918,-.022],[.16*l,(a+b)*.516,depth*.915,-.02],
    [.19*l,(a+b)*.506,depth*.889,-.014],[.2*l,(a+b)*.502,depth*.877,-.011],
    [.328*l,b,depth*.814,.011],
@@ -176,44 +184,19 @@ func torso(head_frame=null):
    [.77*l,chest,depth*1.073,.023],[.91*l,breadth,depth*.911,.001],
    [l+.046,breadth*.942,depth*.701,-.04],[l+.153,breadth*.732,depth*.598,-.033],
    [l+.208,collar*1.116,depth*.551,-.014]],
-   [fabric,fabric,fabric,trim,dark,trim,skin,skin,skin,skin,skin,skin,skin,skin],28 if mineral else 36,.799,func(q,u,v,_radius):return p.Shape.trunk(p,q,u,v,l))
+   [fabric,fabric,fabric,trim,dark,trim,skin,skin,skin,skin,skin,skin,skin,skin],28 if mineral else 36,.799,trunk_point,mineral)
  if dragon:preload("res://anatomy/dragon_shoulders.gd").back(self)
  if not mineral:soften(0,.587)
- var lean=.084 if dragon or beast else .0
  var radius=collar*(.853 if dragon or mineral else .907)
  if dragon:preload("res://anatomy/dragon_chest.gd").build(self)
  var neck_indices=indices.size()
  var neck_start=vertices.size()
- preload("res://anatomy/neck.gd").build(self,p,l+.034,p.heads-hip-1.,radius,head_frame)
+ if mineral:
+  Mineral.new(self).body(depth)
+  preload("res://anatomy/olongr_neck.gd").build(self,rim,head_frame)
+ else:preload("res://anatomy/neck.gd").build(self,p,l+.034,p.heads-hip-1.,radius,head_frame)
  if dragon:preload("res://anatomy/dragon_neck.gd").plates(self,neck_indices,l,collar)
  if beast:preload("res://anatomy/beast_coat.gd").torso(self,neck_start)
- if mineral:
-  # Interlocking bevels meet along a recessed sternum.
-  var course=skin.lerp(p.hair,.177)
-  var seam=p.eye.lerp(skin,.477)
-  for i in range(2 if p.female else 0,4):
-   var y=l*(.891-.165*i)
-   var z=depth*[1.071,1.197,1.142,1.019][i]
-   var x=chest*[1.018,.932,.862,.713][i]
-   if p.female:
-    z+=p.bust*[.319,.689,.084,-.28][i]
-    x*=[.961,1.071,.91,.862][i]
-   for s in [-1,1]:
-    var tint=course.lerp(light,.178).darkened(.043*i)
-    var contour=[Vector3(.013*s,y+.164,z-.005),Vector3(x*.682*s,y+.218,z-.099),
-     Vector3(x*s,y+.071,z*.484),Vector3(x*.873*s,y-.113,z*.737),
-     Vector3(.063*s,y-.214,z-.022)]
-    panel(contour,Vector3(x*.384*s,y-.021,z+.085+p.bust*(.362 if i==1 else 0.)),tint,Vector3.BACK,.163+p.bust*.54)
-   shield([Vector3(0,y+.151,z),Vector3(.084,y,z-.013),Vector3(0,y-.211,z),
-    Vector3(-.084,y,z-.013)],Vector3(0,y-.027,z+.051),seam)
-  for i in 4:
-   var y=l+.236+.104*i
-   var z=collar*(1.117+.048*i)+lean*.749-.024
-   var width=collar*(.878-.057*i)
-   panel([Vector3(-width,y+.066,z-.085),Vector3(0,y+.089,z),
-    Vector3(width,y+.066,z-.085),Vector3(width*.814,y-.026,z-.053),
-    Vector3(0,y-.076,z+.012),Vector3(-width*.814,y-.026,z-.053)],
-    Vector3(0,y+.017,z+.051),light.lerp(skin,.518+.091*i),Vector3.BACK,.112)
  return finish()
 
 func panel(contour,ridge,tint,axis,depth):
@@ -248,15 +231,10 @@ func arm(s):
   [-b*.297,d*.932,d*.929,-.01,-s*.008],[-.211,d*.968,d*.951,-.012,s*.007],
   [-.124,d*1.042,d*1.068,-.017,s*.014],
   [-.021,d*1.068,d*1.054,-.02,-s*.009],[.094,d*.893,d*.899,-.026,-s*.067],[.177,d*.482,d*.532,-.031,-s*.146]],
-  [shade,shade,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin],16 if mineral else 24,.891,p.Shape.limb.bind(p,b,0))
+  [shade,shade,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin],16 if mineral else 24,.891,Mineral.deltoid.bind(s,d) if mineral else p.Shape.limb.bind(p,b,0))
  if not mineral:soften(0,.696)
  if dragon:preload("res://anatomy/dragon_shoulders.gd").arm(self,s,d)
- elif mineral:
-  for i in 3:plate(s,.034-i*.168,d*(1.025-.083*i),skin.lerp(light,.469-i*.137))
-  if mineral:
-   for i in 2:
-    var a=Vector3(s*d*.686,-.066,-.112+i*.176)
-    sweep([a,a+Vector3(s*.109,.136,.019),a+Vector3(s*(.19+.108*i),.349-.077*i,-.13)],[.134,.099,.009],p.hair,.872,5)
+ elif mineral:Mineral.new(self).shoulder(s,d)
  elif beast:preload("res://anatomy/beast_coat.gd").arm(self,s,d)
  return finish()
 

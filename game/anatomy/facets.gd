@@ -84,7 +84,7 @@ func limb(rows,tint,n,square=1.,profile=null):
  loft(sections,tones,n,square,profile)
 
 # Sections [height, half width, half depth, forward offset, lateral offset].
-func loft(rows,tint,n=12,square=1.,profile=null):
+func loft(rows,tint,n=12,square=1.,profile=null,open_top=false,open_bottom=false):
  var prev=[]
  var old=Vector3.ZERO
  for i in rows.size():
@@ -105,11 +105,14 @@ func loft(rows,tint,n=12,square=1.,profile=null):
    for point in ring:pos+=point
    pos/=ring.size()
   var color=tint[i] if tint is Array else tint
-  if i==0:cap(ring,pos,color,Vector3.DOWN)
+  if i==0:
+   if not open_bottom:cap(ring,pos,color,Vector3.DOWN)
   else:link(prev,ring,(pos+old)*.5,color)
   old=pos
   prev=ring
- cap(prev,old,tint[-1] if tint is Array else tint,Vector3.UP)
+ # A following surface can continue on these exact vertices.
+ if not open_top:cap(prev,old,tint[-1] if tint is Array else tint,Vector3.UP)
+ return prev
 
 # Parallel transport keeps a flat lock or scale from flipping on a curved spine.
 func sweep(path,widths,tint,flat=1.,n=7,axis=Vector3.BACK):
@@ -141,6 +144,16 @@ func oval(p,r,c,n=8):
 
 func shield(loop,ridge,c,out=Vector3.BACK):
  cap(loop,ridge,c,out)
+
+# Snapshot only the indexed faces already emitted. Project new details
+# onto this surface without hitting earlier plates in the same pass.
+func surface_hull(first_index=0):
+ var faces=PackedVector3Array()
+ for i in range(first_index,indices.size()):faces.append(vertices[indices[i]])
+ var hull=TriangleMesh.new()
+ var ok=hull.create_from_faces(faces)
+ assert(ok)
+ return hull
 
 func finish(pattern=null):
  assert(not vertices.is_empty())

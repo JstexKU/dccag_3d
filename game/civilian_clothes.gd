@@ -213,7 +213,7 @@ static func sleeve(a,side,linen,cloth,trim,measure):
  for t in [.9,.84,.76,.7,.39,.14,0.,-.12]:
   var radius=r*[.91,.96,.96,1.22,1.32,1.18,1.,.51][rows.size()]
   rows.append([-length*t,radius,radius,b.get_center().z,b.get_center().x])
- if a.drake:
+ if a.drake or a.design.race=="olongr":
   # The head of the humerus slopes towards the neck. Follow that shift
   # before fitting the scales, so the outside stays below the pauldron.
   var top=arm.mesh.get_aabb().end.y

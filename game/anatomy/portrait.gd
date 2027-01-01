@@ -4,6 +4,7 @@ var p
 var dragon
 var beast
 var stone
+var mineral_shell
 var dwarf
 var demon
 var skin
@@ -34,7 +35,12 @@ func head():
   var face=preload("res://anatomy/elf_face.gd") if p.elf else preload("res://anatomy/human_face.gd")
   face.new(self,p).build()
   return finish()
- if dwarf or demon or stone:
+ if stone:
+  var face=preload("res://anatomy/olongr_face.gd").new(self,p)
+  face.build()
+  mineral_shell=face.shell
+  return finish()
+ if dwarf or demon:
   preload("res://anatomy/kin_face.gd").new(self,p).build()
   return finish()
  preload("res://anatomy/wild_face.gd").new(self,p).build()
@@ -90,10 +96,12 @@ func crown(covered=false,armored=false,mode=""):
   return null if vertices.is_empty() else finish()
  if dragon or demon:horns(covered and mode=="",mode!="")
  var hair_start=vertices.size()
- if dragon or stone:
+ if stone:
+  preload("res://anatomy/olongr_crest.gd").build(self,covered and mode!="hood",mode=="hood")
+ elif dragon:
   var first=vertices.size()
-  spires(covered,mode!="")
-  if mode=="hood" and not stone:preload("res://head_fit.gd").under_hood(self,first)
+  spires(covered)
+  if mode=="hood":preload("res://head_fit.gd").under_hood(self,first)
  else:
   var style=preload("res://anatomy/kin_hair.gd").new(self,p)
   covered_style(style,covered,mode)
@@ -171,59 +179,12 @@ func horns(covered,allow_ports):
 
 # Unequal, bevelled prisms. The cross section is perpendicular to the
 # growth axis and the termination has a single offset apex.
-func crystal(root,tip,radius,tint,twist,allow_ports):
- var axis=(tip-root).normalized()
- var x=axis.cross(Vector3.RIGHT).normalized()
- var z=x.cross(axis)
- var old=[]
- var prev=root
- for i in 3:
-  var ring=[]
-  var q=root.lerp(tip,[0.,.383,.749][i])
-  for j in 6:
-   var a=j*TAU/6.+twist
-   var scale=radius*[.829,1.,.743][i]*(1.+.136*sin(j*3.76+twist))
-   ring.append(q+scale*(x*sin(a)+z*cos(a)))
-  # A narrow bevel catches light without rounding the crystal facets.
-  var bevel=[]
-  for j in ring.size():
-   bevel.append(ring[j].lerp(ring[j-1],.103))
-   bevel.append(ring[j].lerp(ring[(j+1)%ring.size()],.103))
-  ring=bevel
-  if old:link(old,ring,q.lerp(prev,.5),tint.darkened(.243 if i==1 else .043))
-  else:cap(ring,q,shade,-axis)
-  prev=q
-  old=ring
- cap(old,tip,tint.lerp(p.light,.176),axis)
- if allow_ports:
-  # For a prism the final component holds its facet orientation.
-  opening(root,tip,radius,twist)
-
-func spires(covered,allow_ports):
+func spires(covered):
  var cut=p.cut
  if cut==15:return
- var tall=[.234,.09,.401,.26][p.ear]*(.389 if covered and not (stone and allow_ports) else 1.)*[1.,.616,1.34,.901][p.v[14]]
+ var tall=[.234,.09,.401,.26][p.ear]*(.389 if covered else 1.)*[1.,.616,1.34,.901][p.v[14]]
  var count=5+2*(cut%4)
- var tint=hair.lerp(skin,.43 if dragon else .213)
- if stone:
-  # Crystalline crown: grow out of the forehead plane, then turn the
-  # lateral shards back towards the nape in progressively darker tiers.
-  for i in count:
-   var u=2.*i/(count-1)-1.
-   var root=Vector3(w*.892*u,.823-.207*u*u,.204-.174*u*u)
-   var h=(.211+tall+.064*(cut/4))*(.811+.27*cos(4.54*i+cut))*(1.-.361*absf(u))
-   var drift=u*(.161+.046*(cut%4))+.09*int(p.ear==3)
-   if p.v[14]==3 and i==1:h*=.54
-   var tip=root+Vector3(drift,h,-.153-.17*absf(u))
-   crystal(root,tip,.151-.038*absf(u),tint.lerp(skin,.32*absf(u)),u,allow_ports)
-   var back=root-Vector3.BACK*.227
-   crystal(back,back+Vector3(drift*.816,h*.806,-.473),.185,tint.lerp(skin,.672),u+.44,allow_ports)
-  for s in [-1,1]:
-   for i in 4:
-    var root=Vector3(s*w*.839,.675-.088*i,-.064)
-    crystal(root,root+Vector3(s*(.19-.018*i),.164-.086*i,-.459),.135,
-     tint.lerp(skin,.362+.123*i),.18*i,allow_ports)
-  return
+ var tint=hair.lerp(skin,.43)
  # Broad axial crest with shorter flank scutes. Each root follows the
  # cranial dome. The blades progressively lean back along the neck.
  sweep([Vector3(0,.945,-.102),Vector3(0,.859,-.361),

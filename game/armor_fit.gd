@@ -23,7 +23,7 @@ static func clear(a):
  for side in ["L","R"]:
   for key in ["Sleeve","Elbow","Thigh","Knee"]:
    a[key+side].material_overlay=null
-  if a.drake:
+  if a.drake or a.design.race=="olongr":
    a["Sleeve"+side].material_override=null
    a["Thigh"+side].material_override=null
    a["Elbow"+side].get_active_material(0).set_shader_parameter("sleeve_hem",1.)
@@ -71,8 +71,10 @@ static func section(node,low,high,surface=0):
 # intersects the original. Use a single cloth surface on covered limbs.
 # The elbow material already tracks the wrist and the opening of the glove.
 static func dress_scales(a):
+ if not a.drake and a.design.race!="olongr":return
+ var covered=["Sleeve","Thigh"] if a.drake else ["Sleeve"]
  for side in ["L","R"]:
-  for key in ["Sleeve","Thigh"]:
+  for key in covered:
    var node=a[key+side]
    var cloth=node.material_overlay
    if cloth:
@@ -111,7 +113,7 @@ static func civilian(a,index,scene):
   var knee=a["Knee"+side]
   knee.material_overlay=trousers
   boot(a,side,section(knee,-1.,0.,1),section(knee,-.365,-.289),leather)
- if a.drake:dress_scales(a)
+ dress_scales(a)
 
 static func apply(a,p,parts,gear,job=""):
  preload("res://shield_loop.gd").fit(a)
@@ -160,6 +162,10 @@ static func apply(a,p,parts,gear,job=""):
    fit.x=clampf(lerpf(fit.x,target/width,.52),fit.x*.84,fit.x*1.16)
    plate.scale=Vector3(fit.x,(fit.x+fit.z)*.55,fit.z)
    plate.position=Vector3((-.12 if side=="L" else .12)*span_arm.x,.007,shoulder.get_center().z)
+   if p.race=="olongr":
+    # Set the lining just above the highest crystal, independently of width.
+    var crown=plate.mesh.get_aabb().end.y*plate.scale.y
+    plate.position.y=maxf(plate.position.y,shoulder.end.y+.015-crown)
    a["cap_rest"+side]=plate.position
    var forearm=section(elbow,-.248,-.174)
    var cuff=a["cuff"+side]
@@ -181,7 +187,7 @@ static func apply(a,p,parts,gear,job=""):
  if not a.bib.visible and a.shinR.visible:
   for side in ["L","R"]:Cut.breeches(a,side,leg_cut,section)
  if not a.shinR.visible:
-  if a.drake:dress_scales(a)
+  dress_scales(a)
   return
  var hose=lining(parts[3],-.29)
  var trousers=["38313b","283343","452b2b","2a3835"][leg_cut-1]
@@ -214,7 +220,7 @@ static func apply(a,p,parts,gear,job=""):
 
   boot(a,side,foot,ankle,parts[3])
 
- if a.drake:dress_scales(a)
+ dress_scales(a)
 
 # Separate leather upper and welt, fitted to the foot rather than the shin.
 static func boot(a,side,foot,ankle,part,job="",cut=1):
@@ -309,6 +315,15 @@ static func shoulders(a):
    var swing=Quaternion(Vector3.BACK,roll)*Quaternion(Vector3.RIGHT,pitch)
    cap.quaternion=inverse*swing
    var slide=Vector3(side_sign*.34,.57,down.z*.28)*lift*a["cap_span"+side]
+   if a.design.race=="olongr":
+    # The mineral ridge turns with the joint. Keep the cap centred over
+    # the pivot and lift along its own normal rather than across the ridge.
+    var travel=lerpf(.39,.17,smoothstep(.35,.8,down.z))
+    # The arm drawing across the chest needs room at the inner lip.
+    var inward=smoothstep(.15,.55,-down.x*side_sign)
+    travel=lerpf(travel,.35,inward)
+    var rise=lerpf(.068,.12,inward)*lift*a["cap_span"+side]
+    slide=slide*travel+swing*Vector3.UP*rise
    cap.position=inverse*(a["cap_rest"+side]+slide.limit_length(.107))
    continue
   cap.quaternion=Quaternion.IDENTITY.slerp(inverse,.73*lift)

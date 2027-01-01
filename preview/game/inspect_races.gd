@@ -1,6 +1,6 @@
 extends "res://halls_review.gd"
 
-var current=8 if "--dragonkin" in OS.get_cmdline_user_args() else 6 if "--demonkin" in OS.get_cmdline_user_args() else 0
+var current=0
 var state=1
 var clock=0.
 var stopped=false
@@ -46,6 +46,10 @@ const JOBS=["rogue","warrior","ranger","warrior","warrior","cleric","tank","rang
 const FORMS=[1,1,1,3,3,2,3,4]
 
 func run():
+ for race in SPECIES:
+  if "--"+race in OS.get_cmdline_user_args():
+   current=2*SPECIES.find(race)
+   break
  game.visible=false
  game.set_process_input(false)
  game.set_process_unhandled_input(false)
@@ -76,6 +80,7 @@ var body_id=0
 var linen_id=0
 var bust_id=0
 var dragon_tail=0
+var mineral_crest=-1
 func select():
  var race=SPECIES[current/2]
  var race_id=scene.Anatomy.Design.RACES.find(race)
@@ -94,6 +99,7 @@ func select():
  actor.erase("figure_key")
  var picks=scene.Anatomy.Design.sample(race_id,sex)
  if race=="dragonkin":picks[15]=dragon_tail
+ if race=="olongr" and mineral_crest>=0:picks[13]=mineral_crest
  picks[16]=mini(body_id,7 if sex else 6)
  picks[17]=bust_id
  picks[19]=linen_id
@@ -105,6 +111,8 @@ func select():
   if layer_id in [1,2,3]:
    fore.material_overlay=null
    actor["Sleeve"+side].material_overlay=null
+   actor["Sleeve"+side].material_override=null
+   fore.get_active_material(0).set_shader_parameter("sleeve_hem",1.)
    actor["plate"+side].hide()
   if weights:
    var mat=actor["carpus"+side][0]
@@ -132,6 +140,8 @@ func label():
  caption.text+="\nM Телосложение · %s    I Бельё · %s    O Объём груди · %s"%[scene.Anatomy.Design.Shape.NAMES[current%2][mini(body_id,7 if current%2 else 6)],scene.Anatomy.Design.choices("",19)[linen_id],scene.Anatomy.Design.choices("",17)[bust_id]]
  if SPECIES[current/2]=="dragonkin":
   caption.text+="    R Хвост · "+scene.Anatomy.Design.choices("dragonkin",15)[dragon_tail]
+ elif SPECIES[current/2]=="olongr":
+  caption.text+="    R Гребень · "+scene.Anatomy.Design.choices("olongr",13)[actor.design.cut]
 func describe():
  if fitting:
   caption.text="%s · %s    /    %s    /    %d. %s    /    %s%s\n1–8 Герой   C Класс   Q/E Набор   L Ноги   H Убор   V Оружие   B Броня   Tab Поза   ← → Поворот   ↑ ↓ Зум   W/S Высота   Пробел Пауза   Esc Выход"%[NAMES_RU[current/2],"Ж" if current%2 else "М",LABELS[profession],cut,COATS[profession][cut-1]+" · "+LEGS[profession][(leg_cut if leg_cut else cut)-1] if armor else "Без брони",MODES[state]," · Пауза" if stopped else ""]
@@ -163,9 +173,14 @@ func frame():
  if pressed(KEY_I):linen_id=(linen_id+1)%5;select()
  if pressed(KEY_O):bust_id=(bust_id+1)%6;select()
  if pressed(KEY_B):armor=not armor;select()
- if pressed(KEY_R) and SPECIES[current/2]=="dragonkin":
-  dragon_tail=(dragon_tail+1)%scene.Anatomy.Design.choices("dragonkin",15).size()
-  select()
+ if pressed(KEY_R):
+  match SPECIES[current/2]:
+   "dragonkin":
+    dragon_tail=(dragon_tail+1)%scene.Anatomy.Design.choices("dragonkin",15).size()
+    select()
+   "olongr":
+    mineral_crest=(actor.design.cut+1)%scene.Anatomy.Design.choices("olongr",13).size()
+    select()
  if pressed(KEY_SPACE):stopped=not stopped;label()
  yaw+=dt*2.*(int(Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_LEFT)))
  size=clampf(size+dt*2.*(int(Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_UP))),.85,4.6)

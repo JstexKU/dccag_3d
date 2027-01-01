@@ -146,12 +146,15 @@ static func shoulder(a,side,job,cut,measure,paint):
   size=.95
  var r=maxf(b.size.x,b.size.z)*.56*size
  var m=Form.new()
+ var mineral=a.design.race=="olongr"
  for layer in layers:
   var prev=[]
   var seam=[]
   var crest=[]
   for step in 5:
-   var t=step*.25
+   # A lower lame starts under the preceding lip, never at the socket.
+   var underlap=mineral and layer>0
+   var t=lerpf(.65,1.,step*.25) if underlap else step*.25
    var ring=[]
    for j in 17:
     var angle=lerpf(-2.15,2.15,j/16.)
@@ -172,7 +175,7 @@ static func shoulder(a,side,job,cut,measure,paint):
      var tone=BLUE if layer%2 else STEEL
      if step==4 and tank and cut==4:tone=BRIGHT
      m.face(prev[j-1],prev[j],pos,tone,n+Vector3.UP*(1.-t),ring[j-1])
-   if step==0:m.cap(ring,Vector3(b.get_center().x,.8*r,b.get_center().z),STEEL,Vector3.UP)
+   if step==0 and not underlap:m.cap(ring,Vector3(b.get_center().x,.8*r,b.get_center().z),STEEL,Vector3.UP)
    seam.append(ring[12])
    crest.append(ring[8])
    prev=ring

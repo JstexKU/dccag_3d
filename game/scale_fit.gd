@@ -6,7 +6,7 @@ extends RefCounted
 static func enclose(node,rows,facets,side,limit=INF):
  var points=node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
  var chord=cos(PI/facets)
- var outward=-1. if side=="L" else 1.
+ var outward=0. if side=="" else (-1. if side=="L" else 1.)
  for v in points:
   if v.y<rows[0][0] or v.y>rows[-1][0]:continue
   var i=1

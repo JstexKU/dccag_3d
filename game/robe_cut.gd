@@ -120,7 +120,16 @@ static func dress(a,job,cut,measure,paint):
   var rows=[]
   for v in [[hem,span],[hem+.009,span],[hem+.019,span*.96],[.0,r*1.13],[r*.54,r*.91],[r*.73,r*.38]]:
    rows.append([v[0],v[1],v[1],b.get_center().z,b.get_center().x])
-  cap.loft(rows,[Color.RED,Color.GREEN,Color(.34,0,0),Color.RED,Color.RED,Color.RED],16)
+  var tones=[Color.RED,Color.GREEN,Color(.34,0,0),Color.RED,Color.RED,Color.RED]
+  var mineral=a.design.race=="olongr"
+  if mineral:
+   # Seat the dome over the mineral ridge and turn the hem inward.
+   # A solid bottom disc would cut straight across the upper arm.
+   rows[-1][0]=maxf(rows[-1][0],b.end.y+.008)
+   preload("res://scale_fit.gd").enclose(arm,rows,16,side)
+   rows.push_front(Limbs.ring(rows[0],hem+.006,-.006))
+   tones.push_front(Color.RED)
+  cap.loft(rows,tones,16,1.,null,false,mineral)
   var plate=a["plate"+side]
   Limbs.mount_piece(plate,cap,paint)
   plate.mesh.set_meta("robe_cap",true)

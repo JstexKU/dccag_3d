@@ -57,6 +57,12 @@ static func fit(a,part,cut,measure,job,leg_cut):
   var w=minf(width,b.size.x*.53+pad)
   if y==.484:w*=.69
   rows.append([y,w,b.size.z*.54+pad,b.get_center().z])
+ if a.design.race=="olongr":
+  # The lining follows each facet. Keep the jacket outside the oblique
+  # edges of the ribs as well as the front and back of the torso.
+  var ribs=rows.slice(3,9)
+  for r in ribs:r.append(0.)
+  preload("res://scale_fit.gd").enclose(a.Spine,ribs,24,"")
  # The tops of the femurs extend above their pivots. Include the cap in
  # the lower jacket pattern before taking the belt and skirt measurements.
  for side_name in ["L","R"]:
