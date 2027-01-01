@@ -11,6 +11,8 @@ uniform float finish=0.;
 varying vec3 rest_position;
 uniform int motion_kind = 0;
 uniform vec4 motion;
+// Spine-local depth, slope, half-width and strap tension.
+uniform vec4 carry_plane = vec4(0.);
 // Only heads have a lineage. The signed feature IDs also cover matching body marks.
 uniform float lineage=0.;
 uniform float blink=0.;
@@ -205,6 +207,14 @@ void vertex(){
   VERTEX.z-=t*t*(force+.024*fold+.041*motion.z*sin(motion.y*2.-4.*t));
   VERTEX.x+=t*t*(.028*fold+.055*motion.z*sin(motion.y-2.7*t));
   VERTEX.y+=t*t*(.015+.25*force+.01*fold);
+  if(carry_plane.w>0.){
+   float free_edge=smoothstep(carry_plane.z,carry_plane.z+.18,abs(VERTEX.x));
+   float limit=carry_plane.x+carry_plane.y*VERTEX.y;
+   // Keep the outside pleats loose without folding a long triangle
+   // back through the rim between two sparsely spaced vertices.
+   limit-=free_edge*(.043+.014*fold);
+   VERTEX.z+=max(0.,limit-VERTEX.z)*carry_plane.w;
+  }
  }
 }
 // Shared ramp for every moving mesh. Coordinates are in view space.

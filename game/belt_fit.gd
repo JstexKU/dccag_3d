@@ -5,12 +5,17 @@ extends RefCounted
 static func sections(mesh):
  if mesh.has_meta("carry_sections"):return mesh.get_meta("carry_sections")
  var bounds=mesh.get_aabb()
+ if bounds.size.y<=.115:return [bounds]
+ var bands=slice_edges(bounds,mesh.get_faces())
+ mesh.set_meta("carry_sections",bands)
+ return bands
+
+static func slice_edges(bounds,points):
  var count=clampi(ceili(bounds.size.y/.115),1,16)
  if count==1:return [bounds]
  var step=bounds.size.y/count
  var bands=[]
  bands.resize(count)
- var points=mesh.get_faces()
  for i in range(0,points.size(),3):
   for j in 3:
    var p=points[i+j]
@@ -28,7 +33,20 @@ static func sections(mesh):
     bands[k]=box.expand(start).expand(end)
     start=end
  while bands.has(null):bands.erase(null)
- mesh.set_meta("carry_sections",bands)
+ return bands
+
+# The cover lies diagonally across the hip. Separate the spine of the book
+# from its raised centrepiece along the direction of the arm swing. A box
+# enclosing both pushes the elbow out even in front of the book.
+static func book_sections(item):
+ var rotation=item.basis.orthonormalized()
+ var key="book_left" if rotation.z.x<0. else "book_right"
+ if item.mesh.has_meta(key):return item.mesh.get_meta(key)
+ var swap=Basis(Vector3.RIGHT,Vector3.BACK,Vector3.UP)
+ var frame=Transform3D(swap*rotation,Vector3.ZERO)
+ var bands=slice_edges(frame*item.get_aabb(),frame*item.mesh.get_faces())
+ for i in bands.size():bands[i]=Transform3D(swap,Vector3.ZERO)*bands[i]
+ item.mesh.set_meta(key,bands)
  return bands
 
 # Cache local bounds when stowing. No mesh reads in the walk cycle.
@@ -66,8 +84,10 @@ static func mount(a,side,item,carrier,on_hip):
   var sign_x=-1. if hand=="L" else 1.
   var pivot=a["Sleeve"+hand].position
   for node in [item,carrier]:
-   for band in sections(node.mesh):
-    var piece=item.transform*band
+   var book=node==item and item==a.main and a.weapon=="book" and a.tail.visible and a.has("belt_ring")
+   var frame=Transform3D(Basis.from_scale(item.scale),item.position) if book else item.transform
+   for band in (book_sections(item) if book else sections(node.mesh)):
+    var piece=frame*band
     if piece.position.y>pivot.y-.14:continue
     var edge=piece.end.x if hand=="R" else -piece.position.x
     if edge>sign_x*pivot.x-.16:boxes.append(piece)

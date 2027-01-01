@@ -17,6 +17,22 @@ func hip_angle(kind):
  if kind in BLADES:return PI*.5+.28
  return PI-(.61 if kind=="claw" else .94)
 
+# Measure the back of the pelvis in Spine space once per mesh. The upturned
+# tip can be higher than the shield, but is well behind the back straps.
+func tail_seat(a):
+ var mesh=a.tail.mesh
+ if not mesh.has_meta("carry_seat"):
+  var vertices=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+  var seat=AABB(vertices[0],Vector3.ZERO)
+  var limit=mesh.get_aabb().end.z-.26
+  for p in vertices:
+   if p.z>=limit:seat=seat.expand(p)
+  mesh.set_meta("carry_seat",seat)
+ return a.tail.transform*mesh.get_meta("carry_seat")
+
+func book_angle(a,s):
+ return PI-s*(1.12 if a.tail.visible else .32)
+
 # Reuse the equipped mesh and its heraldry. Socket scale already compensates
 # for the wielder's height, including the shorter dwarf skeleton.
 func mount(a,side,item,kind):
@@ -52,11 +68,29 @@ func mount(a,side,item,kind):
    if a.has("belt_ring"):
     # Let the binding hang vertically with the cover facing out.
     basis=Basis(Vector3.UP,PI)
-    var loop=Surface.sample(a.belt_ring,PI-s*.32)
+    var loop=Surface.sample(a.belt_ring,book_angle(a,s))
     pos=Vector3(loop.x,loop.y-.127,loop.z+item.get_aabb().position.z*scale-.015)
+    if a.tail.visible:
+     # Hang the binding tangentially on the rear quarter of the belt.
+     # Let the bottom of the cover follow the flare of the robe.
+     basis=Basis(Vector3.UP,PI-s*.89)*Basis(Vector3.RIGHT,-.21)
+     var bounds=item.get_aabb()
+     pos=loop+basis.z*(.013-bounds.position.z*scale)-basis.y*.127
+     var seat=tail_seat(a)
+     var cover=Transform3D(basis,Vector3.ZERO)*bounds
+     var inner=-cover.position.x if s>0. else cover.end.x
+     var edge=seat.end.x if s>0. else -seat.position.x
+     pos.x=s*maxf(s*pos.x,edge+.009+inner*scale)
   "shield":
    pos=Vector3(0,.307,back+item.get_aabb().position.z*scale if a.has("back_anchor") else back+.078)
    basis=Basis(Vector3.UP,PI)
+   if a.tail.visible:
+    if a.cape.visible and a.has("back_anchor"):
+     # Tilt about the upper strap so the lower edge rests on the mantle.
+     basis=Basis(Vector3.RIGHT,.16)*basis
+     pos.z-=.088*scale*basis.y.z
+    var lower=(Transform3D(basis,Vector3.ZERO)*item.get_aabb()).position.y
+    pos.y=maxf(pos.y,tail_seat(a).end.y+.009-lower*scale)
   "bow":
    # Left shoulder to right hip in rear view. Keep the string outside
    # the outline of the case and the upper nock clear of the head.
@@ -147,7 +181,7 @@ func sling(a,item,kind,carrier,at,side):
    source=Surface.sample(a.belt_ring,sign_x*(angle-s*.24))
    target=Vector3(0,.236 if s>0. else .346,.032) if kind in BLADES else Vector3(.06*s,.036,.012)
   if kind=="book":
-   source=Surface.sample(a.belt_ring,PI-sign_x*.32-s*.34)
+   source=Surface.sample(a.belt_ring,book_angle(a,sign_x)-s*.34)
    target=Vector3(-s*.105,.126,.024)
   var start=at.affine_inverse()*source
   var mid=start.lerp(target,.56)
@@ -159,6 +193,25 @@ func sling(a,item,kind,carrier,at,side):
  links.mesh=m.finish()
  links.set_surface_override_material(0,carrier.get_active_material(0))
  carrier.add_child(links)
+
+# Short mantles have a dedicated material in Spine space. Project the
+# item and its carrier onto the plane of the back straps once on stow.
+func pin_mantle(a,at,item,carrier):
+ if not a.tail.visible or not a.cape.visible or not a.has("back_anchor"):return
+ var slope=at.basis.y.z/at.basis.y.y
+ var plane=Transform3D(Basis(Vector3.RIGHT,Vector3(0,1,-slope),Vector3.BACK),Vector3.ZERO)
+ var frame=plane*at
+ var bounds=(frame*item.get_aabb()).merge(frame*carrier.get_aabb())
+ var width=maxf(absf(bounds.position.x),absf(bounds.end.x))
+ a.mantle_plane=Vector4(bounds.end.z+.006,slope,width,1.)
+ tension(a,1.)
+
+func tension(a,weight,release=false):
+ if not a.has("mantle_plane"):return
+ var plane=a.mantle_plane
+ plane.w=weight
+ a.cape.get_active_material(0).set_shader_parameter("carry_plane",plane)
+ if release:a.erase("mantle_plane")
 
 func stow(a):
  if a.has("stowed") or not a.main.visible:return
@@ -185,6 +238,8 @@ func stow(a):
   item.reparent(a.Spine,false)
   item.transform=at
   var carrier=holder(item,kind)
+  if kind=="shield" or (not a.shield and kind in ["song","spell","axe","hammer","mace","bow"]):
+   pin_mantle(a,at,item,carrier)
   sling(a,item,kind,carrier,at,side)
   # Raised bow filigree is under the cover until the grip is released.
   var ornament=null
@@ -198,6 +253,7 @@ func stow(a):
 
 func finish_draw(a):
  if a.has("drawing"):
+  tension(a,0.,true)
   for pair in a.drawing:
    a[pair[0]].transform=Transform3D.IDENTITY
    if pair.size()>4:pair[4].carrier.transform=pair[2]
@@ -213,7 +269,8 @@ func restore(a,draw_at=-1.):
   a.erase("sheaths")
  if not a.has("stowed"):return
  Anatomy.release_hands(a)
- if draw_at>=0.:
+ if draw_at<0.:tension(a,0.,true)
+ else:
   a.drawing=[]
   a.draw_at=draw_at
  for entry in a.stowed:
@@ -264,6 +321,9 @@ func draw(a,game):
   else:finish_draw(a)
   return
  var u=1.-elapsed if returning else elapsed
+ # The shield or instrument clears the shoulders halfway through the
+ # swing. Keep the plane for the reverse transition even at zero tension.
+ tension(a,1.-smoothstep(.31,.62,u))
  for pair in a.drawing:
   var side=pair[1]
   var item=a[pair[0]]
