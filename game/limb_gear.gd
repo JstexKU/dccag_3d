@@ -63,6 +63,49 @@ static func profile(node,low,high,limit,count=7):
   rows.append([y,minf(limit-absf(x),box.size.x*.54+.0035),box.size.z*.54+.004,box.get_center().z,x])
  return rows
 
+# The forearm scales of a dragon project diagonally between the extrema
+# of the section box. Fit the edges between rings too, before adding trim.
+static func forearm(a,side,low,high):
+ var elbow=a["Elbow"+side]
+ var rows=profile(elbow,low,high,1.)
+ if not a.drake:return rows
+ var wrist=elbow.get_active_material(0).get_shader_parameter("wrist_size")
+ var length_arm=-wrist_y(a,side)
+ var radius=maxf(wrist.x*1.065,wrist.y*1.05)
+ # The palm can roll inside the cuff. Size the lip for the transported
+ # wrist instead of extending the widest part of the forearm to the end.
+ for r in rows:
+  var blend=smoothstep(.72,1.,-r[0]/length_arm)
+  r[1]=lerpf(r[1],radius+.006,blend)
+  r[2]=lerpf(r[2],radius+.006,blend)
+  r[3]*=1.-blend
+  r[4]*=1.-blend
+ var sleeve=elbow.material_overlay!=null
+ var step=(high-low)/(rows.size()-1)
+ for point in elbow.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+  var y=point.y+(.002 if sleeve else 0.)
+  if y<low or y>high:continue
+  var u=(y-low)/step
+  var i=mini(int(u),rows.size()-2)
+  var lo=rows[i]
+  var hi=rows[i+1]
+  var t=u-i
+  var center=Vector2(lerpf(lo[4],hi[4],t),lerpf(lo[3],hi[3],t))
+  var size=Vector2(lerpf(lo[1],hi[1],t),lerpf(lo[2],hi[2],t))
+  var p=Vector2(point.x,point.z)
+  var bend=smoothstep(.65,1.06,-point.y/length_arm)
+  if bend>0.:p=p.normalized()*lerpf(p.length(),radius,bend)
+  if sleeve:p*=1.045
+  # Twelve facets inscribe the section. Allow their chord and a thin
+  # lining, increasing only the two rings that straddle this scale.
+  var fit=((p-center)/size).length()
+  if fit>.951:
+   var delta=size*(fit/.951-1.)
+   for row in [lo,hi]:
+    row[1]+=delta.x
+    row[2]+=delta.y
+ return rows
+
 # Hollow cuffs. Both lips turn back toward the lining, leaving the wrist free.
 static func band(m,rows,c):
  var previous=[]
@@ -135,10 +178,24 @@ static func shell(rows,job,cut,col,arm):
    strap(m,rows[5],col[3],.009,arm)
  return m
 
+static func dragon_glove(col,job,cut):
+ var plated=job in ["paladin","warrior","tank"]
+ var key=[col,job,cut]
+ if not gloves.has(key):
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://dragon_glove.gdshader")
+  mat.set_shader_parameter("leather",col[3].lerp(col[0],.18))
+  mat.set_shader_parameter("facing",col[0].lerp(col[1],.27 if plated else .12))
+  mat.set_shader_parameter("trim",col[2] if cut>=3 or job=="paladin" else col[1])
+  mat.set_shader_parameter("plated",plated)
+  mat.set_shader_parameter("opening",.68 if plated else (.31 if job=="rogue" else .45))
+  gloves[key]=mat
+ return gloves[key]
+
 static func arms(a,part,cut,job):
  var col=colors(part,job)
  var dye=col[3].lerp(col[0],.34).linear_to_srgb()
- if not gloves.has(dye):
+ if not a.drake and not gloves.has(dye):
   var mat=ShaderMaterial.new()
   mat.shader=preload("res://enamel.gdshader")
   mat.set_shader_parameter("dye",dye)
@@ -146,9 +203,9 @@ static func arms(a,part,cut,job):
   gloves[dye]=mat
  for side in ["L","R"]:
   var hand=a["wrist"+side]
-  hand.material_override=gloves[dye]
+  hand.material_override=dragon_glove(col,job,cut) if a.drake else gloves[dye]
   var y=wrist_y(a,side)
-  var rows=profile(a["Elbow"+side],y+.025,y*(1.-CUTS[job][cut-1]*.88),1.)
+  var rows=forearm(a,side,y+.025,y*(1.-CUTS[job][cut-1]*.88))
   mount_cuff(a,side,shell(rows,job,cut,col,true))
 
 static func legs(a,side,part,cut,job,foot):

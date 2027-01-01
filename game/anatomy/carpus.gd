@@ -57,6 +57,8 @@ static func update(a):
    var dye=Color.TRANSPARENT
    if glove is ShaderMaterial and glove.shader==preload("res://enamel.gdshader"):
     dye=glove.get_shader_parameter("dye").srgb_to_linear()
+   elif glove is ShaderMaterial and glove.shader==preload("res://dragon_glove.gdshader"):
+    dye=glove.get_shader_parameter("leather")
    entry[0].set_shader_parameter("glove",dye)
   var socket:Transform3D=w.transform
   if not changed and mesh==entry[6] and socket.is_equal_approx(entry[3]):continue

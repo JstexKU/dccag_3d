@@ -29,7 +29,11 @@ static func strip(m,points,r,color):
 static func shell(open=false):
  var m=Form.new()
  var prev=[]
- for y in [-.38,-.346,-.22,-.13,0.,.13,.22,.346,.38]:
+ var sections=[-.38,-.346,-.22,-.13,0.,.13,.22,.346,.38]
+ # The cover folds away between the two harness straps. Leave room for
+ # the extended thumb as well as the narrower, closed grip.
+ if open:sections=[-.38,-.346,-.22,-.15,.15,.22,.346,.38]
+ for y in sections:
   var ring=[]
   for i in N:
    var angle=TAU*i/N
@@ -37,7 +41,10 @@ static func shell(open=false):
    pt.y+=.036*sin(angle)*smoothstep(.22,.38,absf(y))
    ring.append(pt)
   if open:
-   # Leave the inner cradle strapped to the harness once the bow is drawn.
+   # Each half stays on its own suspension, with a bound inner lip.
+   if absf(y)==.15:
+    strip(m,ring.slice(4,13),.006,EDGE)
+    if y>0.:prev=[]
    if prev:
     for i in range(4,12):
      var out=Vector3(prev[i].x,0,prev[i].z-.015)

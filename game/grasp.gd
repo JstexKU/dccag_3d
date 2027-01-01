@@ -57,9 +57,12 @@ static func mesh(sculpt,s,kind,arm,scale,opening=1.,world=1.):
  var thumb=sculpt.finger_starts[4]
  var end=sculpt.finger_starts[5]
  var oppose=Vector2(.86,.51).normalized()
+ # The bow is already at the palm while the fingers are closing on the
+ # back. Respect its bore at each cached stage, including the open palm.
+ var seated=cylindrical and (opening>.95 or kind=="bow")
  for j in pts.size():
   var v=pts[j]-center
-  if cylindrical and opening>.95:
+  if seated:
    # The grip is a cylinder along the row of knuckles. Only displace
    # inward pad vertices, keeping the wrist and the outer silhouette.
    var d=Vector2(v.y,v.z)
@@ -76,7 +79,7 @@ static func mesh(sculpt,s,kind,arm,scale,opening=1.,world=1.):
    v.z=d.y
   pts[j]=frame*v*(arm/scale)
   normals[j]=frame*normals[j]
- if cylindrical and opening>.95:
+ if seated:
   var tube=radius*arm/scale
   round_pads(pts,data[Mesh.ARRAY_INDEX],tube)
   if kind=="flute" or TOOL_RADII.has(kind):

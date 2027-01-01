@@ -142,7 +142,7 @@ func oval(p,r,c,n=8):
 func shield(loop,ridge,c,out=Vector3.BACK):
  cap(loop,ridge,c,out)
 
-func finish():
+func finish(pattern=null):
  assert(not vertices.is_empty())
  var arr=[]
  arr.resize(Mesh.ARRAY_MAX)
@@ -150,6 +150,7 @@ func finish():
  arr[Mesh.ARRAY_NORMAL]=normals
  arr[Mesh.ARRAY_COLOR]=colours
  arr[Mesh.ARRAY_TEX_UV]=uv
+ if pattern!=null:arr[Mesh.ARRAY_TEX_UV2]=pattern
  arr[Mesh.ARRAY_INDEX]=indices
  var mesh=ArrayMesh.new()
  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)

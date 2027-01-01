@@ -2,7 +2,7 @@ extends "res://halls_review.gd"
 
 # A single box around a diagonal bow includes empty space on both sides.
 # Cull by local bounds, then check edges against the actual limb surface.
-func overlaps(gear,limb):
+static func overlaps(gear,limb):
  var local=limb.global_transform.affine_inverse()*gear.global_transform
  var box=limb.get_aabb()
  if not box.intersects(local*gear.get_aabb()):return false

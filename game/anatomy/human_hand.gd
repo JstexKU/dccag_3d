@@ -14,6 +14,29 @@ const TIPS=[371,515,640,760,823]
 const RIMS=[[270,274,316,357,389,391],[411,432,439,440,496,526],
  [532,535,568,624,649],[664,670,700,743,771],[774,777,780,793,816,826]]
 
+# Shared bind-space coordinates, independent of side, hand size and grip.
+# Negative U avoids the eyelid channel in the bare skin material.
+static var back_and_finger=PackedVector2Array()
+static var pattern=PackedVector2Array()
+
+static func glove_pattern():
+ if not pattern.is_empty():return
+ var digit=-1
+ for i in Cage.OPEN.size()/3:
+  var x=Cage.OPEN[3*i]*.0001
+  var t=-Cage.OPEN[3*i+1]*.0001
+  var z=Cage.OPEN[3*i+2]*.0001
+  if i==Cage.STARTS[digit+1]:digit+=1
+  var along=0.
+  if digit>=0:
+   var start=-Rig.CENTRES[digit][0].y
+   var tip=-Cage.OPEN[TIPS[digit]*3+1]*.0001
+   along=clampf(inverse_lerp(start,tip,t),0.,1.)
+  var back=smoothstep(.008,.127,-z)
+  if digit==4:back=smoothstep(.0,.08,x-.47*t-.309)
+  back_and_finger.append(Vector2(-back,along))
+  pattern.append(Vector2(x,t))
+
 static func build(g,s,closed,starts):
  starts.assign(Cage.STARTS)
  var p=g.p
@@ -89,4 +112,8 @@ static func build(g,s,closed,starts):
    var radial=Vector3(pos.x,0.,pos.z).normalized()
    weight*=smoothstep(.35,.82,g.normals[i].dot(radial))
    g.normals[i]=g.normals[i].lerp(radial,weight).normalized()
+ if dragon:
+  glove_pattern()
+  g.uv=back_and_finger.duplicate()
+  return g.finish(pattern)
  return g.finish()

@@ -126,10 +126,9 @@ static func dress(a,job,cut,measure,paint):
   plate.mesh.set_meta("robe_cap",true)
   a["cap_rest"+side]=Vector3.ZERO
   if a.has("reliefs"):a.reliefs["plate"+side].hide()
-  var elbow=a["Elbow"+side]
   var sleeve=Form.new()
   var wrist=Limbs.wrist_y(a,side)
-  var cuffs=Limbs.profile(elbow,wrist+.008,wrist*.27,1.)
+  var cuffs=Limbs.forearm(a,side,wrist+.008,wrist*.27)
   for i in 7:
    var flare=(1.-i/6.)*(.009 if job in ["bard","cleric"] else .014+cut*.004)
    cuffs[i][1]+=flare

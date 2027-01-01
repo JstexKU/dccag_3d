@@ -19,7 +19,7 @@ static func arm(a,side,cut,paint):
  node.mesh.set_meta("armband",true)
  if a.has("reliefs"):a.reliefs["plate"+side].hide()
  var wrist=Limbs.wrist_y(a,side)
- var wraps=Limbs.profile(elbow,wrist+.001,wrist*[.44,.32,.21,.27][cut-1],1.)
+ var wraps=Limbs.forearm(a,side,wrist+.001,wrist*[.44,.32,.21,.27][cut-1])
  var m=Form.new()
  var linen=Color(["c4ab80","ddcba0","473337","344349"][cut-1]).srgb_to_linear()
  Limbs.band(m,wraps,linen.darkened(.24))
