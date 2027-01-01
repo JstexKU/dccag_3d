@@ -1762,17 +1762,15 @@ func draw_action():
  if not action.a.hero:
   for enemy in action.lineup:
    if enemy.id==action.a.id:accent=TINT.get(enemy.aspect,accent)
- for dst in action.targets:
-  var v=smoothstep(.09,IMPACT,u)
-  var p=origin.lerp(dst,v)
-  var axis=(dst-origin).normalized()
-  if style=="bow" and v<1:
-   p.y-=sin(v*PI)*60
-   draw_line(p-axis*58,p,INK,6)
-   draw_line(p-axis*58,p,accent,3)
-   draw_line(p-axis*13+axis.orthogonal()*6,p,IVORY,4)
-   draw_line(p-axis*13-axis.orthogonal()*6,p,IVORY,4)
-  elif style in ["spell","song","heal","guard"]:
+ var contact=IMPACT if style=="bow" else .41
+ for anchor in action.targets:
+  var dst=anchor
+  if style=="bow" and u>=IMPACT and u<.82:
+   dst=district.camera.unproject_position(district.shot_target(anchor))
+  if style in ["spell","song","heal","guard"]:
+   var v=smoothstep(.09,IMPACT,u)
+   var p=origin.lerp(dst,v)
+   var axis=(dst-origin).normalized()
    var c=spell_tone(action)
    p.y-=sin(PI*v)*46.
    if v<1.:
@@ -1791,7 +1789,7 @@ func draw_action():
     var angle=ring*TAU/3.+u*TAU
     draw_arc(p,16+24*power,angle,angle+1.78,22,Color(c,power),2.5,true)
     vigil.lozenge(self,p+Vector2.from_angle(angle)*(16+24*power),5*power,c)
-  elif u>.29 and u<.74:
+  elif style!="bow" and u>.29 and u<.74:
    var theta=remap(u,.29,.74,-2.1,2.3)+(PI if dir<0 else 0)
    var shade=accent
    if style=="bite":
@@ -1812,11 +1810,11 @@ func draw_action():
    glow(dst,148*beat,Color(GOLD,beat*.74))
    for side in [-1,1]:
     draw_colored_polygon(PackedVector2Array([dst+ray*side*(28+beat*113),dst+Vector2.UP*5*beat,dst+Vector2.DOWN*5*beat]),Color(IVORY,beat))
-  if u>.41 and u<.82 and action.a.hero and style not in ["heal","guard"] and action.a.get("outcome","") not in ["miss","dodge","block","guarded"]:
-   impact_mark(dst,element,accent,(u-.41)/.41)
+  if u>contact and u<.82 and action.a.hero and style not in ["heal","guard"] and action.a.get("outcome","") not in ["miss","dodge","block","guarded"]:
+   impact_mark(dst,element,accent,(u-contact)/(.82-contact))
    var innate=s.party[int(action.a.id)].wardrobe[0].get("prefix","")
    if innate!=element and district.Wardrobe.EFFECT.has(innate):
-    impact_mark(dst,innate,Color(district.Wardrobe.EFFECT[innate]),(u-.41)/.57)
+    impact_mark(dst,innate,Color(district.Wardrobe.EFFECT[innate]),(u-contact)/(.98-contact))
   if u>.39 and action.a.get("outcome","") in ["block","dodge","guarded"]:
    var blocked=action.a.outcome in ["block","guarded"]
    if blocked:draw_arc(dst,39,-1.2,1.2,28,JADE,5)

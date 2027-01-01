@@ -592,6 +592,20 @@ func ground(pt):
  var dir=camera.project_ray_normal(pt)
  return ray-dir*((ray.y-.07)/dir.y)
 
+# The HUD anchor can be well above a small creature. Aim at the animated
+# trunk on a hit, but let a dodging target move away from the original ray.
+func shot_target(dst):
+ var feet=dst+Vector2.DOWN*45.
+ if game.action.a.get("outcome","hit") not in ["miss","dodge"]:
+  var line=game.action.lineup
+  for i in mini(line.size(),beasts.size()):
+   if feet.is_equal_approx(game.foe_pos(i,line.size())) and beasts[i].kind==line[i].type:
+    var core=beasts[i].joints.core
+    return core.to_global(core.mesh.get_aabb().get_center())
+ var foot=ground(feet)
+ var rise=camera.unproject_position(foot).y-camera.unproject_position(foot+Vector3.UP).y
+ return foot+Vector3.UP*(45./maxf(rise,1.))
+
 func place(a,pt,yaw,amount,scale_factor=1.0):
  a.root.position=ground(pt)
  a.root.rotation=Vector3(0,yaw,0)
@@ -1084,35 +1098,6 @@ func refresh_stage(dt):
   return
  if mode=="arena":
   if not gallery:
-   for i in 5:
-    var h=s.party[i]
-    var pt=game.hero_pos(i)
-    var active=game.is_attacker(true,i)
-    if active:pt=game.attack_pos(pt)
-    var target=not game.action.is_empty() and game.action.a.get("victim",-1)==i
-    var u=game.progress()
-    var recoil=sin(PI*clampf((u-.39)/.42,0,1)) if target else 0.
-    var result=game.action.a.get("outcome","hit") if target else ""
-    pt+=Vector2(-51,16)*recoil if result=="dodge" else Vector2(-13,0)*recoil
-    var a=actors[i]
-    place(a,pt,1.41,0.)
-    var style=game.action.a.style if active else ""
-    var critical=game.action.get("a",{}).get("critical",false)
-    if h.hp>0:HeroMotion.idle(a,game.t,i,.58)
-    HeroMotion.combat(a,style,u,game.IMPACT,result,recoil,critical)
-    travel_gear.draw(a,game)
-    if a.specialty and not game.action.is_empty() and u<1.:
-     for event in s.get("events",[]):
-      if event.Source==-1-i and event.Kind==h.paths[a.specialty-1].Name:
-       var beat=sin(PI*clampf((u-.39)/.56,0.,1.))
-       a.Spine.rotation.y+=(.27 if a.specialty==1 else -.34)*beat
-       a.root.position.y-=.075*beat
-       if event.Kind in ["Воздаяние","Шквал"]:a.root.position.x+=.43*beat
-       break
-    actors[i].shade.visible=h.hp>0
-    if h.hp<=0:
-     var falling=game.action.has("before") and game.action.before[i].hp>0
-     a.root.rotation.z=1.49*(smoothstep(.47,.91,u) if falling else 1.)
    var line=s.enemies
    if not game.action.is_empty() and game.progress()<.82:line=game.action.lineup
    if line:
@@ -1156,6 +1141,40 @@ func refresh_stage(dt):
       if fall>0.:
        body.disperse(fall,herald.tint)
        fx[i].scale*=maxf(.001,1.-fall)
+   for i in 5:
+    var h=s.party[i]
+    var pt=game.hero_pos(i)
+    var active=game.is_attacker(true,i)
+    if active:pt=game.attack_pos(pt)
+    var target=not game.action.is_empty() and game.action.a.get("victim",-1)==i
+    var u=game.progress()
+    var recoil=sin(PI*clampf((u-.39)/.42,0,1)) if target else 0.
+    var result=game.action.a.get("outcome","hit") if target else ""
+    pt+=Vector2(-51,16)*recoil if result=="dodge" else Vector2(-13,0)*recoil
+    var a=actors[i]
+    var style=game.action.a.style if active else ""
+    var shots=game.action.targets.map(shot_target) if style=="bow" else []
+    var yaw=1.41
+    if shots:
+     var ray=shots[0]-ground(pt)
+     yaw=lerp_angle(yaw,atan2(ray.x,ray.z),smoothstep(.0,.19,u)*(1.-smoothstep(.54,.96,u)))
+    place(a,pt,yaw,0.)
+    var critical=game.action.get("a",{}).get("critical",false)
+    if h.hp>0:HeroMotion.idle(a,game.t,i,.58)
+    if a.specialty and not game.action.is_empty() and u<1.:
+     for event in s.get("events",[]):
+      if event.Source==-1-i and event.Kind==h.paths[a.specialty-1].Name:
+       var beat=sin(PI*clampf((u-.39)/.56,0.,1.))
+       a.Spine.rotation.y+=(.27 if a.specialty==1 else -.34)*beat
+       a.root.position.y-=.075*beat
+       if event.Kind in ["Воздаяние","Шквал"]:a.root.position.x+=.43*beat
+       break
+    HeroMotion.combat(a,style,u,game.IMPACT,result,recoil,critical,shots)
+    travel_gear.draw(a,game)
+    actors[i].shade.visible=h.hp>0
+    if h.hp<=0:
+     var falling=game.action.has("before") and game.action.before[i].hp>0
+     a.root.rotation.z=1.49*(smoothstep(.47,.91,u) if falling else 1.)
   else:
    for i in 5:place(actors[i],game.hero_pos(i),1.41,0.0,.9)
    for i in 3:

@@ -34,16 +34,16 @@ static func split(source):
  source.set_meta("unstrung",body)
  return body
 
-static func rod(parent,radius,color,cone=false):
+static func string_part(parent):
  var node=MeshInstance3D.new()
  var shape=CylinderMesh.new()
  shape.radial_segments=6
  shape.rings=0
- shape.top_radius=0. if cone else radius
- shape.bottom_radius=radius
+ shape.top_radius=.009
+ shape.bottom_radius=.009
  shape.height=1.
  shape.material=StandardMaterial3D.new()
- shape.material.albedo_color=Color(color)
+ shape.material.albedo_color=Color("e6d6ad")
  node.mesh=shape
  parent.add_child(node)
  return node
@@ -58,7 +58,15 @@ static func clear(a):
  a.erase("bow_rest")
  a.bow_parts[0].hide()
 
-static func pull(a,nock,release):
+const Arrow=preload("res://arrow.gd")
+const LOOSE=.29
+const FREE=.32
+const DRAW=.31
+# Run the shaft beside the riser rather than through its centreline.
+const PASS_ANGLE=.156
+const SHAFT=Vector3(sin(PASS_ANGLE),0,cos(PASS_ANGLE))
+
+static func pull(a,nock):
  if not a.has("bow_rest"):
   var body=split(a.main.mesh)
   if body==null:return false
@@ -67,15 +75,39 @@ static func pull(a,nock,release):
  if not a.has("bow_parts"):
   var root=Node3D.new()
   a.main.add_child(root)
-  a.bow_parts=[root,rod(root,.009,"e6d6ad"),rod(root,.009,"e6d6ad"),rod(root,.014,"a67341"),rod(root,.042,"9babb0",true)]
+  a.bow_parts=[root,string_part(root),string_part(root),Arrow.mount(root)]
  var parts=a.bow_parts
  parts[0].show()
  var h=a.main.mesh.get_meta("tip")
  span(parts[1],Vector3(0,h,-.27),nock)
  span(parts[2],Vector3(0,-h,-.27),nock)
- var end=nock+Vector3.BACK*(1.08+release*1.5)
- parts[3].visible=release<.99
- parts[4].visible=release<.99
- span(parts[3],end-Vector3.BACK*1.08,end)
- span(parts[4],end,end+Vector3.BACK*.105)
+ # Reuse the same shaft in flight. Spare shafts are used only on
+ # attacks that actually have multiple damage targets.
+ for i in range(3,parts.size()):parts[i].hide()
  return true
+
+static func flight(a,nock,u,impact,targets):
+ if u>impact and not is_equal_approx(u,impact):return
+ var parts=a.bow_parts
+ var aim=Basis(Vector3.UP,PASS_ANGLE)
+ var count=maxi(1,targets.size()) if u>FREE else 1
+ for i in count:
+  if parts.size()<=3+i:parts.append(Arrow.mount(parts[0]))
+  var shaft=parts[3+i]
+  shaft.show()
+  if u<=FREE:
+   shaft.transform=Transform3D(aim,nock)
+   continue
+  # The tip reaches the target on the gameplay impact frame. A quadratic
+  # arc starts tangent to the shaft, so both position and orientation
+  # agree with the nocked pose even when the animation skips frames.
+  var start=nock+SHAFT*Arrow.LENGTH
+  var end=a.main.to_local(targets[i]) if targets else start+SHAFT*8.
+  var q=minf(1.,(u-FREE)/(impact-FREE))
+  var delta=end-start
+  var tangent=SHAFT*delta.length()
+  var bend=delta-tangent
+  var tip=start+q*(tangent+q*bend)
+  var direction=(tangent+2.*q*bend).normalized()
+  var basis=Basis(Quaternion(SHAFT,direction))*aim
+  shaft.transform=Transform3D(basis,tip-direction*Arrow.LENGTH)

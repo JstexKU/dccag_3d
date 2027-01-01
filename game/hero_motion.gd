@@ -223,7 +223,7 @@ static func carry(a,beat,sway):
  if a.off.visible:Grasp.constrain(a,"R")
 
 # A shared ready stance is also the first and last frame of every action.
-static func combat(a,style,u,impact,result,recoil,critical):
+static func combat(a,style,u,impact,result,recoil,critical,targets=[]):
  var light=a.weapon in ["bow","knives","claw","fist","dagger"]
  var heavy=a.weapon in ["axe","hammer","mace"]
  var staff=a.weapon=="spell"
@@ -308,7 +308,7 @@ static func combat(a,style,u,impact,result,recoil,critical):
  if staff:
   aim(a,"L",Vector3(.08-.33*wind+.61*strike,-.1,.20+.12*wind))
  elif a.weapon=="bow":
-  bow_pose(a,u,style=="bow")
+  bow_pose(a,u,style=="bow",impact,targets)
  elif heavy or a.weapon=="blade":
   var pitch=.49-.99*wind+1.02*strike+.29*follow
   aim(a,"L",Vector3(pitch,-.07-.38*wind+.17*strike,.35+.32*wind-.16*strike))
@@ -336,30 +336,77 @@ static func combat(a,style,u,impact,result,recoil,critical):
   Grasp.contact(a,"R",item*point,item.basis.y,grip,grip_weight,reach_hand)
 
 # The four ranger bows and the plain bow share the same string plane.
-const STRING_GRIP=Vector3(0,-.18,-.27)
+const STRING_GRIP=Vector3(0,.146,-.27)
 
-static func bow_pose(a,u,shoot):
+const Bow=Grasp.Bow
+
+# Rotate the entire lead arm towards the shot. Leave a small bend in the
+# elbow with the arrow just above the knuckles.
+static func draw_arm(a,ready,forward):
+ var arm=a.SleeveL
+ var fore=a.ElbowL
+ var hand=a.wristL
+ var initial=[arm.quaternion,fore.quaternion,hand.quaternion]
+ var right=Vector3.UP.cross(forward).normalized()
+ var up=forward.cross(right)
+ var local=a.Spine.global_basis.orthonormalized().inverse()
+ var basis=local*Basis(right,up,forward)*Basis(Vector3.UP,-Bow.PASS_ANGLE)
+ var reach=(fore.position.length()+Grasp.pivot(hand).length())*arm.scale.y
+ var rise=clampf(.23-STRING_GRIP.y*hand.scale.y*arm.scale.y/reach,.025,.13)
+ var axis=local*(forward+up*rise+right*.08).normalized()
+ # Solve the two reach spheres with the bow orientation fixed. Turning
+ # the whole bow towards the second shoulder would deflect the shot.
+ var nock=STRING_GRIP+Vector3.FORWARD*Bow.DRAW
+ var offset=hand.mesh.get_meta("offset",Vector3.ZERO)
+ var to_rear=a.SleeveR.position-arm.position-basis*(offset+nock*hand.scale.y)*arm.scale.y
+ var rear=(a.ElbowR.position.length()+Grasp.pivot(a.wristR).length())*a.SleeveR.scale.y
+ var along=axis.dot(to_rear)
+ var room=sqrt(maxf(0.,rear*rear-to_rear.length_squared()+along*along))
+ var extension=clampf(along+room,reach*.86,reach*.986)
+ # Wide shoulders need an inward reach. Move the elbow with the grip, so
+ # correcting the string contact does not torque the wrist out of line.
+ var lateral=to_rear-axis*along
+ if lateral.length_squared()>.00001:
+  var limit=(extension*extension+to_rear.length_squared()-rear*rear)/(2.*extension)
+  var angle=atan2(lateral.length(),along)-acos(clampf(limit/to_rear.length(),-1.,1.))
+  if angle>0.:axis=axis.rotated(axis.cross(lateral).normalized(),angle)
+ var pole=local*(right*.68-up)
+ reach_hand(a,"L",arm.position+axis*extension,1.,pole)
+ var chain=arm.quaternion*fore.quaternion
+ hand.quaternion=chain.inverse()*basis.get_rotation_quaternion()
+ arm.quaternion=initial[0].slerp(arm.quaternion,ready)
+ fore.quaternion=initial[1].slerp(fore.quaternion,ready)
+ hand.quaternion=initial[2].slerp(hand.quaternion,ready)
+
+static func bow_pose(a,u,shoot,impact,targets):
  var ready=smoothstep(0.,.23,u)*(1.-smoothstep(.53,.92,u)) if shoot else 0.
- var release=smoothstep(.29,.40,u)*(1.-smoothstep(.52,.81,u)) if shoot else 0.
- # Turn side-on before raising the bow to clear the muzzle and beard.
+ var release=smoothstep(Bow.LOOSE,.40,u)*(1.-smoothstep(.52,.81,u)) if shoot else 0.
  var turn=smoothstep(0.,.16,u)*(1.-smoothstep(.65,.97,u)) if shoot else 0.
- a.Spine.rotation.y+=1.28*turn
- a.Head.rotation.y-=1.21*turn
- var arc=sin(PI*ready)
- var width=maxf(a.SleeveR.position.x-.27,0.)
- a.SleeveL.rotation=a.SleeveL.rotation.lerp(Vector3(-1.30,.04+2.*width,-.10),ready)
- if a.drake:a.SleeveL.rotation.z-=.45*arc
- a.ElbowL.rotation.x=lerpf(a.ElbowL.rotation.x,-.18,ready)
- aim(a,"L",Vector3(.18+.41*ready,-.42-.87*ready-.45*arc,.52-.59*ready-.24*arc))
+ a.Spine.rotation.y+=.88*turn
+ a.Head.rotation.y-=.86*turn
+ aim(a,"L",Vector3(.18,-.42,.52))
+ if ready>0.:
+  var forward=a.root.global_basis.z.normalized()
+  if targets:
+   var delta=targets[0]-a.SleeveL.global_position
+   # A modest elevation leaves room for the fall of the shaft in flight.
+   forward=(delta.normalized()+Vector3.UP*.10).normalized()
+  draw_arm(a,ready,forward)
  Grasp.constrain(a,"L")
- # Bring the string hand to the nock, then follow through past the cheek.
- var pull=smoothstep(.0,.23,u)*(1.-smoothstep(.46,.81,u)) if shoot else 0.
- if pull>0.:
-  var nock=STRING_GRIP+Vector3.FORWARD*.31*pull*(1.-smoothstep(.29,.34,u))
-  if not Grasp.Bow.pull(a,nock,smoothstep(.29,.4,u)):nock=STRING_GRIP
-  var bow=Grasp.shared(a,nock,pull)
-  var target=bow*nock+Vector3(.20,.04,-.11)*release
-  Grasp.contact(a,"R",target,bow.basis.y,"string",pull,reach_hand)
+ var pull=smoothstep(0.,.23,u)*(1.-smoothstep(.46,.81,u)) if shoot else 0.
+ if pull<=0.:
+  Bow.clear(a)
+  return
+ var drawn=STRING_GRIP+Vector3.FORWARD*Bow.DRAW*pull
+ var free=drawn+Bow.SHAFT*(Bow.DRAW*pull/Bow.SHAFT.z)
+ var nock=drawn.lerp(free,pow(smoothstep(Bow.LOOSE,Bow.FREE,u),2.))
+ nock=nock.lerp(STRING_GRIP,smoothstep(Bow.FREE,.38,u))
+ if not Bow.pull(a,nock):drawn=STRING_GRIP
+ var bow=a.SleeveL.transform*a.ElbowL.transform*a.wristL.transform
+ # The fingers follow through independently once the string is released.
+ var target=bow*drawn+Vector3(.14,.035,-.09)*release
+ Grasp.contact(a,"R",target,bow.basis.y,"string",pull,reach_hand)
+ if a.has("bow_rest"):Bow.flight(a,free if u>Bow.FREE else nock,u,impact,targets)
 
 static func reach_string(a,target,weight):
  reach_hand(a,"R",target,weight)
