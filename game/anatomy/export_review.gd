@@ -87,21 +87,7 @@ static func articulation(model,sculpt):
  var grip=Animation.new()
  for s in [-1,1]:
   var node=model.find_child("WristL" if s<0 else "WristR",true,false)
-  if sculpt.uses_hand_rig():
-   preload("res://anatomy/hand_rig.gd").new(sculpt.p,s).attach(node,grip)
-   continue
-  var opened=node.mesh.surface_get_arrays(0)
-  var closed=sculpt.hand(s,true).surface_get_arrays(0)
-  assert(opened[Mesh.ARRAY_VERTEX].size()==closed[Mesh.ARRAY_VERTEX].size())
-  var shapes={}
-  for k in 5:
-   var pose=opened[Mesh.ARRAY_VERTEX].duplicate()
-   var normals=opened[Mesh.ARRAY_NORMAL].duplicate()
-   for i in range(sculpt.finger_starts[k],sculpt.finger_starts[k+1]):
-    pose[i]=closed[Mesh.ARRAY_VERTEX][i]
-    normals[i]=closed[Mesh.ARRAY_NORMAL][i]
-   shapes[["Index","Middle","Ring","Little","Thumb"][k]]=[pose,normals]
-  morph(node,shapes)
+  preload("res://anatomy/hand_rig.gd").new(sculpt.p,s).attach(node,grip)
  if grip.get_track_count():
   var player=AnimationPlayer.new()
   var library=AnimationLibrary.new()

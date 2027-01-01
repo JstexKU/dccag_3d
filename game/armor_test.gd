@@ -34,6 +34,7 @@ func run():
     var bow=scene.HeroMotion.Grasp.Bow.split(source)
     assert(bow!=null and bow.get_surface_count()==source.get_surface_count(),key)
     assert(absf(bow.get_meta("tip")-source.get_aabb().end.y)<.08,key)
+  assert(check_mineral_caps(scene,a))
   assert(poses(scene,a,render))
   if render:
    await RenderingServer.frame_post_draw
@@ -203,4 +204,31 @@ func poses(scene,a,render):
    var copy=a.root.duplicate()
    scene.add_child(copy)
    copy.visible=true
+ return true
+
+# Both shoulders must clear the hard mineral ridges. At full draw the
+# string arm crosses the chest and has a different roll from the bow arm.
+func check_mineral_caps(scene,a):
+ var kit=scene.Wardrobe.sample("ranger",2,1,0)
+ for sex in 2:
+  var picks=Design.sample(Design.RACES.find("olongr"),sex)
+  scene.dress(a,"olongr",sex,"ranger",kit.skin,kit.kit,0,picks,kit.parts)
+  scene.place(a,Vector2.ZERO,0.,0.)
+  scene.HeroMotion.combat(a,"bow",.27,game.IMPACT,"",0.,false)
+  scene.ArmorFit.shoulders(a)
+  for side in ["L","R"]:
+   var sleeve=a["Sleeve"+side]
+   var cap=a["plate"+side]
+   assert(cap.visible and sleeve.material_override.get_shader_parameter("fitted_limb"))
+   var surface=TriangleMesh.new()
+   assert(surface.create_from_faces(sleeve.mesh.get_faces()))
+   var faces=cap.transform*cap.mesh.get_faces()
+   for i in range(0,faces.size(),3):
+    for j in 3:
+     assert(surface.intersect_segment(faces[i+j],faces[i+(j+1)%3]).is_empty(),side)
+  var bare=kit.kit.duplicate()
+  bare[2]=-1
+  scene.dress(a,"olongr",sex,"ranger",kit.skin,bare,0,picks,kit.parts)
+  assert(a.SleeveL.material_override==null and a.SleeveR.material_override==null)
+  assert(a.ElbowL.get_active_material(0).get_shader_parameter("sleeve_hem")==1.)
  return true

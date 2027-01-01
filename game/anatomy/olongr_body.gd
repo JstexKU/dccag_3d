@@ -228,3 +228,66 @@ func shoulder(s,d):
   var root=Vector3(s*c[0],c[1],c[2])*d
   var tip=Vector3(s*c[3],c[4],c[5])*d
   crest.prism(g,root,tip,d*c[6],g.p.hair.lerp(g.skin,.29),.35,false,hull)
+
+# Roll the long axis of the last sections into the palm frame. The
+# elbow and wrist remain at the unmodified centres of the two joints.
+static func forearm(g,s):
+ var f=g.forearm
+ var u=g.p.arm
+ var a=g.p.palm
+ var skin=g.skin
+ var woman=g.p.female
+ var flex=g.shade.lerp(skin,.84)
+ var profile=func(v,x,z,_radius):
+  var t=-v.y/f
+  var extensor=smoothstep(.04,.31,t)*(1.-smoothstep(.41,.89,t))
+  var ridge=maxf(.0,s*x*.69-z*.73)
+  v+=Vector3(s*.7,0.,-.73)*u*extensor*ridge*(.103 if woman else .153)
+  var flexor=smoothstep(.05,.4,t)*(1.-smoothstep(.47,.72,t))
+  v.z+=u*flexor*maxf(0.,z)*.086
+  var roll=smoothstep(.49,1.04,t)
+  return v.rotated(Vector3.UP,-s*1.022*roll)
+ var rows=[[-f-a*.142,a*.198,a*.136],[-f-a*.064,a*.302,a*.199],
+  [-f,a*.349,a*.251],[-f*.952,a*.356,a*.264],
+  [-f*.879,a*.38,a*.302,.003],[-f*.801,lerpf(a*.38,u*.72,.57),lerpf(a*.302,u*.614,.62),.003],
+  [-f*.718,u*.713,u*.637,.0,s*.009],[-f*.625,u*.82,u*.75,.003,s*.012],
+  [-f*.517,u*.924,u*.821,.006,s*.015],[-f*.376,u*1.009,u*.918,.012,s*.023],
+  [-f*.263,u*1.045,u*.976,.008,s*.026],[-f*.167,u*.979,u*.963,-.01,s*.013],
+  [-f*.075,u*.849,u*.879,-.023,s*.005],[-.012,u*.788,u*.819,-.029],
+  [u*.344,u*.673,u*.699,-.024],[u*.661,u*.342,u*.371,-.015]]
+ g.loft(rows,[flex,flex,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,skin,flex,flex,flex],16,.892,profile)
+ # Preserve the hewn planes above the joint, but share the radial
+ # normals of the hand where the two rotating meshes overlap.
+ for i in g.vertices.size():
+  var v=g.vertices[i]
+  var w=1.-smoothstep(.018,.19,absf(v.y+f))
+  if w>0.:
+   var radial=Vector3(v.x,0.,v.z).normalized()
+   var n=g.normals[i]
+   w*=smoothstep(.43,.91,n.dot(radial))
+   g.normals[i]=n.lerp(radial,w).normalized()
+ var beds=new(g)
+ beds.ulna(s,u,f,woman)
+ return g.finish()
+
+func ulna(s,u,f,woman):
+ side=s
+ width=u
+ depth=u
+ span=f
+ var main=g.skin.lerp(g.p.hair,.043)
+ var pale=main.lerp(g.light,.137)
+ var dark=main.lerp(g.shade,.19)
+ var depth_scale=u*(.84 if woman else 1.)
+ # A narrow elbow point behind the hinge, then two offset courses on
+ # the outside of the forearm. Keep the inside of the elbow clear.
+ bed([[144,-.142],[164,-.045],[196,-.052],[216,-.148],[196,-.263],[171,-.222]],
+  [179,-.149],depth_scale*.166,main)
+ bed([[37,-.237],[67,-.147],[113,-.108],[139,-.161],[145,-.299],[113,-.441],[61,-.374]],
+  [93,-.271],depth_scale*.208,pale)
+ bed([[149,-.198],[171,-.246],[200,-.289],[207,-.382],[163,-.539],[128,-.413],[149,-.31]],
+  [170,-.363],depth_scale*.147,main)
+ bed([[38,-.417],[62,-.397],[112,-.468],[120,-.594],[69,-.694],[30,-.547]],
+  [73,-.528],depth_scale*.158,main)
+ bed([[137,-.47],[166,-.564],[155,-.694],[119,-.803],[114,-.71],[125,-.598]],
+  [140,-.632],depth_scale*.124,dark)

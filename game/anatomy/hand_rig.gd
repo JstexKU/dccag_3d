@@ -16,6 +16,9 @@ var bones=PackedInt32Array()
 var weights=PackedFloat32Array()
 
 static func fit(p,s):
+ if p.race=="olongr":
+  return Vector3(s*(1.015 if p.female else 1.079),.964 if p.female else .935,
+   (1.049 if p.female else 1.109)*lerpf(1.,p.mass,.21))*p.palm
  if p.race=="dwarf":
   return Vector3(s*(.971 if p.female else 1.),.859 if p.female else .838,(.952 if p.female else 1.)*lerpf(1.,p.mass,.21))*p.palm
  return Vector3(s*(.959 if p.female else .988),1.032 if p.female else .996,(.94 if p.female else 1.)*lerpf(1.,p.mass,.322))*p.palm
@@ -31,24 +34,21 @@ static func rest_point(v,p):
   v.y-=.036*t+.066*maxf(0.,t-1.)
  return v
 
-# Six lineages share the same rest cage. Its weights depend only on the
+# All seven lineages share the same rest cage. Its weights depend only on the
 # cage coordinates, even when the joint centres and claws differ.
 static var cage_bones=PackedInt32Array()
 static var cage_weights=PackedFloat32Array()
-var knuckles=[]
+static var stone_bones=PackedInt32Array()
+static var stone_weights=PackedFloat32Array()
 
-func _init(p,s,paths=[]):
- knuckles=paths
+func _init(p,s):
  # Compact fingers wrap around the same shaft axis with a shallower bend
  # at the middle joint and greater opposition at the thumb base.
  var dwarf=p.race=="dwarf"
- var thumb_flex=.635 if dwarf else (.82 if p.race in ["demonkin","beastman","dragonkin"] else .44)
+ var thumb_flex=.635 if dwarf else (.82 if p.race in ["demonkin","beastman","dragonkin","olongr"] else .44)
  var base=.62 if dwarf else .73
  for k in 5:
-  if knuckles.is_empty():
-   for v in CENTRES[k]:centers.append(rest_point(v,p)*fit(p,s))
-  else:
-   for j in 3:centers.append(knuckles[k][1][j])
+  for v in CENTRES[k]:centers.append(rest_point(v,p)*fit(p,s))
   if k<4:
    turns.append(Quaternion(Vector3.LEFT,base+.046*k)*Quaternion(Vector3.BACK,s*(k-1.5)*.043))
    turns.append(Quaternion(Vector3.LEFT,1.08 if dwarf else 1.12))
@@ -57,11 +57,23 @@ func _init(p,s,paths=[]):
    turns.append(Quaternion(Vector3.UP,-s*.52)*Quaternion(Vector3.LEFT,thumb_flex))
    turns.append(Quaternion(Vector3.RIGHT,.62)*Quaternion(Vector3.UP,-s*.82))
    turns.append(Quaternion(Vector3.UP,-s*.71))
- if not knuckles.is_empty():return
- if not cage_bones.is_empty():
+ if cage_bones.is_empty():build_weights()
+ if p.race!="olongr":
   bones=cage_bones
   weights=cage_weights
   return
+ # Olongr relief vertices precede the base cage and follow Palm.
+ if stone_bones.is_empty():
+  var extra=preload("res://anatomy/olongr_hand.gd").extra
+  stone_bones.resize(4*extra)
+  stone_weights.resize(4*extra)
+  for i in extra:stone_weights[4*i]=1.
+  stone_bones.append_array(cage_bones)
+  stone_weights.append_array(cage_weights)
+ bones=stone_bones
+ weights=stone_weights
+
+static func build_weights():
  var digit=-1
  for i in Cage.STARTS[5]:
   if i==Cage.STARTS[digit+1]:digit+=1
@@ -88,33 +100,8 @@ func _init(p,s,paths=[]):
   if a==0:
    w*=influence
    influence=1.
-  bones.append_array(PackedInt32Array([a,b,0,0]))
-  weights.append_array(PackedFloat32Array([(1.-w)*influence,w*influence,1.-influence,0.]))
-
- cage_bones=bones
- cage_weights=weights
-
-# The mineral hand is swept from five actual polylines. Blend on either
-# side of each knuckle, keeping the facets and nail on their own digit.
-func mineral_weights(points,inverse):
- var digit=-1
- for i in points.size():
-  if digit<4 and i==knuckles[digit+1][0]:digit+=1
-  var previous=0
-  var current=0
-  var blend=0.
-  if digit>=0:
-   var point=inverse*points[i]
-   var path=knuckles[digit][1]
-   for j in 3:
-    var axis=path[j+1]-path[j]
-    var t=(point-path[j]).dot(axis)/axis.length_squared()
-    if t<-.32:break
-    previous=current
-    current=1+3*digit+j
-    blend=smoothstep(-.32,.32,t)
-  bones.append_array(PackedInt32Array([previous,current,0,0]))
-  weights.append_array(PackedFloat32Array([1.-blend,blend,0.,0.]))
+  cage_bones.append_array(PackedInt32Array([a,b,0,0]))
+  cage_weights.append_array(PackedFloat32Array([(1.-w)*influence,w*influence,1.-influence,0.]))
 
 func parent(i):
  return i-1 if (i-1)%3 else 0
@@ -185,7 +172,6 @@ var last_phase=0.
 func bind_free_hand(wrist,align):
  var mesh=wrist.mesh
  var arrays=mesh.surface_get_arrays(0)
- if not knuckles.is_empty():mineral_weights(arrays[Mesh.ARRAY_VERTEX],align.affine_inverse())
  assert(bones.size()==4*arrays[Mesh.ARRAY_VERTEX].size())
  arrays[Mesh.ARRAY_BONES]=bones
  arrays[Mesh.ARRAY_WEIGHTS]=weights

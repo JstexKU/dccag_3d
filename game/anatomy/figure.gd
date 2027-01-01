@@ -239,6 +239,7 @@ func arm(s):
  return finish()
 
 func bracer(s):
+ if mineral:return Mineral.forearm(self,s)
  if beast:return preload("res://anatomy/beast_coat.gd").forearm(self,s)
  if dwarf:return dwarf_body.forearm(s)
  if anatomy:return anatomy.forearm(s)
@@ -248,8 +249,8 @@ func bracer(s):
  var wrist=p.palm*(.329 if dragon else .389)
  limb([[-f-.042,wrist*.951,wrist*.832],[-f,wrist*.987,wrist*.841],[-f*.937,wrist,wrist*.846],[-f*.713,u*.768,u*.696],
   [-f*.403,u*.963,u*.905,.019,s*.016],[-f*.245,u*1.022,u*1.018,.008,s*.021],[-.079,u*.863,u*.952,-.019],
-  [u*.39,u*.681,u*.719,-.012],[u*.719,u*.315,u*.346,-.006]],skin,16 if mineral else 20,.892,p.Shape.limb.bind(p,f,1))
- if not mineral:soften(0,.679)
+  [u*.39,u*.681,u*.719,-.012],[u*.719,u*.315,u*.346,-.006]],skin,20,.892,p.Shape.limb.bind(p,f,1))
+ soften(0,.679)
  if dragon:
   preload("res://anatomy/human_form.gd").socket_end(self,f,false)
   var plates=preload("res://anatomy/dragon_shoulders.gd")
@@ -258,78 +259,14 @@ func bracer(s):
   for i in 3:
    var taper=1.-.18*i
    plates.scute(self,hull,Vector3(0,-f*(.22+.20*i),0),Vector3(s*.51,0,.86)*u*.71*taper,Vector3.UP*f*.13*taper,normal,skin.lerp(light,.25-.04*i))
- elif mineral:
-  for i in 3:plate(s,-f*(.226+.201*i),u*(1.048-.103*i),skin.lerp(light,.354))
  return finish()
 
-# Palm faces +Z. Curl around transverse knuckles, preserving phalanx lengths.
-func uses_hand_rig():
- return p.shared_anatomy or dwarf or demon or beast or dragon
-
+# All seven races use the same finger joints. The cage, relief and
+# joint dimensions are fitted before applying the grip.
 var finger_starts=[]
 func hand(s,closed=false):
- finger_starts.clear()
- if demon or beast or dragon:
-  return preload("res://anatomy/human_hand.gd").build(self,s,closed,finger_starts)
- if uses_hand_rig():
-  return preload("res://anatomy/human_hand.gd").build(dwarf_body if dwarf else anatomy,s,closed,finger_starts)
- if anatomy:return anatomy.hand(s,closed,finger_starts)
- s=-s # Thumb and index are lateral in the palm-forward rest pose.
- var a=p.palm
- var length_ratio=1.
- var palm=a*1.004*length_ratio
- var nail=ink_colour()
- var knuckles=[]
- var claw=dragon or beast
- loft([[-palm,a*.446,a*.211],[-palm*.826,a*.52,a*.268],[-palm*.413,a*.48,a*.284],
-  [-palm*.237,a*.426,a*.279,a*.009,-s*a*.012],
-  [-palm*.105,a*.394,a*.266],[.0,a*.367,a*.245],[a*.12,a*.303,a*.219],[a*.207,a*.247,a*.179]],skin,10,.695)
- for i in 4:
-  finger_starts.append(vertices.size())
-  var r=a*[.122,.126,.118,.101][i]
-  var x=s*(i-1.5)*a*.241
-  var base=Vector3(x,-palm*(.902 if i<3 else .833),0.)
-  var reach=a*length_ratio*[.956,1.036,.966,.772][i]
-  var path=[base]
-  var bend=[.965,2.155,3.349] if closed else [.031+.028*i,.109+.07*i,.219+.109*i]
-  if closed is Array:
-   for j in 3:bend[j]=lerpf([.031+.028*i,.109+.07*i,.219+.109*i][j],bend[j],closed[i])
-  for k in 3:
-   var dir=Vector3((i-1.3)*s*(.021 if closed else .072),-cos(bend[k]),sin(bend[k]))
-   path.append(path[-1]+dir*reach*[.445,.313,.242][k])
-  knuckles.append([vertices.size(),path])
-  var joint1=path[1]
-  var joint2=path[2]
-  var contours=[path[0],path[0].lerp(joint1,.72),joint1,joint1.lerp(joint2,.263),joint2,joint2.lerp(path[3],.766),path[3]]
-  sweep(contours,[r*1.015,r*.903,r*1.04,r*.939,r*.863,r*.806,r*.547],skin,.968,12,Vector3.RIGHT)
-  lock(base+Vector3(0.,-.024,-r*.666),Vector3(x*.85,-palm*.699,-a*.318),Vector3(x*.47,-palm*.101,-a*.221),r*.526,skin.lerp(light,.261),.363)
-  var tip=path[-1]
-  var tangent=(tip-path[-2]).normalized()
-  var dorsal=Vector3(0,-sin(bend[-1]),-cos(bend[-1]))
-  var root=tip-tangent*r*.903+dorsal*r*.667
-  sweep([root,tip+dorsal*r*.613,tip+tangent*r*(1.414 if claw else .37)],
-   [r*.501,r*.59,.003],nail,.416,6,dorsal)
-  oval(base-Vector3.BACK*r*.647,Vector3(r,r*1.186,r*.719),shade.lerp(light,.436),6)
-  if mineral:oval(path[1],Vector3.ONE*r*1.052,light,6)
- finger_starts.append(vertices.size())
- # Thenar mound flows into the thumb. Oppose the thumb across the palm in grip.
- oval(Vector3(-s*a*.237,-palm*.428,a*.206),Vector3(a*.226,palm*.348,a*.181),skin,8)
- var thumb=[Vector3(-s*a*.196,-palm*.382,a*.088),Vector3(-s*a*.481,-palm*.54,a*(.34 if closed else .23)),
-  Vector3(-s*a*(.472 if closed else .684),-palm*.81,a*(.68 if closed else .34)),Vector3(s*a*(.051 if closed else -.762),-palm*(.998 if closed else 1.127),a*(.79 if closed else .401))]
- if closed is Array:
-  var loose=[thumb[0],Vector3(-s*a*.481,-palm*.54,a*.23),Vector3(-s*a*.684,-palm*.81,a*.34),Vector3(-s*a*.762,-palm*1.127,a*.401)]
-  for i in range(1,4):thumb[i]=loose[i].lerp(thumb[i],closed[4])
- knuckles.append([vertices.size(),thumb])
- sweep(thumb,[a*.249,a*.194,a*.149,a*.113],skin,.924,12)
- var end=thumb[-1]
- var dir=(end-thumb[-2]).normalized()
- var nail_axis=Vector3.BACK if closed else Vector3(-s*.89,0,-.456)
- sweep([end-dir*a*.138+nail_axis*a*.103,end+nail_axis*a*.114,end+dir*a*(.148 if claw else .046)],[a*.063,a*.079,.003],nail,.51,5)
- finger_starts.append(vertices.size())
-
- var mesh=finish()
- if mineral and not closed:mesh.set_meta("knuckles",knuckles)
- return mesh
+ var sculpt=dwarf_body if dwarf else (anatomy if anatomy else self)
+ return preload("res://anatomy/human_hand.gd").build(sculpt,s,closed,finger_starts)
 
 func ink_colour():
  return shade.darkened(.521) if dragon or demon or beast else light

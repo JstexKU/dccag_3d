@@ -13,11 +13,8 @@ static func bind(a,sculpt):
   var e=a["Elbow"+side]
   var w=a["wrist"+side]
   var arm=-e.position.y/sculpt.elbow
-  var scale=arm*sculpt.p.palm
-  var extent=Vector2(.38,.268)*scale
-  if sculpt.uses_hand_rig():
-   var fit=Rig.fit(sculpt.p,s).abs()*arm
-   extent=Vector2(.334*fit.x,.242*fit.z)
+  var fit=Rig.fit(sculpt.p,s).abs()*arm
+  var extent=Vector2(.334*fit.x,.242*fit.z)
   var mat=ShaderMaterial.new()
   mat.shader=MaterialCode
   mat.set_shader_parameter("wrist_size",extent)

@@ -12,7 +12,6 @@ static func surface(node,parts,material):
  for part in parts:
   var mesh=part[0]
   if not mesh:continue
-  if mesh.has_meta("knuckles"):result.set_meta("knuckles",mesh.get_meta("knuckles"))
   var tr=part[1]
   var data=mesh.surface_get_arrays(0)
   data[Mesh.ARRAY_VERTEX]=tr*data[Mesh.ARRAY_VERTEX]
@@ -190,7 +189,7 @@ static func hands(a):
   var arm=-a["Elbow"+side].position.y/sculpt.elbow
   var rest=Basis.from_euler(a["grip"+side]).inverse()
   var align=Transform3D(rest*Basis(Vector3.UP,-s*1.148)*arm,rest*Vector3(0,.002,-.025))
-  var rig=preload("res://anatomy/hand_rig.gd").new(a.design,s,wrist.mesh.get_meta("knuckles",[]))
+  var rig=preload("res://anatomy/hand_rig.gd").new(a.design,s)
   a.unrigged[side]=wrist.mesh
   rig.bind_free_hand(wrist,align.scaled(Vector3.ONE/wrist.scale))
   a.digits[side]=rig

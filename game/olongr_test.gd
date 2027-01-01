@@ -21,6 +21,21 @@ func _initialize():
    var body=sculpt.torso()
    var left=sculpt.arm(-1)
    var right=sculpt.arm(1)
+   for side in [-1,1]:
+    var forearm=sculpt.bracer(side)
+    assert(forearm.get_aabb().is_finite() and forearm.get_aabb().has_volume())
+    var hand=sculpt.hand(side)
+    var rig=preload("res://anatomy/hand_rig.gd").new(design,side)
+    var v=hand.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+    assert(v.size()==sculpt.finger_starts[-1] and rig.weights.size()==4*v.size())
+    var closed=v.duplicate()
+    rig.deform(closed,[1.,1.,1.,1.,1.])
+    assert(closed[0]==v[0])
+    for finger in 5:
+     var travel=0.
+     for i in range(sculpt.finger_starts[finger],sculpt.finger_starts[finger+1]):
+      travel=maxf(travel,closed[i].distance_to(v[i]))
+     assert(travel>design.palm*.1)
    var face=Figure.Portrait.new(design)
    var head=face.head()
    var crest=face.crown(true,false,"hood")
@@ -37,5 +52,5 @@ func _initialize():
    for j in range(1,face.passages.size(),2):
     var end=face.passages[j]
     assert(tips.has(Vector3(end.x,end.y,end.z)))
- print("Olongr PASS · ",cuts*2," builds, neck, shoulders and hood openings")
+ print("Olongr PASS · ",cuts*2," builds, neck, shoulders, fingers and hood openings")
  quit()

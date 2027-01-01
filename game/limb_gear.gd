@@ -63,12 +63,12 @@ static func profile(node,low,high,limit,count=7):
   rows.append([y,minf(limit-absf(x),box.size.x*.54+.0035),box.size.z*.54+.004,box.get_center().z,x])
  return rows
 
-# The forearm scales of a dragon project diagonally between the extrema
+# Dragon scales and olongr plates project diagonally between the extrema
 # of the section box. Fit the edges between rings too, before adding trim.
 static func forearm(a,side,low,high):
  var elbow=a["Elbow"+side]
  var rows=profile(elbow,low,high,1.)
- if not a.drake:return rows
+ if not a.drake and a.design.race!="olongr":return rows
  var wrist=elbow.get_active_material(0).get_shader_parameter("wrist_size")
  var length_arm=-wrist_y(a,side)
  var radius=maxf(wrist.x*1.065,wrist.y*1.05)

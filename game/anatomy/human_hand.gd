@@ -1,6 +1,7 @@
 extends RefCounted
 const Cage=preload("res://anatomy/human_hand_data.gd")
 
+const Stone=preload("res://anatomy/olongr_hand.gd")
 const Rig=preload("res://anatomy/hand_rig.gd")
 
 # Nail beds in the open cage. Use the same vertices and weights as the
@@ -47,10 +48,14 @@ static func build(g,s,closed,starts):
  var demon=p.race=="demonkin"
  var beast=p.race=="beastman"
  var dragon=p.race=="dragonkin"
- var fitted=dragon or beast or p.elf or p.race=="dwarf" or demon
+ var stone=p.race=="olongr"
+ var fitted=stone or dragon or beast or p.elf or p.race=="dwarf" or demon
  var digit=-1
  var nail=p.skin.lerp(Color("ebc6b6").srgb_to_linear(),.39)
  if demon or beast or dragon:nail=p.shade.darkened(.42)
+ if stone:
+  flush=p.skin
+  nail=p.skin.lerp(p.hair,.24).lerp(p.light,.32)
  for i in range(0,points.size(),3):
   var x=points[i]*.0001
   var y=points[i+1]*.0001
@@ -61,7 +66,7 @@ static func build(g,s,closed,starts):
   var root=1.-smoothstep(-.29,-.044,t)
   var shape=1.+.139*cuff-.392*root
   if p.race=="dwarf":shape+=.105*cuff*(1.-root)
-  if not beast:
+  if not beast and not stone:
    # Blend the radial and ulnar borders independently into the thenar pad.
    var transition=(1.-root)*(1.-smoothstep(.015,.39,t))
    x=lerpf(x,clampf(x,-.307,.327),transition*.78)
@@ -98,14 +103,20 @@ static func build(g,s,closed,starts):
     var offset=axis*reach+bed*(-.022 if digit!=4 else .012) if tip else (axis*.034+bed*.021)*ridge
     g.vertices[id]+=offset*scale
     color=color.lerp(nail,1. if tip else .23+.77*ridge)
+  if stone:color=Stone.facet(g,scale,Vector3(x,y,z),digit,color)
   g.colours.append(color)
+ var triangles=Cage.TRIANGLES
+ if stone:
+  Stone.relief(g,scale,starts)
+  triangles=Stone.layout
  if closed:
   var amounts=closed if closed is Array else [1.,1.,1.,1.,1.]
   Rig.new(p,s).deform(g.vertices,amounts)
- preload("res://anatomy/indexed_surface.gd").build_faces(g,Cage.TRIANGLES,s<0)
+ preload("res://anatomy/indexed_surface.gd").build_faces(g,triangles,s<0)
+ if stone:Stone.planes(g)
  if fitted:
   # Carry the radial forearm normals over the wrist in the rest pose.
-  for i in Cage.STARTS[0]:
+  for i in starts[0]:
    var pos=g.vertices[i]
    var weight=1.-smoothstep(.035,.31,absf(pos.y)/a)
    if weight==0.:continue
