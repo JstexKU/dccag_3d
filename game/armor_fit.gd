@@ -199,8 +199,15 @@ static func boot(a,side,foot,ankle,part,job="",cut=1):
  # the trouser pass to the shin, keeping shared skin materials untouched.
  if not knee.has_meta("bare_leg"):
   knee.set_meta("bare_leg",[knee.get_surface_override_material(0),knee.get_surface_override_material(1)])
-  var shin=knee.get_active_material(0).duplicate()
-  shin.next_pass=knee.material_overlay
+  var shin
+  if a.drake:
+   # The scutes have steep return faces. An expanded second pass cuts
+   # across them. Dress the actual calf surface up to the boot instead.
+   shin=knee.material_overlay.duplicate()
+   shin.set_shader_parameter("fitted_shin",true)
+  else:
+   shin=knee.get_active_material(0).duplicate()
+   shin.next_pass=knee.material_overlay
   knee.material_overlay=null
   knee.set_surface_override_material(0,shin)
   var covered=ShaderMaterial.new()
@@ -212,10 +219,6 @@ static func boot(a,side,foot,ankle,part,job="",cut=1):
  var upper=Color(palette[0]).darkened(.35).srgb_to_linear()
  var sole=Color("2a1d24").srgb_to_linear()
  var trim=Color(palette[2]).srgb_to_linear()
- var w=foot.size.x*.62
- var z=foot.size.z*.57
- var h=foot.size.y
- var heel=ankle.get_center().z-foot.get_center().z
  var toe=upper
  var vamp=upper.lightened(.12)
  if job!="":
@@ -228,15 +231,22 @@ static func boot(a,side,foot,ankle,part,job="",cut=1):
    toe=upper.lerp(col[0],.15)
    vamp=toe.lightened(.044)
    trim=Color(Cut.Robes.BORDER[job]).darkened(.35).srgb_to_linear()
-  w*=1.035
-  z*=1.03
- form.loft([[-.006,w*.96,z],[.004,w,z],[.011,w,z],
-  [.015,w*.98,z*.99],[h*.62,w*.96,z*.97],
-  [h*.78,w*.88,z*.83,heel*.32],[h*.98,w*.81,z*.57,heel*.77],
-  [h+.015,ankle.size.x*.56,ankle.size.z*.56,heel]],
-  [sole,sole,trim,sole,toe,vamp,upper,upper],16,.63)
+ if a.drake:
+  var plated=part.get("category","")=="heavy"
+  preload("res://dragon_boot.gd").build(form,-1. if side=="L" else 1.,foot,ankle,upper,sole,trim,toe,vamp,plated)
+  shoe.position=Vector3.UP*foot.position.y
+ else:
+  var w=foot.size.x*.62*(1.035 if job!="" else 1.)
+  var z=foot.size.z*.57*(1.03 if job!="" else 1.)
+  var h=foot.size.y
+  var heel=ankle.get_center().z-foot.get_center().z
+  form.loft([[-.006,w*.96,z],[.004,w,z],[.011,w,z],
+   [.015,w*.98,z*.99],[h*.62,w*.96,z*.97],
+   [h*.78,w*.88,z*.83,heel*.32],[h*.98,w*.81,z*.57,heel*.77],
+   [h+.015,ankle.size.x*.56,ankle.size.z*.56,heel]],
+   [sole,sole,trim,sole,toe,vamp,upper,upper],16,.63)
+  shoe.position=Vector3(foot.get_center().x,foot.position.y,foot.get_center().z)
  shoe.mesh=form.finish()
- shoe.position=Vector3(foot.get_center().x,foot.position.y,foot.get_center().z)
  shoe.set_surface_override_material(0,a.Spine.get_active_material(0))
  shoe.visible=true
 

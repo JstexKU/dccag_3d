@@ -7,6 +7,7 @@ uniform vec3 fabric : source_color;
 uniform vec3 piping : source_color;
 uniform float hem;
 uniform bool torso;
+uniform bool fitted_shin=false;
 uniform bool belt = false;
 uniform float neck = 0.;
 uniform float span = .16;
@@ -17,8 +18,10 @@ void vertex(){
  height=VERTEX.y;
  bend_wrist(VERTEX,NORMAL);
  neckline=hem-neck*max(0.,1.-1.65*abs(VERTEX.x)/span)*step(0.,VERTEX.z);
- VERTEX.xz*=1.045;
- VERTEX.y+=.002;
+ if(!fitted_shin){
+  VERTEX.xz*=1.045;
+  VERTEX.y+=.002;
+ }
 }
 void fragment(){
  if(torso && height>neckline)discard;
