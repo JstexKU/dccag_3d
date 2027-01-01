@@ -34,6 +34,9 @@ func run():
    var glove=a.wristL.material_override
    var sleeve=a.ElbowL.material_overlay
    var upper=a.SleeveL.material_overlay
+   var fitted=a.SleeveL.material_override
+   var arm=a.ElbowL.get_active_material(0)
+   var hem=arm.get_shader_parameter("sleeve_hem")
    var plate=a.plateL.visible
    var cuff=a.cuffL.visible
    for mode in ([3,4,5,6,7,8] if armed else [0,1,2]):
@@ -54,6 +57,9 @@ func run():
     a.plateL.visible=plate and mode>=7
     a.SleeveL.material_overlay=upper if mode>=6 else null
     a.ElbowL.material_overlay=null if mode<6 else sleeve
+    if fitted:
+     a.SleeveL.material_override=fitted if mode>=6 else null
+     arm.set_shader_parameter("sleeve_hem",hem if mode>=6 else 1.)
     scene.ArmorFit.shoulders(a)
     var joint=a.ElbowL.to_global(scene.HeroMotion.Grasp.pivot(a.wristL))
     var target=joint.lerp(a.ElbowL.global_position,.18)
@@ -72,6 +78,9 @@ func run():
      assert(root.get_texture().get_image().save_jpg(folder.path_join("%02d-%d-back.jpg"%[i,mode]),.97)==OK)
    a.wristL.material_override=glove
    a.SleeveL.material_overlay=upper
+   if fitted:
+    a.SleeveL.material_override=fitted
+    arm.set_shader_parameter("sleeve_hem",hem)
    a.plateL.visible=plate
    a.cuffL.visible=cuff
   print("WRIST ",race," ",i%2)

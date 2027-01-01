@@ -12,5 +12,8 @@ void fragment(){
  c+=vec3(.018,.012,.009)*pow(max(0.,dot(n,normalize(vec3(-.4,.51,1.)))),15.);
  c+=vec3(.017,.029,.045)*pow(1.-abs(n.z),4.);
  if(UV.x>.5)c=mix(c,pigment,.61);
+#ifdef FOREARM
+ if(sleeve_distance>=0.)c=lining_colour(sleeve_colour,sleeve_trim,sleeve_distance)*lining_light(n);
+#endif
  ALBEDO=OUTPUT_IS_SRGB ? max(1.055*pow(c,vec3(1./2.4))-.055,vec3(0.)) : c;
 }

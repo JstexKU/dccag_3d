@@ -126,6 +126,12 @@ static func pleats(a,length,cloth,trim,measure,seam,apron,job="",cut=1):
   var joint=a["Thigh"+side_name]
   var ratio=joint.scale/a.Spine.scale
   var b=measure.call(joint,-rise/ratio.y,.016)
+  if a.drake and job!="":
+   # The outer seams of the fitted breeches can extend past the scutes.
+   # Measure both layers in thigh space before transforming to the waist.
+   var trousers=a["breeches"+side_name]
+   var extent=measure.call(trousers,-rise/ratio.y,.016)
+   b=b.merge(extent)
   var center=joint.position/a.Spine.scale+ratio*b.get_center()
   half=maxf(half,absf(center.x)+b.size.x*ratio.x*.5)
   front_depth=maxf(front_depth,center.z+b.size.z*ratio.z*.5)
@@ -207,6 +213,18 @@ static func sleeve(a,side,linen,cloth,trim,measure):
  for t in [.9,.84,.76,.7,.39,.14,0.,-.12]:
   var radius=r*[.91,.96,.96,1.22,1.32,1.18,1.,.51][rows.size()]
   rows.append([-length*t,radius,radius,b.get_center().z,b.get_center().x])
+ if a.drake:
+  # The head of the humerus slopes towards the neck. Follow that shift
+  # before fitting the scales, so the outside stays below the pauldron.
+  var top=arm.mesh.get_aabb().end.y
+  for i in [6,7]:
+   var y=top*(.42 if i==6 else .87)
+   var section=measure.call(arm,y-top*.18,top)
+   var size=section.size*.55
+   var center=section.get_center()
+   rows[i]=[y,size.x+.003,size.z+.003,center.z,center.x]
+  rows[7][0]=top+.005
+  preload("res://scale_fit.gd").enclose(arm,rows,10,side)
  m.loft(rows,[cloth,trim,cloth,linen,linen,linen,linen,linen],10)
  return m.finish()
 

@@ -214,7 +214,9 @@ static func legs(a,side,part,cut,job,foot):
  var mat=a.Spine.get_active_material(0)
  var y=foot.end.y+.006
  var styles=WRAPS[job] if WRAPS.has(job) else CUTS[job]
- var rows=profile(a["Knee"+side],y,y*(1.-styles[cut-1]),absf(leg.position.x)/leg.scale.x-.008)
+ var limit=absf(leg.position.x)/leg.scale.x-.008
+ var rows=profile(a["Knee"+side],y,y*(1.-styles[cut-1]),limit)
+ if a.drake:preload("res://scale_fit.gd").enclose(a["Knee"+side],rows,12,side,limit)
  var shin=a["shin"+side]
  if WRAPS.has(job):
   var m=Form.new()

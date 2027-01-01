@@ -23,6 +23,10 @@ static func clear(a):
  for side in ["L","R"]:
   for key in ["Sleeve","Elbow","Thigh","Knee"]:
    a[key+side].material_overlay=null
+  if a.drake:
+   a["Sleeve"+side].material_override=null
+   a["Thigh"+side].material_override=null
+   a["Elbow"+side].get_active_material(0).set_shader_parameter("sleeve_hem",1.)
   a["plate"+side].quaternion=Quaternion.IDENTITY
   if a.has("shoe"+side):
    a["shoe"+side].hide()
@@ -63,6 +67,27 @@ static func section(node,low,high,surface=0):
   else:box=box.expand(v)
  return node.mesh.get_aabb() if first else box
 
+# On the steep return faces of a scute an enlarged copy of the skin
+# intersects the original. Use a single cloth surface on covered limbs.
+# The elbow material already tracks the wrist and the opening of the glove.
+static func dress_scales(a):
+ for side in ["L","R"]:
+  for key in ["Sleeve","Thigh"]:
+   var node=a[key+side]
+   var cloth=node.material_overlay
+   if cloth:
+    cloth.set_shader_parameter("fitted_limb",true)
+    node.material_override=cloth
+    node.material_overlay=null
+  var elbow=a["Elbow"+side]
+  var sleeve=elbow.material_overlay
+  if sleeve:
+   var arm=elbow.get_active_material(0)
+   arm.set_shader_parameter("sleeve_hem",sleeve.get_shader_parameter("hem"))
+   arm.set_shader_parameter("sleeve_colour",sleeve.get_shader_parameter("fabric"))
+   arm.set_shader_parameter("sleeve_trim",sleeve.get_shader_parameter("piping"))
+   elbow.material_overlay=null
+
 static func civilian(a,index,scene):
  var look=Civilian.outfit(index,scene)
  var colors=Civilian.DYES[look[1]]
@@ -86,6 +111,7 @@ static func civilian(a,index,scene):
   var knee=a["Knee"+side]
   knee.material_overlay=trousers
   boot(a,side,section(knee,-1.,0.,1),section(knee,-.365,-.289),leather)
+ if a.drake:dress_scales(a)
 
 static func apply(a,p,parts,gear,job=""):
  preload("res://shield_loop.gd").fit(a)
@@ -141,7 +167,7 @@ static func apply(a,p,parts,gear,job=""):
    cuff.scale=Vector3(forearm.size.x*1.14/cuff_width,1.,forearm.size.z*1.14/cuff_width)
    cuff.position=Vector3(forearm.get_center().x,0,forearm.get_center().z)
   var chest_cut=clampi(int(gear[6]),1,4) if gear.size()>=8 else 1
-  Cut.fit(a,parts[2],chest_cut,section,job)
+  Cut.fit(a,parts[2],chest_cut,section,job,leg_cut)
   # Tailoring changes the shared fabric first. Each wrist then needs its own frame.
   for side in ["L","R"]:
    var fore=a["Elbow"+side]
@@ -151,14 +177,15 @@ static func apply(a,p,parts,gear,job=""):
   Cut.unarmoured(a,section,leg_cut)
  var kind=HeadFit.style(a)
  if kind in HeadFit.HOODS:HoodDrape.fit(a,kind,parts,section)
- # Mixed sets have independent torso and leg forms. Keep plain underwear
- # under a tunic even when there are no equipped greaves.
- if a.bib.visible or a.shinR.visible:
+ # With no tunic the leg slot still supplies its own trousers.
+ if not a.bib.visible and a.shinR.visible:
   for side in ["L","R"]:Cut.breeches(a,side,leg_cut,section)
- if not a.shinR.visible:return
+ if not a.shinR.visible:
+  if a.drake:dress_scales(a)
+  return
  var hose=lining(parts[3],-.29)
  var trousers=["38313b","283343","452b2b","2a3835"][leg_cut-1]
- hose.set_shader_parameter("fabric",Color(trousers).srgb_to_linear() if job=="monk" and Cut.Robes.applies(a,job) else Color(trousers))
+ hose.set_shader_parameter("fabric",Color(trousers).srgb_to_linear() if a.drake or (job=="monk" and Cut.Robes.applies(a,job)) else Color(trousers))
  hose.set_shader_parameter("piping",Color("785238"))
  for side in ["L","R"]:
   var leg=a["Thigh"+side]
@@ -187,6 +214,8 @@ static func apply(a,p,parts,gear,job=""):
 
   boot(a,side,foot,ankle,parts[3])
 
+ if a.drake:dress_scales(a)
+
 # Separate leather upper and welt, fitted to the foot rather than the shin.
 static func boot(a,side,foot,ankle,part,job="",cut=1):
  var key="shoe"+side
@@ -203,8 +232,8 @@ static func boot(a,side,foot,ankle,part,job="",cut=1):
   if a.drake:
    # The scutes have steep return faces. An expanded second pass cuts
    # across them. Dress the actual calf surface up to the boot instead.
-   shin=knee.material_overlay.duplicate()
-   shin.set_shader_parameter("fitted_shin",true)
+   shin=knee.material_overlay
+   shin.set_shader_parameter("fitted_limb",true)
   else:
    shin=knee.get_active_material(0).duplicate()
    shin.next_pass=knee.material_overlay

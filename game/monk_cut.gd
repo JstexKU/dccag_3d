@@ -13,6 +13,7 @@ static func arm(a,side,cut,paint):
  var band=Form.new()
  var length=-elbow.position.y
  var rows=Limbs.profile(sleeve,-length*(.66 if cut==4 else .55),-length*(.18 if cut==2 else .39),1.)
+ if a.drake:preload("res://scale_fit.gd").enclose(sleeve,rows,12,side)
  band.loft(rows,[Color.RED,Color.GREEN,Color.RED,Color.RED,Color.RED,Color.RED,Color.GREEN])
  var node=a["plate"+side]
  Limbs.mount_piece(node,band,paint)

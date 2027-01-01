@@ -28,7 +28,7 @@ static func clear(a):
 
 # All measurements are taken in spine coordinates. The open front of a
 # cloth bodice and its under-shirt use the same neckline.
-static func fit(a,part,cut,measure,job):
+static func fit(a,part,cut,measure,job,leg_cut):
  var family=part.get("category","medium")
  var tailored=family=="medium" and Leather.applies(a,job)
  var heavy=family=="heavy"
@@ -181,6 +181,8 @@ static func fit(a,part,cut,measure,job):
   var pin=suit.point(-2.12,6.65,.042) if suit else Cloth.point(rows[5],0.,.032)
   a.badge.position=inv*pin-a.badge.mesh.get_aabb().get_center()*.39
  harness(a,rows,shirt,measure,shell,tailored or suit!=null,suit,job,cut,flowing)
+ # Build the independent leg layer first so a robe can measure it.
+ for side in ["L","R"]:breeches(a,side,leg_cut,measure,flowing and job!="monk")
  if flowing:Robes.dress(a,job,cut,measure,paint)
  for side in ["L","R"]:
   var sleeve=a["Sleeve"+side]
@@ -326,7 +328,7 @@ static func unarmoured(a,measure,leg_cut):
  harness(a,rows,Color(LINENS[1]),measure,[],false,null,"",leg_cut)
 
 # Leg pieces follow the femur and stop above the knee hinge.
-static func breeches(a,side,cut,measure):
+static func breeches(a,side,cut,measure,under_hem=false):
  var leg=a["Thigh"+side]
  var m=Form.new()
  var tone=Color(BREECHES[cut-1]).srgb_to_linear()
@@ -336,7 +338,6 @@ static func breeches(a,side,cut,measure):
  var length=-a["Knee"+side].position.y
  # The hip pivot sits inside the waistband. A full ring there rotates up
  # through the sash as the leg swings forward. End the outer layer below it.
- var under_hem=a.has("skirt") and a.skirt.visible
  for t in [.99,.92,.87,.79,.63,.36,.15,0.]:
   if under_hem and t==0.:break
   var y=-length*t
@@ -350,6 +351,7 @@ static func breeches(a,side,cut,measure):
   var depth=b.size.z*.54+ease
   rows.append([y,r,depth,z,x])
   colors.append(seam if t in [.92,.87] else tone)
+ if a.drake:preload("res://scale_fit.gd").enclose(leg,rows,12,side)
  m.loft(rows,colors,12)
  if under_hem:
   for i in m.vertices.size():
