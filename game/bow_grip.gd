@@ -1,11 +1,11 @@
 extends RefCounted
 
-# The foundry exports the string as one long beam. Preserve the bow's
-# surface order (including overrides), replacing just its spanning faces.
+# Atelier exports a continuous string. Champions subdivides it into four
+# spans. Keep the end caps, inlays and the original surface order.
 static func split(source):
  if source.has_meta("unstrung"):return source.get_meta("unstrung")
  var body=ArrayMesh.new()
- var height=0.
+ var ends=Vector2.ZERO
  for surface in source.get_surface_count():
   var data=source.surface_get_arrays(surface)
   var vertices=data[Mesh.ARRAY_VERTEX]
@@ -16,16 +16,21 @@ static func split(source):
    var a=vertices[indices[i]]
    var b=vertices[indices[i+1]]
    var c=vertices[indices[i+2]]
-   if maxf(absf(a.z+.27),maxf(absf(b.z+.27),absf(c.z+.27)))<.012 and maxf(absf(a.x),maxf(absf(b.x),absf(c.x)))<.012 and maxf(absf(a.y-b.y),absf(a.y-c.y))>1.3:
-    height=maxf(height,absf(a.y))
+   var lo=minf(a.y,minf(b.y,c.y))
+   var hi=maxf(a.y,maxf(b.y,c.y))
+   # Even the shortest quarter-span exceeds .32. Decoration at the
+   # tips lies in the same plane but has much shorter edges.
+   if hi-lo>.32 and maxf(absf(a.z+.27),maxf(absf(b.z+.27),absf(c.z+.27)))<.012 and maxf(absf(a.x),maxf(absf(b.x),absf(c.x)))<.012:
+    ends.x=minf(ends.x,lo)
+    ends.y=maxf(ends.y,hi)
    else:
     for j in 3:keep.append(indices[i+j])
   if keep.is_empty():return null
   data[Mesh.ARRAY_INDEX]=keep
   body.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
   body.surface_set_material(surface,source.surface_get_material(surface))
- if height==0.:return null
- body.set_meta("tip",height)
+ if ends.x>-.65 or ends.y<.65 or absf(ends.x+ends.y)>.002:return null
+ body.set_meta("tip",ends.y)
  source.set_meta("unstrung",body)
  return body
 

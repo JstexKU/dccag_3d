@@ -27,6 +27,13 @@ func run():
  scene.sun.shadow_enabled=false
  var a=scene.actors[0]
  if "--poses" in args:
+  # The city kit and detailed kit can have different string topology.
+  for kit in [scene.street_kit,scene.kit]:
+   for key in ["item_bow","item_ranger1","item_ranger2","item_ranger3","item_ranger4"]:
+    var source=kit[key]
+    var bow=scene.HeroMotion.Grasp.Bow.split(source)
+    assert(bow!=null and bow.get_surface_count()==source.get_surface_count(),key)
+    assert(absf(bow.get_meta("tip")-source.get_aabb().end.y)<.08,key)
   assert(poses(scene,a,render))
   if render:
    await RenderingServer.frame_post_draw
